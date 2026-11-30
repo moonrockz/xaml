@@ -1,0 +1,33 @@
+schema: spec-driven
+githubCopilot:
+  cloudAgent: false
+
+context: |
+  Follow AGENTS.md for repository conventions, toolchain, testing and Beads tracking.
+  moonrockz/xaml brings XAML to MoonBit. The first capabilities are a XAML node stream with
+  readers and writers (in the style of System.Xaml XamlReader and XamlWriter) and a dependency
+  object and dependency property system (in the style of WPF DependencyObject).
+  The reference for the XAML language is [MS-XAML-2017], the XAML Object Mapping Specification.
+  MoonBit has no runtime reflection: object construction and member assignment go through
+  explicit schema registrations (types, members, factories, setters, value converters).
+  Library code must build and test on the wasm, wasm-gc, js and native targets. Keep the core
+  pure over explicit inputs; file and process I/O stay out of the library.
+  Public values are immutable unless a type exists to hold mutable state, such as a dependency object.
+  All published modules share the version in the root moon.mod.
+  OpenSpec holds requirements and design. Beads (bd) tracks implementation work and status.
+
+rules:
+  proposal:
+    - State what is out of scope.
+    - Name each published module and package that the change affects.
+  specs:
+    - Describe observable behavior with concrete scenarios, including failure and
+      diagnostic cases for malformed XAML.
+  design:
+    - Label maintainer decisions Owner and author decisions Call.
+    - Compare behavior with System.Xaml or WPF where it applies, and record each
+      deliberate difference.
+  tasks:
+    - Group tasks into story-sized units. Each group names its Beads issue ID once one exists.
+    - Include focused tests on all four targets, mise run format, mise run lint and
+      mise run validate.

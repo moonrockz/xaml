@@ -1,0 +1,56 @@
+# moonrockz/xaml
+
+XAML for MoonBit.
+
+This repository brings XAML to the MoonBit ecosystem. The first capabilities are:
+
+- **XAML readers**: read a XAML document into a XAML node stream, with diagnostics for malformed input
+  (in the style of System.Xaml `XamlReader` and `XamlXmlReader`).
+- **XAML writers**: write a XAML node stream back to XAML text, or construct objects from it
+  (in the style of `XamlWriter`, `XamlXmlWriter` and `XamlObjectWriter`).
+- **Dependency objects**: dependency objects and dependency properties with metadata, default values,
+  change notification and coercion (in the style of WPF `DependencyObject` and `DependencyProperty`).
+
+MoonBit has no runtime reflection, so object construction uses an explicit XAML schema context of
+registered types, members, factories and value converters. See [CONTEXT.md](CONTEXT.md) for the terms.
+
+## Status
+
+Scaffold. No XAML capability is implemented yet. The proposed behavior is in the OpenSpec change
+[`add-xaml-foundation`](openspec/changes/add-xaml-foundation/proposal.md).
+
+| Module | Path | Status |
+| --- | --- | --- |
+| `moonrockz/xaml` | [`pkgs/xaml`](pkgs/xaml/README.mbt.md) | Scaffold, unpublished (0.0.0) |
+
+The library targets wasm, wasm-gc, js and native.
+
+## Development
+
+[mise](https://mise.jdx.dev) pins every tool, including the MoonBit toolchain and OpenSpec.
+
+```sh
+mise trust
+mise install
+mise run hooks:install
+```
+
+| Task | What it does |
+| --- | --- |
+| `mise run format` | Format MoonBit code |
+| `mise run lint` | Check YAML, MoonBit formatting and `moon check` |
+| `mise run validate` | Check the workspace structure, versions and OpenSpec specs and changes |
+| `mise run test` | Run the tests on wasm, wasm-gc, js and native (args: targets) |
+| `mise run build` | Build all targets (args: targets, `--release`) |
+| `mise run check` | Run lint, validate, test and build, as CI does |
+| `mise run test:scripts` | Test the task scripts in `scripts/` |
+| `mise run openspec:validate` | Validate OpenSpec specs and changes in strict mode |
+| `mise run openspec:sync` | Regenerate the OpenSpec agent skills after a CLI upgrade |
+
+Requirements and designs are in [`openspec/`](openspec/) and use the default OpenSpec
+`spec-driven` schema. Work is tracked with [Beads](https://github.com/steveyegge/beads).
+See [AGENTS.md](AGENTS.md) for the repository conventions and the release process.
+
+## License
+
+[Apache-2.0](LICENSE)

@@ -1,0 +1,46 @@
+----
+import {
+  "moonbitlang/async@0.22.7",
+  "moonbitlang/async@0.22.7/process",
+  "moonbitlang/async@0.22.7/fs",
+  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/x@0.5.5/sys",
+}
+----
+
+///|
+/// Check MoonBit formatting and run the type checker across the workspace.
+///
+/// Usage: `mise run lint:moonbit`, or `moonx scripts/lint-moonbit.mbtx`.
+
+///|
+async fn moon(args : Array[String]) -> Int32 {
+  @process.run("moon", args, stdout=@stdio.stdout, stderr=@stdio.stderr)
+}
+
+///|
+async fn main {
+  println("🔍 Checking MoonBit formatting...")
+  let fmt = moon(["fmt", "--check"])
+  if fmt != 0 {
+    println("❌ Formatting issues found. Run 'mise run format' to fix.")
+    @sys.exit(if fmt > 0 { fmt } else { 1 })
+  }
+  let scripts = @fs.readdir("scripts", sort=true)
+    .filter(file => file.has_suffix(".mbtx"))
+    .map(file => "scripts/\{file}")
+  let args = ["fmt", "--check"]
+  args.append(scripts)
+  let script_fmt = moon(args)
+  if script_fmt != 0 {
+    eprintln("Task script formatting differs. Run mise run format.")
+    @sys.exit(if script_fmt > 0 { script_fmt } else { 1 })
+  }
+  println("🔍 Checking MoonBit code...")
+  let check = moon(["check", "--deny-warn"])
+  if check != 0 {
+    println("❌ moon check reported problems.")
+    @sys.exit(if check > 0 { check } else { 1 })
+  }
+  println("✅ MoonBit lint complete")
+}

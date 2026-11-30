@@ -1,0 +1,172 @@
+# Mise configuration for the moonrockz/xaml monorepo.
+#
+# Tools are pinned here. Tasks are MoonBit scripts in scripts/*.mbtx, run with moonx, so one script
+# works on every platform (see AGENTS.md, "Task scripts").
+#
+# Local overrides go in .config/mise/config.local.toml (gitignored); see config.local.toml.example.
+
+[tools]
+# Node.js runs the js target in `moon test --target js` and `moon run --target js`, and OpenSpec.
+node = "24.14.1"
+
+# Spec-driven change planning and agent workflow skills (default spec-driven schema); needs Node.js 20.19 or later
+"npm:@fission-ai/openspec" = "1.14.3"
+
+# YAML linting, pinned so lint results do not change between machines
+yamllint = "1.38.0"
+
+# Git hooks manager; the hooks are in lefthook.yml
+lefthook = "2.1.1"
+
+# Changelog generator for the release notes
+"aqua:orhun/git-cliff" = "2.14.2"
+
+# MoonBit toolchain, pinned. mise cannot resolve "latest" for an http: tool, and a pinned version
+# keeps CI and every machine on the same compiler. To move to a newer release, change the version
+# here and in each URL (with "+" written as "%2B"), taken from
+# https://cli.moonbitlang.com/binaries/<version>/. Update tools/moonbit-core-pin.json and the
+# hustcer/setup-moonbit versions in .github/workflows/*.yml together with it.
+
+[tools."http:moonbit"]
+version = "0.10.20+65efd5b93"
+bin_path = "bin"
+# The archive alone has no core or moonx. Complete Unix installs the same way
+# locally and in CI, using the upstream installer and the exact mise version.
+# The upstream Unix installer supports Linux x64/ARM64 and Apple Silicon.
+# The "-" markers remove the newlines around each command. Windows runs the hook
+# with `cmd /s /c`, which stops at the first newline: a leading newline runs nothing.
+postinstall = """
+{%- if os() != "windows" -%}
+bash -c 'set -euo pipefail; export PATH="$MISE_TOOL_INSTALL_PATH/bin:$PATH"; curl -fsSL https://cli.moonbitlang.com/install/unix.sh | MOON_HOME="$MISE_TOOL_INSTALL_PATH" bash -s -- "$MISE_TOOL_VERSION"'
+{%- else -%}
+pwsh -NoProfile -File "{{config_root}}/tools/bootstrap-moonbit-windows.ps1"
+{%- endif -%}
+"""
+
+[tools."http:moonbit".platforms]
+linux-x64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-linux-x86_64.tar.gz" }
+linux-arm64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-linux-aarch64.tar.gz" }
+macos-arm64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-darwin-aarch64.tar.gz" }
+windows-x64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-windows-x86_64.zip", format = "zip" }
+# No Windows arm64 build is published; Windows on Arm runs the x64 build under emulation.
+windows-arm64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-windows-x86_64.zip", format = "zip" }
+
+[env]
+_.path = ["./node_modules/.bin"]
+
+# Every task is a MoonBit script: `moonx scripts/<name>.mbtx`. Pass arguments after `--`.
+
+[tasks.build]
+description = "Build all workspace members (args: targets, --release; default: wasm wasm-gc js native)"
+run = "moonx scripts/build.mbtx"
+
+[tasks."build:wasm"]
+description = "Build all workspace members for the wasm target"
+run = "moonx scripts/build.mbtx wasm"
+
+[tasks."build:wasm-gc"]
+description = "Build all workspace members for the wasm-gc target"
+run = "moonx scripts/build.mbtx wasm-gc"
+
+[tasks."build:js"]
+description = "Build all workspace members for the js target"
+run = "moonx scripts/build.mbtx js"
+
+[tasks."build:native"]
+description = "Build all workspace members as native release executables"
+run = "moonx scripts/build.mbtx native --release"
+
+[tasks.test]
+description = "Run tests for all workspace members (args: targets; default: wasm wasm-gc js native)"
+run = "moonx scripts/test.mbtx"
+
+[tasks.format]
+description = "Format MoonBit code"
+run = "moonx scripts/format.mbtx"
+
+[tasks.lint]
+description = "Run all lint tasks (YAML, MoonBit format and check)"
+run = "moonx scripts/lint.mbtx"
+
+[tasks."lint:moonbit"]
+description = "Check MoonBit formatting and run moon check"
+run = "moonx scripts/lint-moonbit.mbtx"
+
+[tasks."lint:yaml"]
+description = "Lint YAML files with yamllint"
+run = "moonx scripts/lint-yaml.mbtx"
+
+[tasks.validate]
+description = "Run all validation checks"
+depends = ["validate:packages", "validate:versions", "openspec:validate"]
+
+[tasks."validate:packages"]
+description = "Verify the workspace package structure against moon.work"
+run = "moonx scripts/validate-packages.mbtx"
+
+[tasks."validate:versions"]
+description = "Verify that every module and version string has the version of the root moon.mod"
+run = "moonx scripts/versions.mbtx check"
+
+[tasks."test:scripts"]
+description = "Run the tests of the task scripts (scripts/*.mbtx that have a scripts/features/*.feature)"
+run = "moonx scripts/test-scripts.mbtx"
+
+[tasks.check]
+description = "Run lint, validation, tests and builds"
+run = "moonx scripts/check.mbtx"
+
+[tasks.clean]
+description = "Remove build artifacts"
+run = "moonx scripts/clean.mbtx"
+
+[tasks."hooks:install"]
+description = "Install the git hooks with lefthook (see lefthook.yml)"
+run = "moonx scripts/hooks-install.mbtx"
+
+[tasks."openspec:sync"]
+description = "Regenerate all agent skills with isolated OpenSpec core/skills settings"
+run = "moonx scripts/openspec.mbtx"
+
+[tasks."openspec:validate"]
+description = "Validate every OpenSpec spec and change in strict mode"
+run = "openspec validate --all --strict --no-interactive"
+
+[tasks.list-tasks]
+description = "List all mise tasks"
+run = "mise tasks"
+
+[settings]
+experimental = true
+
+[tasks."release:version"]
+description = "Print the next release version, computed by git-cliff from the commits"
+run = "moonx scripts/release.mbtx version"
+
+[tasks."release:prepare"]
+description = "Prepare a local release branch, versions and changelog (args: X.Y.Z)"
+run = "moonx scripts/release.mbtx prepare"
+
+[tasks."release:notes"]
+description = "Print the GitHub release notes of a version (args: X.Y.Z)"
+run = "moonx scripts/release.mbtx notes"
+
+[tasks."release:github"]
+description = "Create the GitHub release after publication (args: X.Y.Z; CI only)"
+run = "moonx scripts/release.mbtx github"
+
+[tasks."release:status"]
+description = "Check that main, the tags, the GitHub release and mooncakes.io agree"
+run = "moonx scripts/release.mbtx status"
+
+[tasks."release:credentials"]
+description = "Write the mooncakes.io credentials from MOONCAKES_USER_TOKEN to ~/.moon/credentials.json (CI only)"
+run = "moonx scripts/credentials.mbtx"
+
+[tasks."release:publish"]
+description = "Publish the public modules to mooncakes.io with retries; a version already published counts as done (CI only)"
+run = "moonx scripts/publish.mbtx"
+
+[tasks."release:validate"]
+description = "Verify release version and finished changelog notes (args: optional X.Y.Z)"
+run = "moonx scripts/release.mbtx validate"

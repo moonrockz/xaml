@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "xaml",
+  "project_id": "7a869c93-89dd-4dd9-a848-bee169e33a1d"
+}
