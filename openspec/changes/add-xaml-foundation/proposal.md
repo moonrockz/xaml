@@ -50,5 +50,6 @@ None.
 - Published module `moonrockz/xaml` (`pkgs/xaml`) gains the packages `moonrockz/xaml/nodes`,
   `moonrockz/xaml/schema`, `moonrockz/xaml/reader`, `moonrockz/xaml/writer` and
   `moonrockz/xaml/dependency`. The root package keeps `version()`.
-- New third-party dependency, if the design selects one: an XML tokenizer from mooncakes.io, pinned.
+- New third-party dependency: `Milky2018/xml@0.6.1`, pinned, used by `moonrockz/xaml/reader` for
+  XML parsing (design D5).
 - No existing public API changes. The module is unpublished (0.0.0) until the first release.

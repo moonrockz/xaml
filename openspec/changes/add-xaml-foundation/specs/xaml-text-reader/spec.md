@@ -31,7 +31,11 @@ and a source range in line, column and UTF-16 offset. The reader SHALL NOT panic
 
 #### Scenario: Unclosed element
 - **WHEN** `<Button>` is read
-- **THEN** the reader reports an error diagnostic at the end of input that names the unclosed `Button` element
+- **THEN** the reader reports an error diagnostic that names the unclosed `Button` element, with a range that covers its start tag
+
+#### Scenario: Document type declaration
+- **WHEN** `<!DOCTYPE Button><Button/>` is read
+- **THEN** the reader reports an error diagnostic whose range covers the document type declaration
 
 #### Scenario: Unknown member
 - **WHEN** `<Button Colour="Red"/>` is read and `Button` has no `Colour` member

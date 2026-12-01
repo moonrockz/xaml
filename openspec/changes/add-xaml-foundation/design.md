@@ -15,7 +15,7 @@ MoonBit constraints that shape the design:
 - Closures, traits, enums and generics are available; trait objects need explicit traits.
 
 Prior art on mooncakes.io: `KKKIIO/selene_xaml` (an MS-XAML-2017 object-mapping profile for the
-Selene framework) and XML parsers such as `Milky2018/xml` and `marianoguerra/xml`.
+Selene framework) and the XML parsers compared in D5.
 
 ## Goals / Non-Goals
 
@@ -66,12 +66,48 @@ a XAML namespace URI to a set of types instead.
 System.Xaml shape. A pull reader lets the object writer and text writer stream without building
 a tree and keeps the reader free of recursion over input nesting.
 
-### D5. XML tokenization (Owner)
+### D5. XML tokenization uses `Milky2018/xml@0.6.1` (Owner)
 
-Options: (a) depend on a pinned mooncakes.io XML pull parser, (b) write a small XML tokenizer in
-`reader`. XAML needs exact source positions, namespace scoping, `xml:space` and entity handling.
-Option (b) keeps diagnostics and positions under our control; option (a) is faster to start.
-The owner selects one before task group 3 starts.
+Decided by the owner on 2026-12-01: `reader` depends on `Milky2018/xml@0.6.1`, pinned. The source is
+`moonbit-community/xml-mbt`. The XAML text reader consumes its `NamespaceReader` events and maps them
+to XAML nodes. No XML tokenizer of our own is written.
+
+Reasons:
+
+- It meets what XAML needs from XML. It has XML 1.0 and Namespaces 1.0 with namespace-resolved names
+  and declarations, and entity decoding with bounded expansion. Every event and attribute has a source
+  span with line, column and a UTF-16 offset, and every parse failure is an `XmlError::At` with a span.
+  These map directly to the reader's diagnostics.
+- It is the most thoroughly tested parser on mooncakes.io. It is generated from the W3C XML
+  Conformance Test Suite 20130923: 1,821 tests pass on wasm, wasm-gc, js and native, with one
+  documented known failure. Its tests also include property tests and mutation fuzzing.
+- It is the ecosystem's supported choice. `moonbitlang/ooxml` in `moonbitlang/office.mbt` uses it,
+  and the repository is actively maintained against current MoonBit releases. It has benchmarks for
+  native release builds.
+
+Alternatives considered:
+
+- A tokenizer of our own: full control of positions and diagnostics, but it would repeat work the
+  conformance suite already validates.
+- `moonbitstack/moonxml`: a tree, query and editing library for HTML, XML and SVG, far larger than a
+  reader needs.
+- `moonbit-community/XMLParser`: builds a tree with parser combinators, with no namespace-aware reader
+  and no source spans.
+- `marianoguerra/xml`: a minimal pull parser written for RSS and Atom feeds.
+
+Consequences:
+
+- The parser buffers the whole document, which fits the `String` load entry point.
+- It stops at the first XML well-formedness error. The XAML reader reports that error as one
+  diagnostic, and continues to collect XAML-level diagnostics only for well-formed input.
+- It does not validate against a DTD and does not resolve external entities. The XAML reader reports
+  a DOCTYPE as a diagnostic.
+- `xml:space` is a XAML-level concern handled in `reader`, not in the parser.
+- The text writer may use the parser's checked `Writer` for escaping and name validation. Task 4.1
+  decides this.
+- Task 3.5's 100 000-level nesting test runs through the parser. A failure is reported upstream and
+  recorded here before task group 3 closes.
+- Upgrades change the pin deliberately and rerun the reader tests on all four targets.
 
 ### D6. Dependency property value precedence (Call)
 

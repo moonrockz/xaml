@@ -23,7 +23,7 @@ Bead: `xaml-nm4.2` (epic `xaml-nm4`)
 
 Bead: `xaml-nm4.3` (epic `xaml-nm4`)
 
-- [ ] 3.1 Record the owner decision on XML tokenization (design D5) and add the pinned dependency or the tokenizer
+- [ ] 3.1 Add the pinned `Milky2018/xml@0.6.1` dependency to `pkgs/xaml/moon.mod` and import it only in `moonrockz/xaml/reader` (design D5)
 - [ ] 3.2 Add `moonrockz/xaml/reader` with object elements, attribute and property element syntax, content properties and collections
 - [ ] 3.3 Add attached member syntax and markup extension syntax
 - [ ] 3.4 Add diagnostics with line, column and UTF-16 ranges for malformed XML and for unknown types and members
