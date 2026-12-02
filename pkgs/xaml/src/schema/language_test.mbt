@@ -75,9 +75,9 @@ test "value type and locations" {
     assert_eq(directive.allowed_locations, { attribute, element, })
   }
   check("Arguments", None, true, true)
-  check("_Items", None, false, false)
-  check("_PositionalParameters", None, false, false)
-  check("_Initialization", Some(@schema.object_type), false, false)
+  check("_Items", None, true, true)
+  check("_PositionalParameters", None, true, true)
+  check("_Initialization", Some(@schema.object_type), true, true)
   check("_UnknownContent", Some(@schema.object_type), false, true)
   check("Members", None, false, true)
   check("ClassAttributes", None, false, true)
@@ -594,4 +594,24 @@ test "member of the type-value type" {
     context=local_load_context(context),
   )
   assert_eq(value, @schema.type_value(ui_type("Gauge")))
+}
+
+///|
+test "x:Object constructs a new object each time" {
+  let context = @schema.SchemaContextBuilder::new().build()
+  let object = context.get_type(@schema.object_type).unwrap()
+  guard object.default_constructor() is Some(_) else {
+    fail("x:Object has no zero-parameter constructor")
+  }
+  let create = () => {
+    let found = context.select_constructor(object, [])
+    let value = found.selected.invoke([], found.arguments)
+    context.check_result(object, found.selected, value)
+    value
+  }
+  let first = create()
+  assert_true(first == first)
+  assert_false(first == create())
+  guard first is Object(handle) else { fail("expected an object") }
+  assert_eq(handle.type_name(), @schema.object_type)
 }

@@ -98,7 +98,7 @@ test "qualified member of a generic element" {
     #|    "4"
   assert_eq(
     tree(
-      "<local:List x:TypeArguments=\"x:String\" List.Capacity=\"4\"/>",
+      "<local:List x:TypeArguments=\"x:String\" local:List.Capacity=\"4\"/>",
       context~,
     ),
     expected,

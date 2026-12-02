@@ -503,6 +503,10 @@ fn object_list_of(target : @nodes.XamlObject) -> Array[@nodes.XamlValue] raise {
 }
 
 ///|
+/// The key of the objects that `x:Object` constructs, which have an identity and nothing else.
+let plain_object_key : @nodes.ObjectKey[Ref[Unit]] = @nodes.ObjectKey::new()
+
+///|
 fn builtin_types() -> Array[XamlTypeDefinition] {
   let ns = @nodes.xaml_language_namespace
   // The primitive value types construct their zero value, as .NET value types have a
@@ -511,7 +515,10 @@ fn builtin_types() -> Array[XamlTypeDefinition] {
     XamlTypeDefinition::new(ns, name).add_constructor([], (_, _) => zero())
   }
   let types = [
-    XamlTypeDefinition::new(ns, "Object"),
+    // `x:Object` registers no object key, because every type would inherit it.
+    XamlTypeDefinition::new(ns, "Object").add_constructor([], (_, _) => {
+      Object(plain_object_key.wrap(object_type, Ref(())))
+    }),
     XamlTypeDefinition::new(ns, "String"),
     value_type("Int32", () => Int(0)),
     value_type("Int64", () => Int64(0)),
@@ -567,10 +574,6 @@ let attribute_only : AllowedLocations = { attribute: true, element: false, }
 let element_only : AllowedLocations = { attribute: false, element: true, }
 
 ///|
-/// Allowed in neither form: written only by readers, as positional parameters and items are.
-let nowhere : AllowedLocations = { attribute: false, element: false, }
-
-///|
 /// The directives of System.Xaml `XamlLanguage.AllDirectives`, with their value types, collection
 /// item types and allowed locations as `XamlLanguage` declares them, except `x:Code`, which is
 /// allowed in both forms (Owner, 2026-12-01), and `x:DataType` and `x:CompileBindings`, which
@@ -600,18 +603,8 @@ fn builtin_directives() -> Array[XamlMember] {
     XamlMember::directive(ns, "ConnectionId", value_type=int32_type),
     XamlMember::directive(ns, "FactoryMethod", value_type=string_type),
     text(ns, "FieldModifier"),
-    XamlMember::directive(
-      ns,
-      directive_initialization,
-      value_type=object_type,
-      allowed_locations=nowhere,
-    ),
-    XamlMember::directive(
-      ns,
-      directive_items,
-      item_type=object_type,
-      allowed_locations=nowhere,
-    ),
+    XamlMember::directive(ns, directive_initialization, value_type=object_type),
+    XamlMember::directive(ns, directive_items, item_type=object_type),
     XamlMember::directive(ns, directive_key, value_type=object_type),
     XamlMember::directive(
       ns,
@@ -624,7 +617,6 @@ fn builtin_directives() -> Array[XamlMember] {
       ns,
       directive_positional_parameters,
       item_type=object_type,
-      allowed_locations=nowhere,
     ),
     text(ns, "Shared"),
     text(ns, "Subclass"),
