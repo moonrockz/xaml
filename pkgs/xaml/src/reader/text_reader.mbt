@@ -7,6 +7,8 @@
 pub struct XamlTextReader {
   priv xml : XmlSource
   priv names : Names
+  /// How many object elements can be open, as System.Xaml `XamlPullParser.MaxXamlNestingDepth`.
+  priv max_depth : Int32
   /// The object elements that are open, the innermost last.
   priv frames : Array[ObjectFrame]
   priv text : PendingText
@@ -73,16 +75,19 @@ priv struct FirstValue {
 ///|
 /// A reader of the XAML document `text` that resolves names with `schema_context`. The namespaces
 /// `clr-namespace:N` and `clr-namespace:N;assembly=` are in the scope `local_scope`, the scope of the
-/// application that reads the document. Without one they resolve to nothing.
+/// application that reads the document. Without one they resolve to nothing. An object element in
+/// `max_depth` others is an error.
 pub fn XamlTextReader::new(
   text : String,
   schema_context : @schema.SchemaContext,
   local_scope? : String,
+  max_depth~ : Int32 = 512,
 ) -> XamlTextReader {
   let xml = XmlSource::new(text)
   {
     xml,
     names: { context: schema_context, local_scope, xml, },
+    max_depth,
     frames: [],
     text: { content: StringBuilder(), span: None, },
     pool: NodePool::new(),
@@ -309,6 +314,13 @@ fn XamlTextReader::start_object(
   start : XmlStart,
   is_empty : Bool,
 ) -> Unit raise ReadError {
+  if self.frames.length() >= self.max_depth {
+    raise read_error(
+      "depth-limit",
+      "the element \{start.name.qualified()} exceeds the nesting limit of \{self.max_depth} object elements",
+      start.span,
+    )
+  }
   // `x:TypeArguments` is part of the type name, not a member.
   let type_argument_index = start.attributes.search_by(attribute => {
     is_type_arguments(attribute.name)
