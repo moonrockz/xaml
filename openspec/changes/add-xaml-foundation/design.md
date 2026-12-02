@@ -2,17 +2,50 @@
 
 ## Context
 
-The repository is a scaffold: `moonrockz/xaml` exposes only `version()`. System.Xaml separates the
-XAML language from object construction with a node stream: readers produce nodes, writers consume
-them, and `XamlServices` composes the two. WPF adds `DependencyObject` in a separate assembly
-(WindowsBase); it does not depend on XAML parsing. [MS-XAML-2017] defines the language and its
-object mapping.
+Task group 1 is implemented: `moonrockz/xaml/nodes` and `moonrockz/xaml/schema` (see their
+`pkg.generated.mbti`). System.Xaml separates the XAML language from object construction with a node
+stream: readers produce nodes, writers consume them, and `XamlServices` composes the two: `Parse` is
+`XamlXmlReader` into `XamlObjectWriter`, and `Save` is `XamlObjectReader` into `XamlXmlWriter`. WPF's
+property system lives in WindowsBase, apart from XAML parsing; here it is the module
+`moonrockz/dependency-object` of the change `add-dependency-object`, and the XAML side of it is the
+change `add-xaml-dependency-integration`. [MS-XAML-2017] defines the language and its object mapping.
+
+Owner decision (2026-12-01): XAML as a serialization format is the first landable capability. This
+change loads and saves registered object graphs, depends on no other change, and is the first release;
+its tasks put the serialization milestone first. The owner also put first-class type converters
+(System.ComponentModel `TypeConverter` both ways) and full markup compatibility (ECMA-376 Part 3 as
+WPF `XmlCompatibilityReader` implements it) in this change.
+
+System.Xaml behavior cited below was read from dotnet/wpf `main` on 2026-12-01, under
+`src/Microsoft.DotNet.Wpf/src/`: `System.Xaml/System/Xaml/XamlObjectReader.cs`, `XamlServices.cs`,
+`XamlXmlWriter.cs`, `Schema/XamlMember.cs`, `XamlType.cs`, `Schema/BuiltInValueConverter.cs`,
+`Schema/XamlMemberInvoker.cs`, `InfosetObjects/XamlObjectWriter.cs`, `Runtime/ClrObjectRuntime.cs`,
+`Shared/System/Windows/Markup/XmlCompatibilityReader.cs`, `Shared/.../TypeConverterHelper.cs` and
+`System.Xaml/Resources/Strings.resx`.
+
+The second review of 2026-12-01 (item IDs `2F…`) settled seven conflicts against source and cites
+each file where it states a framework's behavior: System.Xaml `TypeReflector.cs`,
+`XamlParserContext.cs`, `MePullParser.cs`, `MeScanner.cs`, `XamlScanner.cs`, `XamlText.cs`,
+`StaticExtension.cs` and `ObjectWriterContext.cs`; .NET `EnumConverter.cs` and `Enum.cs`; WPF
+`WpfXamlLoader.cs` and `WpfXamlType.cs`; MAUI `TypeConversionExtensions.cs` and `XamlParser.cs`;
+Avalonia and XamlX `TypeSystemHelpers.cs`, `ConstructableObjectTransformer.cs` and
+`WhitespaceNormalization.cs`.
+
+The owner's decisions of 2026-12-01 on the former differences 18 to 22 cite, under the same root,
+`XamlScanner.cs`, `Context/XamlContext.cs`, `XamlPullParser.cs`, `MeScanner.cs`, `XamlXmlWriter.cs`,
+`XamlLanguage.cs`, `XamlServices.cs`, `XamlObjectReader.cs`, `InfosetObjects/XamlObjectWriter.cs`,
+`Runtime/ClrObjectRuntime.cs` and `Resources/Strings.resx` by line, as read that day.
+
+The owner's direction (2026-12-01) is compliance with WPF/System.Xaml, .NET MAUI and Avalonia, with
+System.Xaml as the reference semantics unless MAUI and Avalonia agree against it. Every remaining
+difference must be forced by MoonBit and is listed under "Deliberate differences".
 
 MoonBit constraints that shape the design:
 
-- No runtime reflection, no `Object` base type and no dynamic type tests across arbitrary types.
-- Four backends (wasm, wasm-gc, js, native) with no shared I/O primitives in the core library.
-- Closures, traits, enums and generics are available; trait objects need explicit traits.
+- No runtime reflection, no `Object` base type, no `Any` type and no dynamic type tests across
+  arbitrary types. No method overloading, no struct inheritance, no closure equality.
+- Four backends (wasm, wasm-gc, js, native) with no shared I/O primitives in the core library. Stack
+  overflow is unrecoverable on wasm.
 
 Prior art on mooncakes.io: `KKKIIO/selene_xaml` (an MS-XAML-2017 object-mapping profile for the
 Selene framework) and the XML parsers compared in D5.
@@ -21,56 +54,194 @@ Selene framework) and the XML parsers compared in D5.
 
 **Goals:**
 
-- A node stream that round trips: text reader then text writer preserves the node stream,
-  including namespace declarations and member order.
+- A node stream that round trips: text reader then text writer preserves the node stream and member
+  order, except for an added `xml:space` directive, added namespace declarations and the order of
+  declarations on one element (3F1, 3F-OD4).
+- The XAML language features that shape the public model (namespaces, generics, markup
+  compatibility, white space, markup extensions, service context, name scopes, construction,
+  dictionary keys, `x:Static`, `x:Array`, `x:Reference`, initialization order) are in this change, so
+  that follow-up changes add features without breaking it.
 - Diagnostics with source positions for malformed XML and for XAML errors; no panics.
 - Object construction with no reflection: everything that XAML can name is registered.
-- A dependency property system that is usable without XAML, with documented value precedence
-  and change notification order.
+- Saving with no reflection: everything that `XamlObjectReader` reflects on (getters, enumerators,
+  defaults, `ShouldSerialize`, constructor arguments, instance descriptors, attached property stores)
+  is registered, so `parse(save(graph))` gives an equal graph for every graph whose saved
+  representation the object writer can reconstruct (services spec).
+- A releasable serialization milestone (task groups 1 to 9) before the rest of the language.
 
 **Non-Goals:**
 
-- See "Out of scope" in proposal.md. In addition: byte-for-byte text preservation (whitespace
-  and attribute quote style) is not a goal of the text writer.
+- See "Out of scope" in proposal.md. In addition: byte-for-byte text preservation (white space
+  inside tags and attribute quote style) is not a goal of the text writer.
+
+## Language compliance
+
+Each row compares the language feature with the reference implementations and states this change's
+behavior and the label of the decision. "Not verified" marks a cell that the research for this change
+did not confirm; it does not decide anything here.
+
+| Feature | WPF / System.Xaml | .NET MAUI | Avalonia | This change | Label |
+| --- | --- | --- | --- | --- | --- |
+| Language namespace URIs | 2006 URI only (`XamlLanguage.XamlNamespaces`); the 2009 URI is unknown | 2009 URI with a subset of directives (`TypeArguments`, `DataType`, `FactoryMethod`, `Arguments`, `ClassModifier`, `Shared`) besides the 2006 names | 2006 URI | Both URIs, full equivalence, 2006 preferred; a MAUI-compatibility extension (D11) | Owner (2026-12-01, F27) |
+| XAML namespace to types | `XmlnsDefinitionAttribute`, `XmlnsPrefixAttribute`, `XmlNsInfo` preference order | `XmlnsDefinitionAttribute`, `XmlnsPrefixAttribute` | `XmlnsDefinitionAttribute` (Avalonia.Metadata) | Registrations under several URIs, System.Xaml preference order, shortest preferred prefix (D11) | Owner (brief) |
+| CLR namespaces | `clr-namespace:N;assembly=A` | `clr-namespace:N;assembly=A`, `using:N` | `clr-namespace:N;assembly=A`, `using:N` | Registered scopes stand for assemblies; the qualifier selects a scope (D11) | Owner (brief); scopes Call |
+| `xmlns` on property elements | Rejected by `XamlXmlReader` and `XamlObjectWriter` (`XamlXmlWriter` partly writes it) | Accepted | Rejected | Rejected (D8) | Owner (2026-12-01, F1) |
+| Generics | `x:TypeArguments` (XAML 2009; WPF compiled XAML only on the root) | `x:TypeArguments` | `x:TypeArguments` | `x:TypeArguments` on any element, `Name(Arg)` syntax, types keyed by arity (D11) | Owner (brief) |
+| Array-rank type names | `T[]`, `T[,]` in `GenericTypeNameParser` | Not verified | Not verified | Out of scope; an error at the type name (D11) | Owner (2026-12-01, F23) |
+| Nesting depth | `XamlPullParser.MaxXamlNestingDepth` 512, a switch disables it | Not verified | Not verified | `max_depth` load setting, default 512 (D17) | Owner (2026-12-01, F33) |
+| Markup compatibility | `XmlCompatibilityReader`, which differs from ECMA-376 in places; `PreserveElements`/`PreserveAttributes` validated only | `mc:Ignorable` | `mc:Ignorable` | The WPF profile; ECMA-376 conformance and passthrough out of scope (D17) | Owner (2026-12-01) |
+| Namespace subsumption | `XmlnsCompatibleWithAttribute`, chains, cycle error | Not verified | Not verified | Registered subsumption, chains, build errors (D17) | Owner (2026-12-01) |
+| Type converters | `TypeConverter`: member, then type, base type, enum, built-in, `Nullable<T>` → `T`; invariant culture | `TypeConverter`/`IExtendedTypeConverter`: property or attached getter, then type, then built-ins; invariant | `TypeConverter` on property, intrinsics, enums, primitives, static `Parse`, then type | System.Xaml order; registered parse function as a converter (D19) | Owner (2026-12-01) |
+| Enumeration text | `EnumConverter` splits on `,` and parses each item with `Enum.Parse(type, item, true)`: names ignore case, numbers allowed inside a list (`EnumConverter.cs:90-98`) | `Enum.Parse` on the whole string, case-sensitive by default; a number only when the text starts with a digit or sign, else every item must be a name (`TypeConversionExtensions.cs:182-183`, `Enum.cs:935-938`) | The whole text as a number, else (flags only) a list of names (`TypeSystemHelpers.cs:61-103`) | Case-sensitive names; one number or a list of names, no numbers inside a list (MAUI and Avalonia agree); name lists on any enumeration (WPF and MAUI); `Enum.Format` on save (D19) | Owner (2026-12-01); list rule Call (tie-break, 2F45) |
+| Converter interception | `XamlSetTypeConverterAttribute` hook in `XamlObjectWriter`, carried by WPF `Setter`, `Trigger` and `Condition` (dotnet/wpf `Setter.cs:15`, `Trigger.cs:15`, `Condition.cs:15`) | None | None | Deferred with styles and triggers (proposal) | Owner (2026-12-01, F53) |
+| Value serializers | `ValueSerializer` on save only, before `TypeConverter` | None | None | System.Xaml (D19) | Owner (2026-12-01) |
+| Object serializer | `XamlServices.Save`: `XamlObjectReader` into `XamlXmlWriter` | None | None | System.Xaml (D20 to D24) | Owner (2026-12-01) |
+| Shared references | Generated `__ReferenceID0`, `x:Reference` | None | None | System.Xaml (D24) | Owner (2026-12-01) |
+| Defaults on save | `DefaultValueAttribute`, then `ShouldSerialize` | None | None | System.Xaml (D21) | Owner (2026-12-01) |
+| Immutable types on save | Default constructor, `InstanceDescriptor`, `ConstructorArgumentAttribute`; `x:FactoryMethod` from a method descriptor | None | None | System.Xaml (D23) | Owner (2026-12-01) |
+| White space | System.Xaml rules, `xml:space`, `WhitespaceSignificantCollectionAttribute`, `TrimSurroundingWhitespaceAttribute` | Not verified | `WhitespaceSignificantCollectionAttribute`, `TrimSurroundingWhitespaceAttribute` (Avalonia.Metadata) | System.Xaml rules and flags (D17) | Owner (brief) |
+| East Asian line breaks | `XamlText.CollapseWhitespace` drops the space only for a two-character run that starts with `\n` (`XamlText.cs:225-245`) | Trims only (`XamlParser.cs:139-146`) | Every run becomes one space (`WhitespaceNormalization.cs:34-80`) | No East Asian rule (D17) | Call (tie-break, 2F23) |
+| Carriage returns in text | `XamlText.Paste` strips decoded `\r` | Kept | Kept (`WhitespaceNormalization.cs:95-110`) | Kept (D17) | Call (tie-break, 2F25) |
+| Markup extension syntax | Nesting, quoting, `\` escape, `{}` escape, `MarkupExtensionBracketCharactersAttribute` on members; nesting limit 128 (`MePullParser.MaxMarkupExtensionDepth`) | Nesting, quoting, `{}` escape | Nesting, quoting, `{}` escape | System.Xaml syntax with bracket pairs registered on members and a 128-level default limit (D13) | Owner (brief); bracket pairs and limit Call |
+| Positional arguments | Constructor by argument count; a second constructor of one count is `MarkupExtensionWithDuplicateArity`; `TypeExtension` fixed to its `Type` signature (`XamlType.cs:1680-1723`) | `ContentPropertyAttribute` for one argument | Exact argument types among equal counts, else the first of that count (`ConstructableObjectTransformer.cs:15-47`) | Constructor by count only; duplicate counts fail `build()`; no content-property fallback (D13) | Owner (2026-12-01, F43, 2F-OD1) |
+| Service context | `IProvideValueTarget`, `IRootObjectProvider`, `IXamlTypeResolver`, `IXamlNamespaceResolver`, `IXamlNameResolver`, `IAmbientProvider` | `IProvideValueTarget`, `IRootObjectProvider`, `IXamlTypeResolver`, `IReferenceProvider`, `IProvideParentValues` | `IProvideValueTarget`, `IRootObjectProvider`, `IXamlTypeResolver`, parent stack provider | One context record for extensions and converters; parents instead of ambient lookup (D14) | Owner (brief); parents Call |
+| Converter context | `TypeConverter` with `ITypeDescriptorContext` (same services) | `IExtendedTypeConverter` with service provider | `TypeConverter` with context | Same context as markup extensions (D14) | Owner (brief) |
+| Name scopes | `INameScope`, `NameScopePropertyAttribute`; duplicate name is an error | `INameScope`; duplicate is an error | `INameScope`; duplicate is an error | Registered scope operations or a name-scope property, nearest enclosing scope, duplicate is an error (D15) | Owner (brief) |
+| `Name` alias | `RuntimeNamePropertyAttribute`; both set is an error | `x:Name` only | `Name` and `x:Name` both register | Registered `x:Name` alias; both set is an error (D15) | Owner (brief) |
+| `x:Reference` | `System.Windows.Markup.Reference` (also named `ReferenceExtension`), fix-up tokens | `x:Reference` | Not verified | Forward-reference fix-ups in the reference's scope chain (D15) | Owner (decision 8) |
+| `x:Static`, `x:Array` | `StaticExtension`, `ArrayExtension` | `x:Static`, `x:Array` | `x:Static`; `x:Array` not verified | Registered static members; `x:Array` as a list (D13) | Owner (decision 8) |
+| Root instance | `XamlObjectWriterSettings.RootObjectInstance`; `Logic_ValidateXClass` against the instance, else the root type | `LoadFromXaml(this)` | `AvaloniaXamlLoader.Load(this)` | Optional root object; `x:Class` checked against it, else against the root type (D16) | Owner (brief) |
+| Construction | `x:Arguments`, `x:FactoryMethod` (XAML 2009); resolved arguments go to the CLR binder (`XamlTypeInvoker`, `ClrObjectRuntime`) | `x:Arguments`, `x:FactoryMethod`, the first compatible factory method (`CreateValuesVisitor`) | `x:Arguments`; `x:FactoryMethod` not verified | The CLR binder rules this release supports on resolved arguments; a tie is an error (D16) | Owner (brief); rules Call (2F13) |
+| Primitive types | `XamlLanguage` primitives incl. `x:Decimal`, `x:TimeSpan`, `x:Uri` | `x:Boolean` to `x:TimeSpan`, plus `x:DateTime` | XamlX primitives | `XamlLanguage` set (D12) | Owner (brief) |
+| `x:Uri` text | `TypeUriConverter`: `new Uri(text, UriKind.RelativeOrAbsolute)` | Not verified | Not verified | The same acceptance, specified by a test corpus run against .NET; original text kept (D12) | Owner (2026-12-01, 2F-OD3) |
+| Directive elements in a disallowed location | Accepted: `XamlScanner` reads a directive element without checking `AllowedLocation` (`XamlScanner.cs:293-301`) | Read as an object element: a child without `.` that is not `x:Arguments` or a template goes to `ReadNode` (`maui_XamlParser.cs:76-137`) | Read as an object element through `ParseNewInstance` (`xamlx_parser.cs:248-281`) | Read diagnostic (D8) | Owner (2026-12-01, 3F-OD3) |
+| Directive attributes in a disallowed location | Emitted as `new XamlDirective(ns, name)`, a directive with no schema entry that loading reports (`XamlContext.cs:185-199`) | Not verified | Not verified | Read diagnostic, because node names cannot mark a known directive name as unknown (D8, difference 22) | Call (3F5) |
+| Namespace declaration order | `XamlXmlWriter` sorts each element's prefixes ascending (`XamlXmlWriter.cs:533, 761-776`); `XamlObjectReader` sorts root declarations descending (`XamlObjectReader.cs:2552-2573`); both compare with the invariant en-US culture | None | None | Text writer ascending, object reader descending, by ordinal comparison (D11, D20, difference 23) | Owner (2026-12-01, 3F-OD4, 3F6) |
+| `x:Key` element | XAML 2009 | Not verified | Not verified | Accepted (reader spec) | Owner (brief) |
+| Implicit keys | `DictionaryKeyPropertyAttribute` (`Style.TargetType`) | Implicit styles keyed by target type | Not verified | `x:Key` alias member (D16) | Owner (brief) |
+| Initialization order | Bottom-up; `UsableDuringInitializationAttribute` top-down | Top-down tree building | Not verified | System.Xaml order with the flag (D16) | Owner (brief) |
+| Compile-time directives | `x:Class`, `x:ClassModifier`, `x:FieldModifier` used by the build; `x:Code` declared for attributes (`XamlLanguage.cs:132-133, 441-444`), read as an element too (`XamlScanner.cs:293-301`), ignored at load (`ClrObjectRuntime.cs:288-295`) | `x:DataType`, `x:Class` used by the compiler | `x:DataType`, `x:CompileBindings` used by the compiler | Accepted and inert at load; `x:Code` read as an attribute or an element and its value ignored, as System.Xaml (D8) | Owner (brief); `x:Code` Owner (2026-12-01, 3F-OD1) |
+| Unknown types and members | `XamlXmlReader` emits them as nodes (`XamlScanner.cs:386-387, 785-791`, `XamlContext.cs:123-138, 203-214`); `XamlObjectWriter` rejects them (`XamlObjectWriter.cs:338-342, 594-597`) | Not verified | Not verified | Nodes from the reader, load errors from the object writer (D17) | Owner (2026-12-01) |
+| Prefixes on one element | `XamlXmlWriter` rejects a second prefix for one URI in one element's scope (`XamlXmlWriter.cs:739-754`) | None | None | System.Xaml (D11) | Owner (2026-12-01) |
+| Saved line breaks | `XamlServices.Save` sets only `Indent` and `OmitXmlDeclaration` (`XamlServices.cs:131`), so `NewLineChars` is the platform's line break | None | None | LF on every target (D18) | Owner (2026-12-01) |
+| Closing a writer with open frames | `XamlObjectWriter.Dispose` ends every open frame (`XamlObjectWriter.cs:953-972`); `XamlXmlWriter.Dispose` only closes or flushes its `XmlWriter` and never writes a deferred attribute value (`XamlXmlWriter.cs:113-136, 1600-1606`) | None | None | Open members and objects are completed in order; the text writer also commits a pending member value (D8, difference 20) | Owner (2026-12-01, 2F-OD2, 3F-OD2) |
 
 ## Decisions
 
-### D1. One module, five packages (Call)
+Decisions D6, D7, D9 and D10 of the earlier plan moved to other changes (see "Related changes"). The
+remaining numbers are kept so that references from code and Beads stay valid.
 
-`moonrockz/xaml` holds `nodes`, `schema`, `reader`, `writer` and `dependency`. Dependency
-properties do not import the XAML packages; the object writer reaches dependency objects through
-member setters registered in the schema context. Alternative: a separate `moonrockz/dependency`
-module, as WPF does with WindowsBase. Rejected for now because both share one version and one
-release; the package boundary keeps a later split cheap.
+### D1. No dependency on another change or `moonrockz` module (Owner)
 
-### D2. Dynamic values are a closed enum with an extension case (Call)
+Decided by the owner on 2026-12-01: this change depends on no other change, so it can ship as the
+first release. `moonrockz/xaml` holds `nodes`, `schema`, `reader`, `writer` and the root package, and
+imports no other `moonrockz` module. The dependency-property member mapping, the link from XAML types
+to dependency owner types and the conversion to `AnyValue` moved to `add-xaml-dependency-integration`,
+which adds the `"moonrockz/dependency-object" @dependency` import to `schema` only (the owner's earlier
+decision 2: only `schema` imports `moonrockz/dependency-object`). Schema registrations stay open for it:
+it adds options to type and member definitions, not new node or writer behavior.
 
-Node values and dependency property values use one `XamlValue` enum: `Null`, `Bool`, `Int`,
-`Int64`, `Double`, `String`, `List`, `Object`. `Object` carries a registered object handle
-(type identity plus an opaque payload that the registering code created). Typed access goes through
-`DependencyProperty[T]`, whose registration provides `to_value : (T) -> XamlValue` and
-`from_value : (XamlValue) -> T?`. Alternative: generic storage per property with closures only.
-Rejected because the object writer and readers need one value type to move values between members.
+### D2. `XamlValue` is the XAML pipeline's value type; dependency properties are typed (Owner)
+
+Decided by the owner on 2026-12-01 (decision 3). Node values and schema callbacks use one `XamlValue`
+enum; `Object` carries a registered object handle (D8). Typed dependency-property values and their
+conversions to and from `XamlValue` belong to `add-xaml-dependency-integration`.
 
 ### D3. The schema context is an immutable value built by a builder (Call)
 
-Registrations go into a `SchemaContextBuilder`; `build()` returns an immutable `SchemaContext`
-and reports duplicate or conflicting registrations as errors. Lookups are by XAML namespace URI
-plus local name. The XAML language namespace (`http://schemas.microsoft.com/winfx/2006/xaml`)
-and its directives are built in. `clr-namespace:` mappings are not supported; a registration maps
-a XAML namespace URI to a set of types instead.
+Registrations go into a `SchemaContextBuilder`; `build()` returns an immutable `SchemaContext` and
+reports every duplicate or conflicting registration at once. .NET attributes become registration
+options: `ContentPropertyAttribute`, `RuntimeNamePropertyAttribute`, `DictionaryKeyPropertyAttribute`,
+`UidPropertyAttribute`, `XmlLangPropertyAttribute`, `NameScopePropertyAttribute`,
+`WhitespaceSignificantCollectionAttribute`, `TrimSurroundingWhitespaceAttribute`,
+`UsableDuringInitializationAttribute`, `MarkupExtensionBracketCharactersAttribute`,
+`TypeConverterAttribute`, `ValueSerializerAttribute`, `DefaultValueAttribute`,
+`ConstructorArgumentAttribute`, `DependsOnAttribute`, `DesignerSerializationVisibilityAttribute` and
+`XmlnsCompatibleWithAttribute`. `ShouldSerialize` methods, `IEnumerable`, `IDictionary`,
+`InstanceDescriptor` and `IAttachedPropertyStore` become registered functions. The XAML language
+namespace (D11) and its directives and types are built in.
+Lookups by XAML namespace URI and local name, and by type identity, return the same `XamlType` (D11).
+Member kinds (2F4, Call): `XamlMemberKind` is `Property | Attached | Directive | Event |
+AttachedEvent`. `is_attached` is true for `Attached` and `AttachedEvent`; `is_event` is true for both
+event kinds. An event member has an adder in place of a setter. This change ships first and depends
+on no other change, so the hook uses foundation types only: `moonrockz/xaml/schema` defines
+`EventAdder = (XamlType, @nodes.XamlObject, ReadOnlyArray[@nodes.XamlNode], @nodes.SourceSpan?,
+@nodes.XamlObject?) -> Unit raise` (target type, target, the member's value nodes, the span of its
+start member, and the erased `LoadSettings.event_handlers` handle, passed unchanged),
+`XamlTypeDefinition::add_event_member(name, adder~, attached? = false)` and
+`XamlMember::event_adder()`. Event values (Owner, 2026-12-01): the object writer passes an event
+member's value node unchanged to the member's `EventAdder` and states nothing about handler-name
+syntax. It does not convert, trim, construct or evaluate an event member's content; at the end member
+it passes the member's top-level nodes in order, a `Value` node as it is and a nested object as its
+`StartObject` or `GetObject` node, whose subtree it skips, and no node for an empty member. An
+inherited adder receives the original runtime XAML type and handle as a pair, never a base-key
+handle; adaptation to a base key happens inside key-specific operations, so event adders need no base
+view (3X2).
+Handler-name rules (one name, the MS-XAML-2017 §7.4.14 grammar, no markup extension) are owned by
+`add-routed-events`, whose adders apply them. `add-routed-events` wraps its `HandlerTable` in an `ObjectKey`
+handle placed in `event_handlers`, unwraps it in the adders it builds, and supplies
+`add_routed_event_member` on top of `add_event_member`; `schema` here does not import `@events`.
+Call: the erased handle replaces a typed `handler_table` field, which would make the foundation
+depend on `add-routed-events`. `XamlMember::member_name` matches every kind
+explicitly and gives `Directive` only for directives, so event kinds encode as `Member` and
+`Attached`; the missing-setter error applies to property assignments only, and event kinds go to
+their adders in node-stream order.
 
-### D4. Readers are pull readers (Call)
+Member lookup (2F21, 2F8): the context-free attachable lookup of `Owner.Name` finds an attached
+property on `Owner` or its bases, nearest first, then an attached event; it never returns an
+instance `Event`. The text reader applies the contextual rule of System.Xaml
+`XamlContext.GetDottedProperty` (`XamlContext.cs:75-141, 368-381`; D17): when the element's type is
+assignable to `Owner`, the instance member of `Owner` (property, then event) comes first, so
+`<Button Click="A" Button.Click="B"/>` sets one member twice. Instance, static and instance-event
+members of one type share one name space; attached properties and attached events share a separate
+attachable name space, as System.Xaml `TypeReflector` keeps `_nonAttachableMemberCache` and
+`_attachableMemberCache` (`TypeReflector.cs:31-32`) and WPF `TextElement` declares both `FontSize`
+and `GetFontSize`. A duplicate within either space fails `build()`. `Owner.Name` needs exactly one
+`.` (2F15).
 
-`XamlReader` is a trait with `read() -> Bool`, `node() -> XamlNode` and `diagnostics()`, the
-System.Xaml shape. A pull reader lets the object writer and text writer stream without building
-a tree and keeps the reader free of recursion over input nesting.
+Type registrations (2F3, 2F10, 2F11, 2F14): a type with instance operations registers its
+`ObjectKey` (`XamlTypeDefinition::object_key`), so `build()` can check base views (D8). A type may
+register access to its instance name scope (lookup and register operations) or name a name-scope
+property, an instance or attached member, as System.Xaml `TypeReflector.LookupNameScopeProperty`
+and `ObjectWriterContext.LookupNameScopeDictionary` do (D15). `usable_during_initialization` takes
+inherit, true or false; true on a markup extension is a build conflict
+(`UsableDuringInitializationOnME`). A collection registers an add operation, an optional `item_type`
+(default `x:Object`) and an optional item enumerator; a dictionary registers an add operation,
+optional `key_type` and `item_type` (default `x:Object`) and an optional entry enumerator; closed
+generic types substitute their arguments into both (System.Xaml `XamlType.ItemType`, `KeyType`). A
+type other than `x:Object` that omits `base_type` has the base `x:Object` (`XamlType.LookupBaseType`).
+A default that is already assignable, or `Null`, passes through; a text default is converted at
+`build()` with a schema-only service context. A `DependsOn` name that is not a member is ignored, as
+`XamlMember.LookupDependsOn` does; a dependency cycle is a save error. Attached members may register
+serialization visibility. Registrations may carry a full CLR-style name for `x:Class`; two types with
+one `(scope, clr_namespace, name, arity)` fail `build()`.
+
+Content property and alias registrations support inherit, set and clear (F18): an omitted
+registration inherits, and clearing leaves the member available by name, as System.Xaml lets a
+derived type clear an inherited designation.
+
+### D4. Readers are pull readers with line information (Call)
+
+`XamlReader` is a trait with `read() -> Bool`, `node() -> XamlNode?` and `diagnostics()`, the
+System.Xaml shape. A pull reader lets the object writer and text writer stream without building a
+tree and keeps the reader free of recursion over input nesting. Source ranges stay out of node values
+(D8). Spans (2F16): `XamlReader` has `source_span() -> SourceSpan?` (1-based line and column, 0-based
+UTF-16 start and end) with the default `None`, as System.Xaml `IXamlLineInfo` gives a point when it
+has one; the object reader gives none (D20). `XamlWriter` has `set_source_span(SourceSpan?)` with a
+no-op default, the counterpart of `IXamlLineInfoConsumer`; one generic `transfer[R : XamlReader, W :
+XamlWriter]` cannot reach a separate consumer trait, so the methods sit on the two traits. `transfer`
+sets the span before each node; an absent span clears the previous location (F22). `XamlWriteError`
+carries the active span, and a deferred conversion error uses the span saved with its value. A
+diagnostic includes the span when one exists and otherwise the node index. `node()` and
+`source_span()` are `None` before the first `read()` and after `read()` returns false (2F19). `load`
+passes through available spans.
 
 ### D5. XML tokenization uses `Milky2018/xml@0.6.1` (Owner)
 
 Decided by the owner on 2026-12-01: `reader` depends on `Milky2018/xml@0.6.1`, pinned. The source is
-`moonbit-community/xml-mbt`. The XAML text reader consumes its `NamespaceReader` events and maps them
-to XAML nodes. No XML tokenizer of our own is written.
+`moonbit-community/xml-mbt`. The XAML text reader consumes the events of its `Reader` and keeps its
+own XAML namespace scope stack, because `NamespaceReader::read_event` replaces the span of a prefix
+error with the span of the whole tag (2F26). No XML tokenizer of our own is written.
 
 Reasons:
 
@@ -82,55 +253,1095 @@ Reasons:
   Conformance Test Suite 20130923: 1,821 tests pass on wasm, wasm-gc, js and native, with one
   documented known failure. Its tests also include property tests and mutation fuzzing.
 - It is the ecosystem's supported choice. `moonbitlang/ooxml` in `moonbitlang/office.mbt` uses it,
-  and the repository is actively maintained against current MoonBit releases. It has benchmarks for
-  native release builds.
+  and the repository is actively maintained against current MoonBit releases.
 
-Alternatives considered:
-
-- A tokenizer of our own: full control of positions and diagnostics, but it would repeat work the
-  conformance suite already validates.
-- `moonbitstack/moonxml`: a tree, query and editing library for HTML, XML and SVG, far larger than a
-  reader needs.
-- `moonbit-community/XMLParser`: builds a tree with parser combinators, with no namespace-aware reader
-  and no source spans.
-- `marianoguerra/xml`: a minimal pull parser written for RSS and Atom feeds.
+Alternatives considered: a tokenizer of our own (repeats work the conformance suite validates),
+`moonbitstack/moonxml` (a tree and editing library, far larger than a reader needs),
+`moonbit-community/XMLParser` (no namespace-aware reader, no source spans) and `marianoguerra/xml`
+(a minimal pull parser for feeds).
 
 Consequences:
 
-- The parser buffers the whole document, which fits the `String` load entry point.
+- The parser buffers the whole document, which fits the `String` argument of `parse`.
 - It stops at the first XML well-formedness error. The XAML reader reports that error as one
-  diagnostic, and continues to collect XAML-level diagnostics only for well-formed input.
+  diagnostic. The document is read incrementally, so nodes before the first XML or XAML error may
+  already have been yielded (2F26).
 - It does not validate against a DTD and does not resolve external entities. The XAML reader reports
   a DOCTYPE as a diagnostic.
-- `xml:space` is a XAML-level concern handled in `reader`, not in the parser.
-- The text writer may use the parser's checked `Writer` for escaping and name validation. Task 4.1
-  decides this.
-- Task 3.5's 100 000-level nesting test runs through the parser. A failure is reported upstream and
-  recorded here before task group 3 closes.
+- `xml:space`, white-space normalization and markup compatibility are XAML-level concerns handled in
+  `reader` (D17), not in the parser.
+- The text writer may use the parser's checked `Writer` for escaping and name validation; task 5.1
+  decides this, and `moonrockz/xaml/writer` imports `Milky2018/xml` only if it does (2F49). The text
+  writer spec requires character references for `\t`, `\n` and `\r` in attributes and `\r` in text
+  without fixing their spelling, because the parser's escaping writes `&#13;` (`escape.mbt:27`).
+- The 100 000-level nesting test (task 3.7) runs through the parser. A failure is reported upstream
+  and recorded here before task group 3 closes.
 - Upgrades change the pin deliberately and rerun the reader tests on all four targets.
 
-### D6. Dependency property value precedence (Call)
+### D8. Object handles, balance rules and built-in directives (Call)
 
-The first version has three layers, highest first: coerced value, local value, metadata default
-value. Every set, clear or coercion that changes the effective value calls the property's change
-callback once with old and new effective values, then the object's general change handlers.
-Setting a value equal to the current effective value does not notify. Later layers (styles,
-inheritance, animation) are out of scope but the resolution function takes an ordered layer list
-so that they can be added without a breaking change.
+- `XamlObject` is a type name and an opaque payload. The payload is a closure that stores the object
+  in the slot of the `ObjectKey[T]` that wrapped it, so only the code that holds the key reads the
+  object back as a `T`. The technique is type-safe on all four backends and needs no `Any` type or
+  downcast. Each handle records the id of its key, so a different key never runs the payload. Two
+  handles are equal when they have the same type and key and their objects are equal: the same object
+  by default, or equal by the key's `equal` function. Type values (`TypeValue`, below) compare by
+  type name, including type arguments. A handle carries its runtime XAML type and key; a key with a value
+  equality classifies its handles as values, emitted inline and never as `x:Reference` (F17).
+- Owner, 2026-12-01 (F5): `ObjectKey` takes an optional `hash : (T) -> Int` consistent with its
+  equality. The object reader's identity table indexes by (key, hash) and falls back to a linear
+  search per key when no hash exists (D24).
+- Base views (F10): `ObjectKey::unwrap` returns `None` for another key, so inherited setters,
+  getters and callbacks registered with a base key cannot run on a derived object wrapped with its
+  own key. A derived type with its own key registers a base view, an adapter from its handle to each
+  base key's representation, or shares the base key. Because a type with instance operations
+  registers its `ObjectKey` (D3, 2F3), base views compose along the base chain and `build()` can find
+  a missing one: it fails naming the derived type, the base type and the inherited member or callback
+  whose key cannot be reached. Identity is preserved, `x:Reference` included. Assignability then
+  follows the base chain, not names alone.
+- `XamlValue` equality treats NaN as equal to NaN, `Single` included, as .NET `Double.Equals` and
+  `Single.Equals` do (F52); the derived `Eq` is replaced. Equality, comparison, hashing, formatting,
+  parsing and debug output of the recursive `XamlTypeName` and `XamlValue` use explicit work stacks
+  (2F18): the derived traits on them (`nodes/node.mbt:7`, `nodes/value.mbt:6`) and
+  `@debug.to_string` in `nodes/stream.mbt` recurse. Formatting with a prefix lookup gives
+  `prefix:Name(Arg1, Arg2)` (no `prefix:` for `""`) and fails for a namespace without a prefix;
+  parsing with a prefix resolver rejects malformed syntax, unknown prefixes and array-rank suffixes.
+- Node payloads (2F19): `NamespaceDeclaration` carries `prefix` (`""` for the default) and
+  `namespace_uri`; `StartObject` a `XamlTypeName`; `StartMember` a `XamlMemberName`.
+- Node stream members name their owner: `Member(owner, name)` names the declaring type,
+  `Attached(owner, name)` the owner type, and `Directive(namespace, name)` the namespace. Nodes carry
+  names, not schema entries, so `nodes` does not depend on `schema`. Source positions stay out of
+  nodes (D4), so node streams compare equal across a round trip.
+- `NodeStreamValidator` applies the balance rules for every writer: exactly one root start object, a
+  member only inside an object, a nested object or value only inside a member, closing nodes that
+  match the innermost frame. It rejects a get object at the root, a node after the root object, a
+  member set twice on one object and an empty stream (F19). Owner, 2026-12-01 (F1): a namespace
+  declaration run must be followed by a start object, at the start of the stream or inside an open
+  member; a run directly inside an object frame, before a start member, is an unbalanced-stream error,
+  as `XamlXmlReader`, `XamlObjectWriter` (`NoPropertyInCurrentFrame_NS`) and Avalonia reject `xmlns`
+  on property elements. MAUI accepts it; that is a recorded difference. The writer never needs
+  property-element syntax to carry a declaration. The implemented validator already behaves so.
+- Cardinality (F19, 2F17, MS-XAML-2017 §5.3.1 and §6.3.1): every property or attached member,
+  collection-typed ones included, and every non-collection directive holds at most one value, start
+  object or get object; only collection directives hold several items. A member is assigned at most
+  once per object (System.Xaml `XamlDuplicateMemberException`). The validator in schema-free `nodes`
+  cannot resolve members, so schema-backed writers check cardinality and duplicates on the resolved
+  member, and `NodeListWriter` checks duplicate member names only.
+- Failures (F21): a failing writer reports the offending node, its span when one exists, else its
+  zero-based index, and returns no result; assignments and callbacks already run may remain
+  observable.
+- Closing (Owner, 2026-12-01, 2F-OD2, 3F-OD2): `close()` on a writer with open frames completes the
+  open members and objects in order. The object writer's `close()` follows System.Xaml:
+  `XamlObjectWriter.Dispose` writes `EndMember` and `EndObject` for every open frame
+  (`XamlObjectWriter.cs:953-972`). The text writer's `close()` also commits a buffered member value,
+  which `XamlXmlWriter` drops: its `WriteValue` keeps an attribute candidate in `deferredValue`
+  (`XamlXmlWriter.cs:1600-1606`), which only a later end member or start object writes (`:1648-1679`),
+  and `Dispose` only closes or flushes its `XmlWriter` (`:113-136`) (deliberate difference 20).
+- `transfer` writes all nodes, with their spans, and closes the writer once after a clean end of
+  input, propagating close errors (F22). A reader that ends with open frames is reported by
+  `transfer` as an unbalanced stream before closing, so truncated text input stays diagnosed even
+  though `close()` completes frames. As soon as the reader reports an error diagnostic, `transfer`
+  raises `ReaderFailed` with the reader's error diagnostics, writes no further node and does not close
+  the writer, so no partial result is produced.
+- Type definitions inherit members, the content property, the type converter, collection and
+  dictionary behavior, markup extension behavior, aliases, flags, value serializers, enumerators,
+  instance descriptors and attached member stores from their base types, as .NET attributes are
+  inherited (2F65); a type that inherits conflicting defaults for one member fails `build()`.
+  Constructors and factory methods are not inherited. Static and attached member lookup searches the
+  named type and then its base chain, as System.Xaml `StaticExtension` and `TypeReflector` do, and an
+  inherited attached member keeps its declaring identity (F13; the builder keeps attached members
+  only for the type itself today). A member that a derived type declares again replaces the base
+  member. Member name spaces are in D3 (2F8).
+- Static members (2F12) register as a field or a property. `x:Static` searches fields from the named
+  type through its bases, then properties in the same order, as
+  `StaticExtension.GetFieldOrPropertyValue` does (`StaticExtension.cs:95-135`), so a base field wins
+  over a derived property.
+- Directives (2F7, `XamlLanguage.cs:127-186, 442`): each exposes its value type, collection flag and
+  allowed locations as `XamlLanguage` declares them, except `x:Code` (attribute and element, below),
+  `x:DataType` (`x:String`, attribute) and `x:CompileBindings` (`x:Boolean`, attribute),
+  which `XamlLanguage` lacks. Collection directives (`x:Arguments`, `x:_Items`,
+  `x:_PositionalParameters`, `x:ClassAttributes` with `x:Object` items, `x:Members` with `x:Member`
+  items) may hold several items. Custom directives may be registered outside the XAML and XML
+  namespaces; a collision is `DuplicateDirective`.
+- Directive locations (Owner, 2026-12-01, 3F-OD3; Call, 3F5). Elements: System.Xaml's `XamlScanner`
+  reads a directive element as a property element without checking `AllowedLocation`
+  (`XamlScanner.cs:293-301`), so `<Button><x:Name>ok</x:Name></Button>` sets the name there. MAUI
+  treats a child element without `.` that is not `x:Arguments` or a template as an object element
+  (`maui_XamlParser.cs:76-137`), and XamlX sends it to `ParseNewInstance` (`xamlx_parser.cs:248-281`).
+  Neither has a location check; both look for a type `Name` in the XAML namespace, and we infer that
+  both then fail on type lookup (not run). By the tie-break the reader reports a directive element in
+  a location its directive does not allow, decided in task 3.2. Attributes: System.Xaml replaces a
+  directive attribute whose `AllowedLocation` lacks `Attribute` with `new XamlDirective(ns, name)`, a
+  directive with no schema entry that loading reports (`XamlContext.cs:185-199`). Node names carry no
+  schema entry (D8), so a `Directive(namespace, name)` node with a registered name always resolves to
+  the registered directive and loading could not report it; the reader therefore reports it as a
+  diagnostic at the attribute (Call, deliberate difference 22).
+- `x:Code`, `xml:base`, `x:Member` and `x:Property` (2F6): Owner, 2026-12-01 (3F-OD1): `x:Code` is
+  read as an attribute or an element, as in System.Xaml, where `XamlLanguage.Code` allows attributes
+  (`XamlLanguage.cs:132-133, 441-444`) and `XamlScanner` reads a directive element without checking
+  its locations (`XamlScanner.cs:293-301`). The object writer accepts both forms and ignores the value,
+  as `ClrObjectRuntime.SetValue` returns for every directive (`ClrObjectRuntime.cs:288-295`).
+  Compiling `x:Code` is out of scope.
+  `xml:base` is accepted once, on the root, as an absolute URI, as `Logic_CheckBaseUri` allows
+  (`XamlObjectWriter.cs:1653-1669`); elsewhere it is an error. The schema registers the members of
+  `x:Member` and `x:Property` (`Name`, `Type`, `Attributes`).
+- The XAML language namespace has the directives of `XamlLanguage.AllDirectives` and the types of
+  `XamlLanguage.AllTypes` except `x:XData` (schema context spec), plus `x:DataType` and
+  `x:CompileBindings` (`x:DataType` read by MAUI and Avalonia, `x:CompileBindings` by Avalonia, with
+  the `x` prefix). As in System.Xaml `XamlLanguage.LookupXamlType`, the short and suffixed names of
+  `Array`, `Null`, `Reference`, `Static` and `Type` resolve to one identity (F15; `schema/builtin.mbt`
+  registers `Type` and `TypeExtension` separately today). The identity carries the CLR type's name:
+  `x:NullExtension`, `x:TypeExtension`, `x:StaticExtension`, `x:ArrayExtension`, and `x:Reference`,
+  because System.Xaml's reference type is `System.Windows.Markup.Reference`. Each has its System.Xaml
+  members, content property, constructors and constructor-argument mappings; `x:Property` derives
+  from abstract `x:Member`.
+- Type values (2F9): System.Xaml has, apart from `TypeExtension`, a schema type for `System.Type`
+  with `TypeTypeConverter` (`BuiltInValueConverter.cs:157`), and `XamlObjectReader` writes a `Type`
+  value as QName text in a member declared `Type` and as `x:Type` only in object positions. MoonBit
+  has no `System.Type`, so resolved type values have the built-in type `TypeValue` in the namespace
+  `urn:moonrockz:xaml`, outside the XAML language namespaces (deliberate difference 12). The
+  implemented `type_type` (`schema/builtin.mbt:35`) is renamed `type_value_type`, not deleted, and
+  `type_value(name)` makes its handles. A member declared with it converts `prefix:Name` text, type
+  arguments included, and saves as that text; in an `x:Object` position a type value is written as
+  `x:Type`.
 
-### D7. Attached properties (Call)
+### D11. Namespaces and type identity (Owner direction, Call mechanism)
 
-An attached property is a dependency property registered with `register_attached` on an owner type.
-Any dependency object can hold its value. In XAML, `Owner.Property` attribute and property element
-syntax resolve to the attached member of the owner type.
+- A type registers a name, an optional CLR-style namespace name `N` with a scope, and zero or more
+  XAML namespace URIs; it needs at least one of the two. Its identity is a `XamlTypeName` with its
+  preferred namespace. Among its URIs the preferred one follows System.Xaml's order
+  (`XmlNsInfo.NamespaceComparer.CompareNamespacesByPreference`, 2F29): a URI that transitively
+  subsumes the other; an unsubsumed URI before a subsumed one; more subsumed namespaces first; a URI
+  with a preferred prefix first; a shorter prefix (UTF-16 units) first; then UTF-16 ordinal order of
+  the URIs (`String::lexical_compare`, because MoonBit's `String` `Compare` is not UTF-16 ordinal).
+  `build()` rejects empty URIs and empty, non-NCName, `xml` or `xmlns` prefixes; both language URIs
+  have the built-in prefix `x`. For each registered type the preferred URI after subsumption must
+  resolve to the same type; `build()` rejects a registration that breaks this. The schema keeps one
+  `XamlType` per identity and an index from every (URI, name, generic arity) to it, which replaces
+  the implemented single (URI, name) key (F12).
+- CLR-style namespaces (2F27): every CLR-style registration names a non-empty scope `S`, and its URI
+  is `clr-namespace:N;assembly=S`, as System.Xaml (`XmlNsInfo.LoadClrToXmlNs`,
+  `ClrNamespaceUriParser.GetUri`) always writes the assembly. That URI is the preferred namespace only
+  when the type registers no XAML namespace URI; otherwise it is the last secondary URI. A duplicate
+  `(scope, N, name, arity)` fails `build()`.
+- The text reader names types and directives by identity, so a document that uses a secondary URI
+  gives the same nodes as one that uses the preferred URI. The text writer looks for an in-scope
+  declaration of any of the type's URIs before it defines a new one, as `XamlXmlWriter` does, so the
+  round trip holds.
+- The XAML language namespace has the URIs `http://schemas.microsoft.com/winfx/2006/xaml` (preferred)
+  and `http://schemas.microsoft.com/winfx/2009/xaml`. Owner, 2026-12-01 (F27): the two are fully
+  equivalent, a MAUI-compatibility extension: System.Xaml's `XamlLanguage.XamlNamespaces` holds only
+  the 2006 URI, and MAUI's `ParsePropertyName` accepts a subset of names under 2009 (deliberate
+  difference 17). When writing a directive the writer reuses an in-scope prefix whose URI resolves it
+  to the same identity (F25). Directive attributes, `x:TypeArguments` and directives inside `{…}` use
+  a non-empty prefix, because unprefixed attributes have no namespace (Namespaces in XML 1.0 §6.2):
+  `x` for the XAML language namespace, else `p`, numbered `1`, `2`, … past prefixes used for other
+  namespaces (2F43). Framework URIs (the WPF presentation URI, the MAUI 2021 URI
+  `http://schemas.microsoft.com/dotnet/2021/maui`, `https://github.com/avaloniaui`) are examples in
+  tests and documentation only; registering them is a follow-up preset change.
+- Scopes (F28, Call): registrations name a scope, the MoonBit analogue of an assembly.
+  `clr-namespace:N;assembly=A` resolves within scope `A`. Reading with local scope `A` maps
+  `clr-namespace:N` and `clr-namespace:N;assembly=` to `clr-namespace:N;assembly=A`, as
+  `XamlXmlReader` maps a CLR namespace without an assembly to the local assembly
+  (`XamlXmlReader.cs:345-358`); without a configured local scope (a `LoadSettings` and reader
+  setting) they keep the URI as written and name unknown types (2F27). `clr-namespace:` accepts only
+  `N` or `N;assembly=A` with non-empty `N`, and `using:N` non-empty `N` without clauses; other forms
+  are reader errors. A name under an unregistered qualifier is an unknown type, which loading reports
+  (D17). WPF, MAUI and Avalonia all use the qualifier to select an assembly.
+- `using:N` (2F28; MAUI `XmlTypeExtensions.cs:57-75`, XamlX `NamespaceInfoHelper.cs:56-65` and
+  `TypeReferenceResolver.cs:84-90`; System.Xaml has no `using:`) searches every scope that registers
+  `N` for the type name and arity: one match resolves; several are an ambiguous-type error naming the
+  scopes, at the reader; no match, whether or not a scope registers `N`, is an unknown type, which
+  loading reports (D17). The text writer reuses an in-scope `using:N` declaration that resolves the
+  type to the same identity.
+- Unprefixed names (F29, 2F30, MS-XAML-2017 §8.5.4; `XamlScanner`, `XamlContext`,
+  `GenericTypeNameParser`): after markup compatibility, an unprefixed simple attribute names a member
+  of the enclosing element's type. Unprefixed object elements, dotted attributes and property
+  elements, markup extension names and type names (type arguments and `Type.Member` values included)
+  resolve in the default namespace; with no default namespace in scope they are an error at the name.
+  A name that resolves to nothing, in any namespace that markup compatibility does not ignore, is an
+  unknown type, member or directive that the reader emits and loading reports (D17).
+- Preferred prefixes are registered per URI; several for one URI choose the shortest, then the
+  ordinal least, as `XmlNsInfo` does, with no build error (F30). The text writer defines prefixes as
+  `XamlXmlWriter.DefinePrefix` does (F35): the empty prefix if it was never used for another
+  namespace in the document, else the preferred prefix (`p` without one), numbered `1`, `2` and so on
+  past prefixes the document's prefix history used for other namespaces. Owner, 2026-12-01
+  (3F-OD4): every declaration of one element, explicit or generated, is written in ascending prefix
+  order, as `XamlXmlWriter.WriteDeferredNamespaces` writes `frame.GetSortedPrefixMap()`
+  (`XamlXmlWriter.cs:533, 761-776`), so the round trip compares the declarations on one element as a
+  set. Every emitted name resolves against its actual scope.
+- Writer namespace conflicts (2F46; Owner, 2026-12-01: as `XamlXmlWriter`): each object element has
+  one prefix-to-URI map and one URI-to-prefix map, as `XamlXmlWriter.Frame.AssignNamespacePrefix`
+  keeps them (`XamlXmlWriter.cs:739-754`). A second declaration of a prefix on one element is an error
+  (`XamlXmlWriterPrefixAlreadyDefinedInCurrentScope`, "The prefix '{0}' is already defined in current
+  scope.", `Strings.resx:1068`), and so is a second prefix for a URI that already has one on that
+  element (`XamlXmlWriterNamespaceAlreadyHasPrefixInCurrentScope`, "Namespace '{0}' already has a
+  prefix defined in current scope.", `Strings.resx:1065`). Both apply to explicit declaration nodes;
+  generated declarations never conflict, because `FindPrefix` reuses an in-scope prefix of the URI
+  before it defines one (`XamlXmlWriter.cs:407-424`). The prefix `xml` is an error ("The prefix 'xml'
+  is reserved.", `XamlXmlWriter.cs:238-241`), as are `xmlns` and an empty URI for a non-empty prefix
+  (Namespaces in XML 1.0). One URI under different prefixes on different elements, and a prefix
+  declared again on a nested element, are allowed, because each element has its own maps. A document
+  that declares two prefixes for one URI on one element, an older URI that subsumption maps to the
+  newer one included (D17), reads without error but does not write; the round trip excludes it. So
+  does a stream that assigns one member twice on one object, which the reader emits (D17) and the
+  text writer rejects, as `XamlXmlWriter` throws `XamlXmlWriterDuplicateMember`
+  (`XamlXmlWriter.cs:509-518`) (3F1).
+  Unknown types and members are written by name, as `XamlXmlWriter` writes every type and member from
+  its name and namespaces (`XamlXmlWriter.cs:811-878`). `GetObject` on a non-container, cardinality
+  violations of resolved members, invalid NCNames and lone surrogates (checked as UTF-16 units) are
+  errors.
+- `XamlTypeName` gains `type_arguments : ReadOnlyArray[XamlTypeName]`. Type definitions are keyed by
+  namespace, local name and generic arity, as System.Xaml `XamlNamespace` looks generic types up by
+  arity; a closed type's identity includes its canonical arguments, which are resolved, validated and
+  substituted into member, parameter, base and collection types (F12). The text form is
+  `prefix:Name(Arg1, Arg2)`, as in System.Xaml `XamlTypeName.ToString` with a prefix lookup.
+- Owner, 2026-12-01 (F23): CLR array-rank suffixes (`T[]`, `T[,]`), which `GenericTypeNameParser`
+  keeps, are out of scope and an error at the type name; MoonBit has no CLR array types and `x:Array`
+  covers the XAML use.
+
+Alternative: one type per (URI, name), with aliases resolved at read time only. Rejected because node
+equality, `is_assignable` and dictionary keys would then depend on which URI the document used.
+
+### D12. Primitive values (Call)
+
+`XamlValue` gains `Byte(Byte)`, `Int16(Int16)`, `Single(Float)` and a distinct `Char` case backed by
+`UInt16` that carries one UTF-16 code unit, as `System.Char` does; its conversion rejects
+supplementary characters (F24). `x:Decimal`, `x:TimeSpan` and `x:Uri` have no core MoonBit type;
+`schema` defines `XamlDecimal` (a `BigInt` coefficient whose absolute value is below 2^96 and a scale
+from 0 to 28, equal by numeric value as `System.Decimal`, 2F66), `XamlTimeSpan` (an `Int64` count of
+100-nanosecond ticks, read with invariant `TimeSpan.Parse` semantics, day-only input included, and
+written in the `c` format, F52) and `XamlUri`, carried as object handles with keys that compare by
+value. Owner, 2026-12-01 (2F-OD3): `x:Uri` accepts relative or absolute text as System.Xaml
+`TypeUriConverter` does with `new Uri(text, UriKind.RelativeOrAbsolute)`, which accepts some text a
+strict RFC 3986 check rejects, such as an unescaped space in a path. `XamlUri` keeps the original
+string and saves it unchanged; invalid input is a conversion error. MoonBit has no `System.Uri`, so
+the acceptance set is specified by a test corpus run against .NET (task 2.4), and any input class the
+implementation does not reproduce is listed as a deliberate difference (difference 21). This replaces
+the earlier strict RFC 3986 check. `x:Char` (2F50, .NET `CharConverter`) keeps one UTF-16 unit, trims
+longer text, reads empty text as U+0000 and writes U+0000 as empty text. `schema` also defines `XamlArray`, the item
+type and the items that `x:Array` gives (F7). `x:Object` accepts any value. Converters follow the
+invariant-culture .NET type converters (type converters spec). Value equality treats NaN as equal to
+NaN (D8).
+
+Alternatives: strings for the three types (loses validation and equality), or more `XamlValue` cases
+(puts library-specific types into `nodes`).
+
+### D13. Markup extension syntax and arguments (Owner direction, Call mechanism)
+
+- The reader parses attribute values with System.Xaml's markup extension grammar: positional
+  arguments first, named arguments after, nesting, `'` and `"` quoting, `\` escapes and the leading `{}`
+  escape. Unquoted argument text is trimmed and white space inside quotes kept; a quoted argument that
+  starts with an unescaped `{` is a nested extension, and `{}` inside the quotes keeps it literal
+  (F42, `MeScanner`). Bracket pairs (System.Xaml `MarkupExtensionBracketCharactersAttribute`, which WPF
+  uses with `[]` for binding paths) are registered on individual members; members inherit them,
+  nesting is tracked, and mismatched or unclosed pairs are diagnosed (F41, `XamlSchemaContext` and
+  `MeScanner`). Positional text uses the pairs of the members mapped to the parameters of the longest
+  registered constructor, the last registered on a tie, as `XamlParserContext.InitLongestConstructor`
+  picks it (`XamlParserContext.cs:174-193`); a named argument uses its member's pairs (2F36).
+  Positional arguments go into one `x:_PositionalParameters` member, as `XamlXmlReader` writes them.
+- Named arguments (2F37, MS-XAML-2017 §8.6.7.2, `MeScanner.ResolvePropertyName`) resolve against the
+  extension type and the in-scope prefixes, dotted attached members included; malformed names and
+  unbound prefixes are errors at the attribute. Owner, 2026-12-01: an unknown member is emitted as an
+  unknown member node and two names that resolve to one member are both emitted, because
+  `MeScanner.ResolvePropertyName` uses the attribute rules of `XamlContext` (`MeScanner.cs:314-341`);
+  loading reports them (D17).
+- Nesting limit (2F38): the reader allows 128 levels of markup-extension nesting by default, as
+  `MePullParser.MaxMarkupExtensionDepth` (`MePullParser.cs:15-28, 107-115`,
+  `MarkupExtensionDepthExceeded`), through `max_extension_depth`, separate from `max_depth`. Quoted
+  and unquoted nesting both count. With the limit raised, a 10 000-level fixture gives a balanced
+  stream on all four targets.
+- Owner, 2026-12-01 (F43, 2F-OD1): the object writer selects the positional signature by argument
+  count only, as System.Xaml `XamlType.LookupAllPositionalParameters` keys constructors by parameter
+  count (`XamlType.cs:1680-1723`). `build()` rejects a custom markup extension with two positional
+  signatures of one count (System.Xaml `MarkupExtensionWithDuplicateArity`). Text arguments are
+  converted through the selected parameters' converters, nested arguments are evaluated first and
+  their results checked for assignability, and a count or conversion failure is a ranged error.
+  One-argument `x:Type` uses its type-value signature, as System.Xaml hard-codes `TypeExtension` to
+  its `Type` constructor. Avalonia prefers exact argument types among equal counts
+  (`ConstructableObjectTransformer.cs:15-47`), MAUI does not join it, so WPF applies, and the earlier "and parameter types" wording is withdrawn. MAUI's content-property
+  fallback for one unnamed argument stays dropped. This replaces the implemented `positional`
+  member-name list. `x:Arguments` is separate and uses the binder rules of D16 (2F13).
+- `x:Static` searches fields from the named type through its bases, then properties in the same
+  order (2F12, D8), accepts registered enumeration values, and accepts `MemberType` with an
+  unqualified `Member` (F13, System.Xaml `StaticExtension`). `x:Array` requires a resolved item type and gives a `XamlArray` that retains its
+  declared item type as a `XamlTypeName`, so saving writes it unchanged even when empty or holding
+  derived items (F7). `x:Type` returns a supplied type value or resolves `TypeName` (`TypeExtension`
+  accepts either) and gives a `TypeValue` (D8); missing inputs are diagnosed. `x:Null` keeps its
+  implemented behavior.
+- Type names resolve as System.Xaml does: in braces, `NameExtension` first and then `Name`, with no
+  markup-extension filter (`MeScanner.ResolveTypeName`, `MeScanner.cs:287-311`). Owner, 2026-12-01
+  (3F-OD5, replacing 2F39): a result that is not a markup extension is emitted as a start object with
+  no diagnostic, as `MePullParser.Logic_StartElement` emits `StartObject` for whatever type the
+  scanner found (`MePullParser.cs:502-513`). Loading constructs and assigns it without evaluation;
+  positional parameters on it fail at load, as `XamlObjectWriter` throws
+  `NonMEWithPositionalParameters` for a type that is not a markup extension
+  (`XamlObjectWriter.cs:1230-1236`). No result is an unknown type that the reader emits and loading
+  reports, as `ResolveTypeName` falls back to an unknown type (`MeScanner.cs:307`; Owner, 2026-12-01).
+  MS-XAML-2017 §8.6.7.2 filters by kind; this release follows System.Xaml. As an element name, `Name` first and then `NameExtension` (`Schema/XamlNamespace.cs`,
+  `GetXamlType`). The XAML language namespace maps both spellings of `Array`, `Null`, `Reference`,
+  `Static` and `Type` to one type (`XamlLanguage.LookupXamlType`).
+- `x:Name` on an extension registers the extension instance; a provider error fails the load with
+  the extension type, the callback error and the span when available (2F40).
+- The writer uses curly syntax only for an eligible attribute member, and only when the emitted name
+  resolves back to the original registered type and the expression preserves argument values and
+  namespace scope (F34, `XamlXmlWriter` attribute selection); it quotes and escapes argument strings
+  before XML escaping (`XamlMarkupExtensionWriter`), and otherwise uses element syntax or reports an
+  error. Generic extensions, outer or nested, use element syntax. An argument is quoted with `"` when
+  it is empty or contains white space, `'`, `"`, `,`, `=`, `{`, `}`, `\` or a registered bracket
+  character; `\` and the quote are escaped and a leading `{` is written as `{}` (2F44). Because braces try `NameExtension` first, a registered `Echo` beside `EchoExtension` is
+  written in element syntax. It escapes string values that begin with `{` as `{}`. It drops the
+  `Extension` suffix of a markup extension type name in attribute and element syntax, as
+  `XamlXmlWriter.GetTypeName` does for every markup extension type (used by
+  `XamlMarkupExtensionWriter` and `WriteStartElementForObject`; checked against dotnet/wpf `main` on
+  2026-12-01). Owner (2026-12-01): in element syntax the writer keeps the full name only when the short name would
+  resolve to another type of the namespace, because element lookup tries `Name` first; System.Xaml
+  does not check this, and its round trip then changes the type. In braces the short name always
+  resolves back, because `NameExtension` is tried first. Stripping `Extension` needs a non-empty stem,
+  and the collision check is arity-aware (2F48).
+
+### D14. One service context for markup extensions and type converters (Owner direction, Call shape)
+
+`MarkupContext` is replaced by a `ServiceContext` record of functions and values, each the
+counterpart of one System.Xaml service: `target_object` and `target_member`
+(`IProvideValueTarget`), `root_object` (`IRootObjectProvider`), `schema_context`
+(`IXamlSchemaContextProvider`), `resolve_type` for `prefix:Name` with type arguments
+(`IXamlTypeResolver`; the implemented `MarkupContext` field keeps its name), `resolve_prefix` and
+`prefixes` for the namespace declarations in scope (`IXamlNamespaceResolver`), `name_resolver` (D15,
+`IXamlNameResolver`), `parents`, the objects under construction from the nearest outward, and
+`base_uri`, the validated root `xml:base` (`IUriContext`). `schema_context` is available on load and
+on save (F45, `ServiceProviderContext`); for saving the context also has `lookup_prefix`
+(`INamespacePrefixLookup`) and `name_provider` (`IXamlNameProvider`), which System.Xaml's
+`TypeDescriptorAndValueSerializerContext` gives converters and value serializers; services of the
+other direction are absent. Target fields are optional when there is no destination, as for a root
+extension. Out of scope for this release (proposal): ambient queries (`IAmbientProvider`), the
+destination type service, line information to extensions, external name scopes and assignment
+interception. `x:ConnectionId` is accepted without wiring. `ValueConverter` is replaced by `TypeConverter` (D19) and
+`ValueProvider` keeps its object argument with the new context. On save, `lookup_prefix` reuses an
+assigned prefix or allocates one for a namespace not yet seen, and the saved document declares it on
+the root, as `XamlObjectReader` `SerializerContext.FindPrefix` does (2F41). A record is used instead of `IServiceProvider.GetService(Type)`
+because MoonBit has no `Type` objects to ask for; each System.Xaml service maps to one field. The
+parent list stands in for `IAmbientProvider`, as MAUI's `IProvideParentValues` and Avalonia's parent
+stack do; ambient member lookup can be built on it later without changing the record (Call).
+`add-property-paths` uses `resolve_prefix`, `resolve_type` and `schema_context` for its type converter.
+
+### D15. Name scopes and references (Owner decision 8, Call mechanism)
+
+Checked against dotnet/wpf `main` on 2026-12-01 (`System.Xaml/System/Xaml/InfosetObjects/
+XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderContext.cs`,
+`System/Windows/Markup/Reference.cs`):
+
+- The root always has a name scope. An object whose type registers name-scope access (lookup and
+  register operations) or a name-scope property (D3, 2F3) gets a scope for its descendants: the
+  writer uses that scope's operations, so a prepopulated scope keeps its names, and assigns a new
+  default scope when the named property is empty; its own name goes into the enclosing scope, except at the root, where it goes
+  into the root's own scope (`XamlObjectWriter.RegisterName`: "Don't register a named object on
+  itself. Unless this is the root."). Lookup for `x:Reference` searches outward from the nearest scope.
+- `x:Name` and the registered `x:Name` alias both register; `x:Name` also sets the alias member, as
+  `XamlObjectWriter` does; setting both is an error. Names must be nonempty and valid under System.Xaml's
+  `NameValidationHelper` rules, which accept modifier letters that the published `XamlName` grammar
+  omits (2F35), and a missing or empty `x:Reference` name is an error (F47, System.Xaml and Avalonia `NameScope`,
+  `Reference.ProvideValue`). Registering the same instance again is idempotent; a different instance
+  under the same name fails.
+- The root scope (F47, `ObjectWriterContext`) is the root instance's own scope, else its registered
+  name scope property (created if empty), else a scope the writer creates.
+- The name resolver returns a registered object with whether it is fully initialized; an ancestor
+  is still on the writer stack, so an `x:Reference` to it keeps a fix-up (2F34). For a name that is not registered it returns a fix-up token for
+  one or more names; a token asked for with "assign directly" takes exactly one name
+  (`GetFixupToken(names, canAssignDirectly)`).
+- Resolution (F46, 2F34, 3F3; `ObjectWriterContext`, `ServiceProviderContext`, `NameFixupGraph`):
+  during loading a reference searches outward from its scope and selects the first scope that
+  registers the name, as `ObjectWriterContext.ResolveName` takes the first scope whose `FindName`
+  returns an object and breaks whether or not it may use it (`ObjectWriterContext.cs:962-986`). If
+  that target is off the writer stack and its initialization has completed, the reference resolves
+  to it; otherwise it keeps a fix-up for that lookup in the reference's original scope chain and
+  never falls back to an outer namesake, and a sibling scope never satisfies it. A direct token names one name; a re-evaluation token
+  waits for all its names. At the end of load, remaining direct fix-ups are assigned to registered
+  targets in their saved scope chains, then remaining producers rerun in their saved context with
+  token creation disabled; lookup may then return objects that are not fully initialized. A cycle
+  among pending first evaluations is an error. Ancestor, self and mutual-sibling references are tested. Pending references are
+  allowed in collection items and dictionary keys, and affected adds are replayed in document order.
+  Unresolved tokens and unresolved argument subtrees in construction directives are rejected. The
+  resolver is exposed to extensions and converters. Cycles that block evaluation are rejected.
+- A token waits until each of its names belongs to an object that is complete (its end object):
+  `XamlObjectWriter` calls `TriggerNameResolution` after the named object leaves the object stack,
+  because "References are only returned to completed object". An `x:Reference` token is assigned
+  directly: `Reference.ProvideValue` asks for a token with `canAssignDirectly: true`, and the writer
+  sets the named object without calling `ProvideValue` again (`ProcessNameFixup_Simple`). Any other
+  token makes the writer call the extension's `ProvideValue` (or the converter) again with its saved
+  context (`ProcessNameFixup_Reparse`, `MarkupExtensionRerun`).
+- At the end of the document the writer marks name resolution complete, assigns the remaining
+  direct tokens whose names are registered, and calls the remaining extensions once more; in that
+  call a token request returns nothing, so the extension resolves or fails (`CompleteNameReferences`,
+  `GetFixupToken` returns null once `NameResolutionComplete` is set). Direct tokens whose names are still
+  unregistered fail the load with one error that lists each name with the range of its reference
+  (`UnresolvedForwardReferences`). Pending assignments live in a work list, not in recursion.
+
+### D16. Object writer construction order and root instance (Owner direction, Call mechanism)
+
+- Construction trigger (2F2): an object is created when a member starts that is not a construction
+  directive (`x:Arguments`, `x:FactoryMethod`, `x:TypeArguments`, `x:_Initialization`,
+  `x:_PositionalParameters`), `x:Key`, or `x:Uid` on a type without a `Uid` alias, or at its end
+  object, as `XamlObjectWriter.WriteStartMember` and `IsDirectiveAllowedOnNullInstance` do
+  (`XamlObjectWriter.cs:615-665, 1118-1134`). `xml:space` is kept on the object frame and never
+  creates the object, as WPF's `WpfXamlLoader` withholds it from the object writer "because it
+  induces object instantiation" (`WpfXamlLoader.cs:249-261, 381-385`). Once a frame has an instance,
+  a supplied root included, a construction directive is an error at its range
+  (`LateConstructionDirective`); after `x:_Initialization` only directives and attached members are
+  accepted. With the text reader's attribute order (D17, 2F20), `<Size x:Name="a"><x:Arguments>…`
+  loads from text.
+- The construction path is chosen before instance members are assigned (F9): reuse a supplied root,
+  retrieve a get object instance, construct from `x:_Initialization` with the type converter, or call
+  the selected constructor or factory, the zero-parameter constructor by default. `ObjectFactory`
+  becomes constructors and named factory methods with ordered parameter types (F11).
+- `x:Arguments` (2F13; System.Xaml `XamlTypeInvoker` and `ClrObjectRuntime` pass resolved arguments
+  to the CLR binder): resolved values are matched with the binder rules this release supports, exact
+  type, a more specific assignable type, primitive widening, and `Null` for reference and nullable
+  parameters; a tie is an ambiguity error and a missing match is diagnosed at the directive.
+  Parameter arrays are out of scope. Generic factory methods receive the resolved type arguments. A
+  null or unassignable factory result is an error. This is separate from positional markup-extension
+  text (D13).
+- Get objects and adds (F31): a get object reads the member through its getter and diagnoses a
+  missing or null result; missing keys, failed key conversions and rejected adds are diagnosed.
+- Keys (2F31, `XamlObjectWriter` key handling): raw `x:Key` text converts with the dictionary's key
+  type. Completed objects, provided values and implicit alias keys pass to the add operation
+  unchanged. An explicit null key is distinct from an absent key. Dictionary items are added at their
+  end object under `x:Key` or, without it, under the value of the `x:Key` alias member.
+- Assignment order (2F32, `XamlObjectWriter`): ordinary objects are assigned to their parent member
+  at their end object (bottom-up) unless early assignment applies: types with the
+  usable-during-initialization flag are assigned right after creation (top-down), so that element
+  types join the logical tree and receive inherited values while their members are set. Dictionary
+  entries and markup extensions are never assigned early. An add waits while its item, its key or
+  their descendants hold unresolved references, and later adds to the same collection queue behind
+  it in document order. A child may finish initialization before its parent replays a queued add.
+  Objects created from initialization text skip begin and early assignment and follow the ordinary
+  end rules.
+- `LoadSettings`, in `moonrockz/xaml/writer`, is the counterpart of `XamlObjectWriterSettings`. The
+  object writer, `parse` and `load` take it as an optional argument. It has `root_object`, the
+  host-understood namespaces (D17), the local scope (D11), `max_depth`, `max_extension_depth`
+  (D13) and `event_handlers : @nodes.XamlObject?`, the erased handle passed to every event
+  adder (D3), into which `add-routed-events` puts its handler table. With a root instance, the root
+  element's type must be the instance's type or a base of it.
+- `x:Class` (F8, 2F33, `Logic_ValidateXClass`): a string on the root that equals the registered full
+  name of the root instance's runtime type, whether supplied or returned by a factory (a factory that
+  returns `MainPage` for a `Page` element), or of the root element's type when no instance exists. Misplacement
+  (`DirectiveNotAtRoot`), a non-string value (`DirectiveMustBeString`) and a mismatch are errors at
+  the directive's range. System.Xaml's retry with the assembly root namespace has no counterpart,
+  because MoonBit has no assemblies (deliberate difference 13). `x:Class` is never required: event
+  members do not require it either (`add-routed-events` records the MS-XAML-2017 §6.2.1.2 gap, R2).
+
+### D17. Reader white space and markup compatibility (Owner, Call mechanism)
+
+- White space follows the System.Xaml white-space processing rules (F32, `XamlPullParser` and
+  `XamlText`): content admission first, then under `xml:space="default"` collapse and trim at content
+  boundaries and beside trim-marked children; under `preserve` admitted text stays as decoded.
+  `xml:space` is emitted as a directive member so the writer can write it back.
+- No East Asian line-break rule (2F23, Call by tie-break): System.Xaml's `XamlText.CollapseWhitespace`
+  skips the space only when the white-space run is exactly two characters starting with `\n`, and
+  decodes surrogates with `+ 0x1000` (`XamlText.cs:225-245, 316`), so a lone `\n` between CJK
+  characters becomes a space there too; Avalonia collapses every run to one space with no East Asian
+  rule (`WhitespaceNormalization.cs:34-80`) and MAUI only trims (`XamlParser.cs:139-146, 203`). MAUI
+  and Avalonia agree against the rule, so `<Button>日本\n語</Button>` gives `"日本 語"`. The earlier
+  fixture of East Asian ranges is withdrawn.
+- Carriage returns (2F25): decoded `\r` is kept, as MAUI and Avalonia do
+  (`WhitespaceNormalization.cs:95-110`), which agree against System.Xaml's `XamlText.Paste` stripping
+  it. This follows the tie-break rule and is not a forced difference.
+- Attribute order (2F20, `XamlScanner.PostprocessAttributes` and `NodeStreamSorter`): on each object
+  element the reader orders attributes as construction directives, other directives, the `x:Name`
+  alias, then other attributes, and moves construction-directive elements that precede the first
+  instancing property element ahead of the instancing attributes, so `<Pen Thickness="2"><x:Arguments>…
+  </x:Arguments></Pen>` loads.
+- Member resolution (2F21, `XamlContext.GetDottedProperty`, `XamlContext.cs:75-141, 368-381`): for
+  `Owner.Member` on an element, if the element is generic and `Owner` names its generic type, the
+  member resolves on the element's closed type; else if the element's type is assignable to `Owner`,
+  the instance member of `Owner` (property, then event), then its attachable member; otherwise only an
+  attachable member of `Owner`. An unqualified attribute resolves the element type's instance member,
+  then its attachable member (`<Grid Row="0"/>`). Two spellings that resolve to one member on one
+  object both reach the node stream, and loading reports the duplicate (below). WPF `WpfXamlType.FindMember` resolves routed events of the type or
+  its bases as instance members (`WpfXamlType.cs:115-140, 222-280`).
+- Initialization text (2F22, `XamlPullParser`): if no string-accepting content member applies,
+  nothing has forced construction and the type has a type converter, the reader emits the normalized
+  text, or the `xml:space`-preserved text, as `x:_Initialization`. `<T></T>` with no content, a type
+  converter and no zero-parameter constructor gets `x:_Initialization` `""`; `<T/>` does not, and
+  neither does a type without a converter, as `XamlPullParser` emits it only when `!hasContent &&
+  hasTypeConverter && !isConstructable` (`XamlPullParser.cs:306-316`, 3F5). Primitive value types
+  register zero-parameter constructors.
+- Content and XML events (2F24, `XamlPullParser`, `XamlScanner`, `XamlText`): any attribute on a
+  property element or directive element is an error, as is a property element at the root or nested
+  directly in another property element. Content on a type with no content property, collection or
+  eligible `x:_Initialization`, an unknown type included, goes into `x:_UnknownContent`, and loading
+  reports it (below). XML declarations, comments and
+  processing instructions are ignored without splitting a text run; CDATA joins the text.
+- Writer white space (F32, 2F42, `XamlXmlWriter`): attribute syntax only where rereading preserves
+  member order; indentation only where the reader discards it, never in white-space significant
+  collections, preserved scopes or mixed content; string content written inline;
+  `xml:space="preserve"` only where element text needs it; a carriage return as a character
+  reference. Text reader → text writer → text reader yields an equal node stream for every stream the
+  writer accepts, except for an `xml:space` directive and namespace declarations the writer added and
+  the order of declarations on one element; positional-parameter expansion is a transformation, not
+  a round trip (3F1). A value whose element text would be discarded on rereading
+  (whitespace-only text in a non-string content member) or would conflict with an explicit
+  `xml:space="default"` stays an attribute. Significant white space in a property element after
+  element children without `xml:space="preserve"` in scope, and in a non-initial item of an
+  unpreserved white-space significant collection, are errors, as `XamlXmlWriter` throws
+  `CannotWriteXmlSpacePreserveOnMember` and `WhiteSpaceInCollection`.
+- Nesting depth (Owner, 2026-12-01, F33): the text reader takes `max_depth`, default 512 as
+  `XamlPullParser.MaxXamlNestingDepth`, carried by `LoadSettings` for `parse`; deeper elements are a
+  diagnostic. The check runs after compatibility filtering, so `max_depth` counts surviving object
+  elements; XML well-formedness still applies inside discarded subtrees (2F55). The reader, object writer and object reader use explicit stacks, so tests raise the
+  limit to show 100 000 levels are stack-safe on all four targets.
+- Unknown names (Owner, 2026-12-01; this replaces the former deliberate difference 18): the reader
+  reports no unknown type, member or directive, no duplicate member and no content without a target;
+  it emits nodes for them, as `XamlXmlReader` does, and the object writer reports them at load with
+  the node's span when one exists. A type name in an element or in braces that resolves to nothing is
+  a start object of that name, with its type arguments, in its namespace (`XamlScanner.cs:386-387`,
+  `XamlContext.cs:263-288`, `MeScanner.cs:307`); types are keyed by arity, so type arguments on a
+  non-generic type name an unknown type. A simple attribute or named argument that names nothing is `Member(element
+  type, name)`; an unresolved `Owner.Name` is `Member(Owner, Name)` when the element's type is
+  assignable to `Owner` or `Owner` names its generic type, else `Attached(Owner, Name)`
+  (`XamlContext.cs:123-138`); a non-dotted attribute in another namespace that names no directive is
+  `Directive(namespace, name)` (`XamlContext.cs:203-214`). Content without a target is
+  `x:_UnknownContent` (`XamlPullParser.cs:920-931`). The object writer reports an unknown type at its
+  start object ("Cannot create unknown type '{0}'.", `XamlObjectWriter.cs:338-342`,
+  `Strings.resx:261`), `x:_UnknownContent` at its start member (`TypeHasNoContentProperty`,
+  `XamlObjectWriter.cs:590-593`), an unknown member or directive at its start member ("Cannot set
+  unknown member '{0}'.", `XamlObjectWriter.cs:594-597`, `Strings.resx:270`), each naming the
+  namespace URI, and a second assignment of one member as a duplicate (`XamlDuplicateMemberException`,
+  `XamlObjectWriter.cs:1515-1528`). The text writer writes these nodes back by name (D11).
+- Failure semantics (F21): reader diagnostics cover malformed XML, markup compatibility and XAML
+  syntax (malformed names and type arguments, unbound prefixes, misplaced attributes, property
+  elements and directives, and the depth limits). The reader reports the first XML failure; at the
+  first XAML error it stops yielding nodes and keeps its diagnostics stable, so a valid prefix may
+  already have been yielded. At a compatibility error the reader likewise stops yielding nodes;
+  earlier nodes may have been yielded (2F55).
+- Owner, 2026-12-01: full markup compatibility in the WPF/System.Xaml profile of
+  `XmlCompatibilityReader` (`Shared/System/Windows/Markup/XmlCompatibilityReader.cs`), which
+  `XamlXmlReader.Initialize` wraps around its XML reader with `IsXmlNamespaceSupported` as the
+  understood-namespace callback. The reader applies it between the XML events of `Milky2018/xml` and
+  XAML node production, with a scope stack, not recursion. Conformance to ECMA-376 fifth edition and
+  passthrough of application-defined extensions are out of scope (F38). Where the profile diverges
+  from ECMA-376 §7.3 and §9.4, the reader follows WPF: `mc:PreserveElements` and
+  `mc:PreserveAttributes` are validated but nothing is preserved; `mc:ProcessContent` and the preserve
+  lists require the namespace ignorable on the same element; `mc:MustUnderstand` is checked on skipped
+  elements; markup compatibility content is never written back.
+- Validation and scoping (F39, F40, `XamlScanner`, `XmlCompatibilityReader`): compatibility attributes
+  on each encountered start tag are validated before the element is skipped, and descendants of a
+  discarded subtree are not. Namespace declarations are emitted only from surviving object elements;
+  declarations scoped only to skipped subtrees are discarded. A skipped element uses the nearest
+  in-scope `ProcessContent` list for its namespace and, on a match, its child elements and character
+  data are processed in its place.
+- Wrapper bindings (2F51; `XamlParserContext.FindNamespaceByPrefix`, `XamlParserContext.cs:72-87`:
+  "Prefix defs on MarkupCompat Tags have effect but don't appear in the Xml node stream"): bindings on
+  removed `ProcessContent` and `AlternateContent` wrappers stay in scope for name resolution in their
+  retained content and produce no namespace declaration node. A text value that needs a wrapper-only
+  prefix after reading, such as a type name in a member value, is not resolvable by the object
+  writer, as in System.Xaml, whose object writer resolves prefixes in text values only from namespace
+  nodes (`ObjectWriterContext.FindNamespaceByPrefix`, `ObjectWriterContext.cs:221-237`). The earlier
+  wording that such bindings are emitted before the next surviving start object is withdrawn.
+- Choice selection (2F52, `XmlCompatibilityReader.HandleChoice`): a `Choice` has an unqualified,
+  nonempty `Requires`. Before a choice wins, its prefixes resolve in order up to the first unsupported
+  namespace; an undeclared prefix is an error only when reached. After a choice wins, later `Choice`
+  and `Fallback` elements are still checked for structure and attributes, but their prefix lists and
+  bodies are skipped. Extra visible attributes on `Choice` and `Fallback`, local `xmlns` included, are
+  rejected. `Choice` and `Fallback` placement and order apply to the effective children after
+  ignorable-content filtering and `ProcessContent` promotion (2F54).
+- Understood namespaces: the always-known xmlns, xml, XML Schema instance and markup compatibility
+  namespaces (`_predefinedNamespaces`), and every namespace the schema context resolves, as
+  `IsXmlNamespaceSupported` asks `XamlSchemaContext.TryGetCompatibleXamlNamespace`. Call: both XAML
+  language URIs are understood, because D11 registers both; System.Xaml does not special-case the 2009
+  URI.
+- Host-understood namespaces (Owner, 2026-12-01): the text reader takes a list of namespace URIs, and
+  `LoadSettings` carries it for `parse`, as `XmlCompatibilityReader`'s constructor takes
+  `knownNamespaces` (which `XamlXmlReader` itself leaves empty). Each listed URI maps to itself,
+  installed before other mappings, as the `XmlCompatibilityReader` constructor does (F26). A listed
+  namespace is understood
+  exactly as a known namespace is in `XmlCompatibilityReader.IsNamespaceKnown`: it satisfies
+  `mc:MustUnderstand` and `mc:Choice` `Requires`, and `ShouldIgnoreNamespace` never ignores it, so
+  content in it that the schema context does not register reaches the node stream as unknown types
+  and members, which loading reports.
+- Behavior and messages follow the source: `mc:Ignorable` scopes over the element and its descendants
+  and applies to the declaring element; skipped subtrees are not validated; `mc:ProcessContent` and the
+  preserve lists need the namespace ignorable on the same element (`IsIgnorableAtCurrentScope`);
+  `mc:PreserveElements` and `mc:PreserveAttributes` are validated and their items ignored, because
+  `ShouldPreserveElement` and `ShouldPreserveAttribute` are not implemented; `mc:MustUnderstand` is per
+  element and checked on skipped elements; the first `mc:Choice` whose `Requires` prefixes are all
+  understood wins, else `mc:Fallback`. Each error is a diagnostic with the range of the attribute or
+  element and the counterpart of an `XCR*` message (`XCRUndefinedPrefix`, `XCRMustUnderstandFailed`,
+  `XCRChoiceOnlyInAC`, `XCRFallbackOnlyInAC`, `XCRChoiceAfterFallback`, `XCRMultipleFallbackFound`,
+  `XCRChoiceNotFound`,
+  `XCRInvalidACChild`, `XCRRequiresAttribNotFound`, `XCRInvalidRequiresAttribute`,
+  `XCRInvalidAttribInElement`, `XCRNSProcessContentNotIgnorable`, `XCRNSPreserveNotIgnorable`,
+  `XCRInvalidFormat`, `XCRDuplicateProcessContent`, `XCRInvalidProcessContent`,
+  `XCRUnknownCompatElement`, `XCRUnknownCompatAttrib`). WPF throws at the first; the reader reports it
+  and produces no node stream, as for any error diagnostic.
+- Subsumption: `XmlnsCompatibleWithAttribute(old, new)` becomes a schema registration that a namespace
+  subsumes an older URI. The reader maps the older URI to the newest one, following chains while each
+  replacement resolves (F26, `XamlSchemaContext`). Each compatibility lookup checks the declared
+  replacement URI; if it does not resolve, the namespace is unsupported and the original URI is not
+  retried; an unresolved first hop leaves the original URI and does not satisfy `MustUnderstand`
+  (2F53, `XamlSchemaContext.TryGetCompatibleXamlNamespace`). The mapping works as
+  `XmlCompatibilityReader.DeclareNamespaceCompatibility` and `MapNewNamespace` do, and namespace
+  declaration nodes carry the mapped URI, as `XmlCompatibilityReader` maps `xmlns` attribute values.
+  Two newer namespaces for one older one, and cycles, are build conflicts (System.Xaml
+  `DuplicateXmlnsCompat`, `XmlnsCompatCycle`).
+- Namespace declarations of ignorable and markup compatibility namespaces stay nodes, as `XamlScanner`
+  enqueues every `xmlns` attribute; `mc:` attributes and elements and ignored content do not.
+- Writing: `XamlXmlWriter` has no markup compatibility code, so ignored content and unchosen
+  alternatives are lost on a round trip. The text writer and `save` do the same; the node stream after
+  markup compatibility processing is what round trips.
+- Not adopted: `XamlXmlReaderSettings.SkipXmlCompatibilityProcessing`; no requirement needs raw markup
+  compatibility nodes.
+
+### D18. Entry points in the root package: `parse`, `load` and `save` (Call, Owner names)
+
+The root package `moonrockz/xaml` imports `reader` and `writer` and provides, as `XamlServices`:
+
+- `parse(text, schema, settings? : LoadSettings)`: the text reader into the object writer
+  (`XamlServices.Parse`). It returns the root object and its name scope, or the reader's diagnostics,
+  or the object writer's error. The owner named Parse and Save; `XamlServices.Load(Stream)` and its
+  file overloads have no counterpart, because the library takes and returns `String`.
+- `load(reader, schema, settings? : LoadSettings)`: any `XamlReader` into the object writer
+  (`XamlServices.Load(XamlReader)`), so an object reader copies a graph.
+- `save(value, schema, settings? : SaveSettings) -> String raise SaveError` (F37): applies
+  `SaveSettings` to the object reader and returns either a complete XAML string or a `SaveError` from
+  the object reader or the text writer. It is the object reader into the text writer with indentation
+  (`XamlServices.Save` writes with `Indent = true` and `OmitXmlDeclaration = true`,
+  `XamlServices.cs:131`). Call: two spaces, the `XmlWriterSettings` default. Owner, 2026-12-01: LF
+  line breaks on every target, so saved output is portable and identical on wasm, wasm-gc, js and
+  native, where .NET's `NewLineChars` default is the platform's line break (deliberate difference 18,
+  2F49). Writing uses explicit work stacks. `SaveSettings` holds
+  `require_explicit_content_visibility`, the only setting of `XamlObjectReaderSettings` that applies
+  (the others concern assemblies, visibility and line information, which have no counterpart).
+
+Save and reload contract (2F63; `XamlObjectWriter` direct and transitive fix-ups, generated names in
+`XamlObjectReader`): `save` reports serialization failures. A successful save can still produce XAML
+that fails to load under the chosen `LoadSettings`; an unresolved direct or transitive `x:Arguments`
+dependency fails on reload and names the directive and the names. Graph equality keeps authored
+alias values and allows an absent alias to receive the name that save generated. Graphs are compared
+across object save and reload; node streams only across text reader → text writer → text reader.
+
+Alternative: put `parse` in `writer`, which would then import `reader`; rejected to keep the writers
+free of XML parsing.
+
+### D19. Type converters and value serializers (Owner, Call mechanism)
+
+Owner, 2026-12-01: first-class type converters compliant with System.ComponentModel `TypeConverter` as
+System.Xaml, WPF, MAUI and Avalonia use it. This replaces the implemented `ValueConverter`.
+
+- `TypeConverter` is a record of four functions: `can_convert_from(context?, source type)`,
+  `convert_from(context, value)`, `can_convert_to(context?, destination)` and
+  `convert_to(context, value, destination)`, where the destination is text or a markup extension
+  (System.Xaml asks `CanConvertTo(typeof(string))` and `CanConvertTo(typeof(MarkupExtension))`). There
+  is no culture argument: System.Xaml always passes `TypeConverterHelper.InvariantEnglishUS`, which is
+  `CultureInfo.InvariantCulture` (`ClrObjectRuntime.CreateObjectWithTypeConverter`,
+  `XamlObjectReader.ConvertToValue`), so converters are invariant by contract (Call).
+- `ValueSerializer` is `can_convert_to_string`, `convert_to_string`, `can_convert_from_string` and
+  `convert_from_string`, with the context. System.Xaml uses it only when saving; `XamlObjectWriter`
+  never calls `ConvertFromString`, so loading does not either.
+- Lookup follows `XamlMember.LookupTypeConverter` (the member's, attached members included, else the
+  value type's) and `XamlType.LookupTypeConverter` (the type's, else the nearest base type's unless it
+  is `Object`, else the enumeration converter, else `BuiltInValueConverter`, else for `Nullable<T>` the
+  converter of `T`). Value serializers (2F50, `XamlType.LookupValueSerializer`): member, type, base
+  types, the built-in one for the exact type, then the underlying type's serializer for a nullable
+  value.
+- Built-ins: the language primitives with invariant .NET rules, `String` and `Object` pass through,
+  the type-value type `TypeValue` (D8, 2F9) through `resolve_type` and `lookup_prefix`
+  (`TypeTypeConverter`), enumerations, nullable values through the underlying type. Registrations
+  expose capability checks and conversions in both directions, and saving uses the output operations
+  (F54).
+- Enumerations register their backing width and signedness, named values and a flags marker (F50,
+  2F45): one in-range decimal integer, or a comma-separated list of names, trimmed and combined with
+  bitwise OR. A numeric entry inside a list is an error: .NET `EnumConverter.ConvertFrom` parses each
+  item with `Enum.Parse` and so accepts `Left, 2` (`EnumConverter.cs:90-98`), but MAUI calls
+  `Enum.Parse` on the whole string, which requires every list item to be a name
+  (`TypeConversionExtensions.cs:182-183`, `Enum.cs:935-938, 1043-1110`), and XamlX `TryGetEnumValue`
+  parses the whole text as a number, else (flags only) requires every item to be a field name
+  (`TypeSystemHelpers.cs:61-103`); MAUI and Avalonia agree against WPF. This reverses the earlier
+  acceptance of numbers in lists (F50). Name lists are accepted on non-flags enumerations, as WPF and
+  MAUI do, where Avalonia alone rejects them. The unsigned 64-bit limit is tested on all targets. On
+  save an unnamed value of a non-flags enumeration is rejected and flags are formatted as
+  `Enum.Format` does. Owner, 2026-12-01: names match case exactly, because MAUI (`Enum.Parse`,
+  `IConverterOptions.IgnoreCase` false by default) and Avalonia agree against WPF. This differs from
+  WPF and System.Xaml, whose `EnumConverter` ignores case, so a WPF document that writes `center` for
+  `Center` does not load.
+- Avalonia converts with a static `Parse(string)` method before a type-level converter
+  (`XamlTransformHelpers.TryConvertValue`). MoonBit has no reflection, so a type registers a parse
+  function. For text input a member converter wins; otherwise a registered parse function, then the
+  type converter; the save round-trip check uses the same selection (F51, 2F50, XamlX conversion
+  order). A converter registered on the same type stays available for output and for other source
+  types. Conversion errors name the member or type, the input and the error, with the span when
+  available.
+- Loading (F48, `XamlObjectWriter` value path, `ClrObjectRuntime`): for a raw value node, conversion is
+  considered for strings and for non-null values that are not directly assignable, with the selected
+  converter if it accepts the source type, member converters on `x:String` and `x:Object` members
+  included; the built-in String and Object converters pass values through; assignability is checked
+  before setting. It converts member values, `x:_Initialization` text, positional arguments given as
+  text, `x:Key` with the dictionary key type, and aliased directives. Completed object elements and
+  ordinary markup extension results are assigned without member conversion (`Logic_ProvideValue`).
+  Failures are `TypeConverterFailed` ("Failed to create a '{0}' from the text '{1}'.") with the member,
+  the text and the source range.
+- Saving (F49, 2F50, `XamlObjectReader.GetPropertyValueInfoInternal`): member strings are written
+  directly and null takes the `x:Null` path. For other values both the member converter and the actual
+  value type's converter are checked: the value serializer when it can convert to text and the
+  converter can convert from text; then the converter's markup extension; then round-trippable text;
+  otherwise the runtime-object path writes `x:_Initialization` text inside an element of the runtime
+  type, else an object element. A member declared with `TypeValue` uses its type-name converter and
+  the `x:Object` fallback emits `x:Type`; both keep generic arguments and the document's prefixes. If writing
+  a member value or dictionary key as text would discard attached properties, saving fails and names
+  them (`ThrowIfPropertiesAreAttached`).
+- `XamlSetTypeConverterAttribute` interception is deferred (Owner, 2026-12-01, F53) with WPF styling
+  and triggers, which are out of scope: `Setter`, `Trigger` and `Condition` carry it (dotnet/wpf
+  `Setter.cs:15`, `Trigger.cs:15`, `Condition.cs:15`, 3F8). A framework preset change adds it.
+
+### D20. Object reader (Owner, Call mechanism)
+
+Owner, 2026-12-01: `XamlServices.Save` style saving is in the first release. The object reader lives
+in `moonrockz/xaml/reader` (Call: it is a `XamlReader`, as the text reader is) and implements the same
+pull-reader trait, with no line information.
+
+- Like `XamlObjectReader`, it builds the whole markup description before the first `read()`, because
+  names of shared objects must be known when the first occurrence is written. The walk uses an
+  explicit work stack.
+- Namespace declarations come first, before the root, as `GetSortedNamespaceNodes` emits them: the
+  registered preferred prefix, `x` for the XAML language namespace, `p`, `p1`, `p2` and so on, and the
+  empty prefix for the root type's namespace (`ReserveDefaultPrefixForRootObject`). A CLR-style
+  namespace without a preferred prefix (2F61, `XamlSchemaContext.GetPrefixForClrNs`) gets `local`
+  without a scope; with a scope, the lowercased initials of its segments (`cc` for
+  `Company.Controls`), `p` if that is `x` or `xml`, `local` if empty; collisions add a number. Root
+  declarations are written in descending prefix order, as `GetSortedNamespaceNodes` sorts with
+  `CompareByValue`, "reverse alphabetical order of prefixes" (`XamlObjectReader.cs:2546-2573`, 3F6);
+  `x` is kept for a root in the XAML language namespace. This is checked in task 8.1.
+- Members written (`GetXamlSerializableProperties`, `CanPropertyXamlRoundtrip`): readable and writable
+  members, and read-only members whose type is a collection or dictionary (written as a get object,
+  left out when empty); not events, write-only members, other read-only members, `Hidden` members, or
+  members already used as constructor arguments (`PropertyUsedInMethodSignature`). A getter-only
+  member writes the contents of its existing container; the container's identity is outside the
+  round-trip guarantee, and its items take part in reference tracking (2F57, `XamlObjectReader`
+  writes getter-only containers inline without registering them).
+- Order (`PropertySorterForXmlSyntax`, then `ReorderPropertiesWithDO` for `DependsOn`):
+  `x:FactoryMethod`, attributable markup extensions, text values, `x:_Initialization`, `x:Arguments`,
+  the rest, directives first, ordinal names, the content member last; `x:Key` takes part in this
+  sorting as a directive. For attributable markup extensions, positional parameters sort first, then
+  dependency ordering applies (F55). Members are sorted with the XML or curly comparator, then
+  dependents are reinserted after their prerequisites (2F60). Call: a stable sort; System.Xaml uses
+  `List.Sort`, which is not stable, but the ordinal name tie-break leaves no equal keys.
+- Content in text form (2F5; `XamlObjectReader.IsPropertyContent`,
+  `XamlXmlWriter.TryContentPropertyInTryAttributesState`): atomic text counts as implicit content only
+  when `x:String` is assignable to the content member's type. The text writer writes a content
+  member's objects and nonempty string-assignable text as element content, and uses an attribute only
+  for `""` or a value whose type does not accept strings. Implicit directives (`x:_Items`,
+  `x:_Initialization`, `x:_PositionalParameters`) and collection directives are never attributes.
+- Collections and dictionaries are enumerated with the registered enumerators (System.Xaml uses
+  `IEnumerable` and `IDictionaryEnumerator` through `XamlTypeInvoker.GetItems`). An equal key is left
+  out only when its alias passes the round-trip member check (`ShouldOmitKey`). An explicit non-null
+  key whose runtime type differs from the declared key type is an object node; otherwise the key
+  type's text rules apply (F55, 2F60). A writable collection's `StartObject` is elided only when its
+  runtime type equals the member type, the only member is nonempty `x:_Items`, the first item is not a
+  markup extension and no name is needed (2F60); content wrappers are out of scope for this release
+  (F31).
+- Null is `x:Null`. A type value in a member declared with `TypeValue` is `prefix:Name` text, and
+  `x:Type` only in an `x:Object` position (2F9). An `XamlArray` keeps its declared item type; a plain
+  list uses the nearest common base of its non-null items, else `x:Object` (deliberate difference 11,
+  2F65). Save emits `Type` as
+  QName text and nonempty items as `Items`, get object, `x:_Items` (F7). System.Xaml never writes
+  `x:Static`; neither does this reader.
+- Markup extension construction (F55, 2F60): with a descriptor, positional parameters, then
+  zero-arity construction, then object arguments; without one, zero-argument construction, then
+  positional syntax, then `x:Arguments`. The descriptor's target, arity and assignability are validated. System.Xaml's
+  completeness exceptions for names and attached values are kept.
+- Attached members come from the registered attached member store (System.Xaml
+  `AttachablePropertyServices` and `IAttachedPropertyStore`); an entry that does not resolve is
+  `ObjectReaderAttachedPropertyNotFound` (2F62, `XamlObjectReader.cs:1881-1886`). An entry is written
+  only when its member is eligible: `CanPropertyXamlRoundtrip` excludes events
+  (`XamlObjectReader.cs:1888, 2321-2325`), so `AttachedEvent` entries are skipped, and
+  `ForAttachedProperty` skips hidden members and applies `ShouldWriteProperty`
+  (`XamlObjectReader.cs:356-364`), so default values and should-serialize checks apply (3X1). Type- and
+  member-level `XamlDeferringLoader.Save` is out of scope.
+
+### D21. Default values and should-serialize checks (Owner)
+
+Owner, 2026-12-01, following `ShouldWriteProperty` (F6, 2F59; `XamlObjectReader.cs:918-951`): after
+eligibility filtering, a writable member with a registered default is written exactly when its value
+differs from the default; otherwise a should-serialize check decides when registered
+(`XamlMemberInvoker.ShouldSerializeValue`); otherwise a writable member is written and a read-only
+one is written unless explicit content visibility is required (`require_explicit_content_visibility`)
+and absent. The setting is consulted only when neither the default nor the check decides
+(`XamlObjectReader.cs:918-951`), so a check that answers false leaves a read-only container out with
+or without the setting (3X1). Empty getter-only containers are omitted; written nulls are `x:Null`. A check that raises
+is `ShouldSerializeFailed`. Default values compare with `XamlValue` equality.
+`add-xaml-dependency-integration` registers no foundation default for dependency-property mappings, so
+its should-serialize check decides for them.
+
+### D22. Values as text (Owner)
+
+Owner, 2026-12-01: simple values become attribute text through value serializers and type converters
+(D19). An object that has text in an object position is written as `x:_Initialization` text, as
+`ForObject` does. Whether the text becomes an attribute, element text or a property element is the
+text writer's choice, as in `XamlXmlWriter` (`InRecordTryAttributes`, `TryCurlyForm`), including the
+`{}` escape; content members follow the text-form rule of D20 (2F5).
+
+### D23. Construction of immutable objects on save (Owner)
+
+Owner, 2026-12-01, following `AddRecordConstructionMembers`: a type with a constructor of arity zero
+is written with members; else its instance descriptor gives `x:Arguments`, and `x:FactoryMethod` when
+it names a factory method (written `Method`, or `prefix:Type.Method` when declared on another type, as
+`AddFactoryMethodAndValidateArguments`); else the constructor whose parameter count equals the number
+of constructor-argument members and whose names and types match them. Arguments are objects, never
+attribute text. Incomplete descriptors keep the remaining members. Errors are the counterparts of
+`ObjectReaderNoDefaultConstructor`, `ObjectReaderNoMatchingConstructor`,
+`ObjectReaderInstanceDescriptorIncompatibleArguments`, `...IncompatibleArgumentTypes` and
+`...InvalidMethod`. Markup extension objects use the same rules with `x:_PositionalParameters`
+(`TryAddPositionalParameters`). The text writer expands positional parameters in element syntax
+(`ExpandPositionalParameters`, `XamlXmlWriter`) only when the type has a zero-argument constructor and
+there is a unique constructor of that count whose parameters all map by constructor-argument name and
+type to writable members (`x:Type` count 1 maps to `Type`); otherwise it reports an error naming the
+type and the failed condition (F36, 2F47). Expansion is a save transformation outside the exact
+node-stream round trip.
+
+### D24. Shared references and cycles (Owner)
+
+Owner, 2026-12-01, following `ObjectMarkupInfo.ForObject` and `ReferenceTable`:
+
+- An object is recorded before its members are read, so a second encounter, on any path including a
+  cycle, becomes an `x:Reference` whose positional parameter is the object's name.
+- The name (F4, `XamlObjectReader`): a nonempty `x:Name` alias value whose serialized form is one
+  string is reused (it must be a string, `ObjectReaderXamlNamePropertyMustBeString`); null and empty
+  aliases count as absent. Else `__ReferenceID` and a counter from 0 per save
+  (`SerializerContext.AllocateIdentifier`), written as the `x:Name` directive. Names are generated for
+  reference targets and for name requests made through the save context; other objects, the root
+  included, get none.
+- Identity is the object key's identity comparison (D8); keys with a value equality make values,
+  which are never shared, as .NET value types and text values are not. Owner, 2026-12-01 (F5): the
+  identity table indexes by (key, hash) when the key registers a hash, and falls back to a linear
+  search per key; task 8.6 measures both paths at 100 000 objects on all four targets.
+- Scopes (F3, `ReferenceTable(parent)`, whose `Find` searches the current scope and its parents): each
+  name scope has its own reference table chained to the enclosing one. A second encounter becomes
+  `x:Reference` only when the first definition is in the current table or an enclosing one;
+  otherwise the object is written again in that sibling scope. Scope bodies are deferred as in
+  System.Xaml. A non-root scope object's own name registers in the enclosing scope, matching
+  `XamlObjectWriter`. A duplicate existing name in one scope is
+  `ObjectReaderXamlNamedElementAlreadyRegistered`.
+- Shadowing (2F58; Owner, 2026-12-01): a reference is representable when its emitted name resolves
+  to the intended object at the reference site, following the object writer's scopes; `save` checks
+  every written `x:Reference` and fails on one that a nearer scope's name shadows. The error names the
+  reference (its name and the path of the member that holds it), the intended object's path and the
+  shadowing name scope (the type and path of the object that owns it), where a path is the member
+  names and zero-based item indexes from the root, such as `Children[1].Content`. Duplicate checks
+  follow the object writer's registration scopes. System.Xaml checks only duplicate names within one
+  scope (`XamlObjectReader.cs:1776-1782`), and its `ReferenceTable.Find` searches enclosing scopes
+  without a shadowing check (`XamlObjectReader.cs:2424-2458`) (deliberate difference 19).
+- The first full occurrence is first in traversal order, so after sorting a reference may come before
+  the definition in the document; loading resolves it as a forward reference (D15). A cycle through
+  constructor arguments is written and then fails to load (`ForwardRefDirectives`), as in System.Xaml;
+  the round-trip guarantee covers only graphs whose saved representation the object writer can
+  reconstruct (F2).
+
+### D25. Initialization callbacks (Owner, checked against source)
+
+Owner, 2026-12-01: `ISupportInitialize` belongs here. A type registers `begin_init` and `end_init`
+callbacks, inherited by derived types, as the interface is. The object writer calls them where
+`XamlObjectWriter` calls `Runtime.InitializationGuard` (dotnet/wpf `main`,
+`InfosetObjects/XamlObjectWriter.cs`, read 2026-12-01):
+
+- Begin: in `Logic_CreateAndAssignToParentStart` right after creation, before a usable-during-
+  initialization object is assigned to its parent (`Logic_BeginInit`, then
+  `Logic_DoAssignmentToParentStart`), and for a caller-supplied root instance when it is taken.
+  Objects that a get object retrieves are not created, so they get neither callback; objects created
+  from initialization text skip begin (2F32).
+- End: in `WriteEndObject`, after a bottom-up object is assigned to its parent and after pending
+  collection adds (`Logic_DoAssignmentToParentProperty`, then `ExecutePendingAdds`, then
+  `Logic_EndInit`), and for a markup extension before `ProvideValue`.
+- Delayed end: an object with unresolved children (forward references in it or below it) gets its end
+  callback when the fix-ups complete (`CompleteDeferredInitialization`), at the latest in
+  `CompleteNameReferences` at the end of the load. Usable-during-initialization assignment is
+  suppressed inside dictionaries (`Logic_DoAssignmentToParentStart`, `inDictionary`), because the key
+  can come later.
+- Order (F44, `XamlObjectWriter` end object, root evaluation and end-of-load fix-ups): begin runs
+  before any early assignment. Dictionary items wait for their keys, and extensions wait for
+  evaluation. An extension is evaluated after its pending child values resolve and after its end
+  callback; its result is assigned at the destination or returned as the root value. End runs after
+  pending adds and successful fix-ups. Unresolved references are reported before initialization
+  completes.
+
+## Deliberate differences
+
+Differences 1 to 14 are forced by MoonBit. The package READMEs repeat them all. The second review
+(2026-12-01) removed the former difference 14 (closing a writer with open frames was an error; Owner,
+2F-OD2: `close()` now completes open frames as System.Xaml does) and renumbered the list. The owner's
+decisions of 2026-12-01 then removed the former differences 18 (unknown and duplicate members
+reported by the reader), 19 (several prefixes for one URI on one element) and 22 (`x:Code` only as an
+element), which now follow System.Xaml (D17, D11, D8); relabelled the former 20 and 21 (now 18 and
+19) as Owner decisions; and gave the `x:Code` load error, which System.Xaml does not raise,
+difference 20. The list is renumbered. The third review (2026-12-01) removed that `x:Code` difference
+(Owner, 3F-OD1: `x:Code` is ignored at load, as System.Xaml) and gave its number to the text writer's
+`close()` (3F-OD2), and added 22 (a Call) and 23 (forced by MoonBit, numbered last so that
+references stay valid).
+
+1. Registrations replace reflection and .NET attributes: types, members, constructors, factory
+   methods, static members, aliases and flags are registered explicitly (D3).
+2. CLR-style namespace names map to registrations in named scopes, the analogue of assemblies; the
+   `assembly=` qualifier selects a scope (D11).
+3. Constructors and factory methods register their ordered parameter types, because MoonBit has no
+   runtime parameter types to reflect on; `x:Arguments` selection then applies the supported CLR
+   binder rules to those types (D16, 2F13).
+4. `x:Decimal`, `x:TimeSpan`, `x:Uri` and `x:Array` values are schema-defined types carried as object
+   handles; `x:Single` is MoonBit `Float` (D12).
+5. `x:Array` gives an `XamlArray` with its declared item type and a list of items, because MoonBit has
+   no arrays typed at run time (D13).
+6. Objects are `XamlObject` handles read back through `ObjectKey[T]`, because MoonBit has no `Object`
+   base type or downcast (D8). A derived type with its own key registers a base view, because MoonBit
+   has no struct inheritance (D8), and a key may register a hash, because MoonBit has no identity hash
+   (D24).
+7. The service context is a record of fields, not `IServiceProvider.GetService(Type)` (D14).
+8. Type converters and value serializers are registered records of functions with no culture
+   argument; the culture System.Xaml passes is always the invariant one (D19). Enumerations, nullable
+   value types and parse functions are registrations, because there is no `Enum`, `Nullable<T>` or
+   reflected `Parse` method (D19).
+9. Saving reads registered getters, item and entry enumerators, default values, should-serialize
+   checks, constructor-argument members, instance descriptors and attached member stores instead of
+   reflecting on properties, `IEnumerable`, attributes, `ShouldSerialize` methods,
+   `InstanceDescriptor` and `AttachablePropertyServices` (D20 to D23).
+10. Object identity is the object key's identity comparison, and keys with a value equality stand for
+    .NET value types (D24), because MoonBit has no reference-type/value-type split visible at run time.
+11. A plain list that did not come from `x:Array` is saved as `x:Array` whose `Type` is the items'
+    common XAML type, else `x:Object`, because a `XamlValue::List` has no element type (D20);
+    System.Xaml uses the array's element type.
+12. Resolved type values have the built-in type `TypeValue` in `urn:moonrockz:xaml`, because MoonBit
+    has no `System.Type`; System.Xaml uses its schema type for `System.Type` (D8, 2F9).
+13. `x:Class` has no retry with an assembly root namespace, because MoonBit has no assemblies (D16,
+    F8).
+14. CLR array-rank suffixes in type names are an error, because MoonBit has no CLR array types and
+    `x:Array` covers the XAML use (D11, Owner, 2026-12-01, F23).
+
+These differences are not forced by MoonBit:
+
+15. In element syntax the writer keeps the `Extension` suffix only when the short name would resolve
+    to another type (D13), to keep the round trip that AGENTS.md requires. System.Xaml always drops it
+    (Owner, 2026-12-01).
+16. Enumeration names match case exactly, as MAUI and Avalonia do; WPF's `EnumConverter` ignores
+    case (D19, Owner, 2026-12-01).
+17. The 2009 XAML language URI is fully equivalent to the 2006 one, a MAUI-compatibility extension:
+    System.Xaml knows only the 2006 URI and MAUI accepts a subset of names under 2009 (D11, Owner,
+    2026-12-01, F27).
+18. Saved text uses LF line breaks on every target, so output is portable and identical on wasm,
+    wasm-gc, js and native; `XamlServices.Save` leaves `XmlWriterSettings.NewLineChars` at its
+    default, the platform's line break (`XamlServices.cs:131`) (D18, Owner, 2026-12-01, 2F49).
+19. `save` checks that each written `x:Reference` resolves to the intended object at the reference
+    site and fails on shadowing with an error that names the reference, the intended object's path
+    and the shadowing name scope; System.Xaml checks only duplicate names within one scope
+    (`XamlObjectReader.cs:1776-1782, 2424-2458`) (D24, Owner, 2026-12-01, 2F58).
+20. The text writer's `close()` commits a buffered member value before completing open frames, so a
+    stream that ends after start object `Button`, start member `Tag` and value `"a"` writes
+    `<Button Tag="a"/>`. `XamlXmlWriter` keeps such a value in `deferredValue` until a later node
+    (`XamlXmlWriter.cs:1600-1606, 1648-1679`), and `Dispose` never writes it (`:113-136`) (D8, Owner,
+    2026-12-01, 3F-OD2).
+21. `x:Uri` input classes that .NET `Uri(text, UriKind.RelativeOrAbsolute)` accepts or rejects and the
+    implementation does not reproduce are listed here once the task 2.4 corpus has run (D12, Owner,
+    2026-12-01, 2F-OD3). None is recorded yet.
+22. A directive attribute whose directive does not allow attributes (for example `x:Members="a"`) is
+    a read diagnostic at the attribute. System.Xaml emits it as a directive with no schema entry that
+    loading reports (`XamlContext.cs:185-199`); node names here carry no schema entry, so a node with
+    a registered directive name cannot stand for an unknown directive (D8, Call, 3F5).
+23. Namespace declarations are sorted by ordinal prefix comparison: ascending on each element in the
+    text writer, descending on the root in the object reader. System.Xaml sorts the same ways but
+    compares prefixes with the invariant en-US culture (`XamlXmlWriter.cs:773-776`,
+    `XamlObjectReader.cs:2569-2573`), so prefixes that differ only in case or punctuation can sort
+    differently. MoonBit has no culture-aware comparison (D11, D20, 3F-OD4, 3F6).
+
+Decided by the tie-break rule, not differences: no East Asian line-break rule and kept carriage
+returns (MAUI and Avalonia, D17), no numeric entries in enumeration lists (MAUI and Avalonia, D19),
+and rejected directive elements in disallowed locations (MAUI and Avalonia read them as object
+elements; Owner, 2026-12-01, 3F-OD3; D8).
+
+Recorded extensions (2F65), accepted beyond System.Xaml: `x:DataType` and `x:CompileBindings` under
+the 2006 namespace, `using:N` namespaces (D11) and Avalonia-style parse functions (D19).
+
+Recorded differences from MAUI alone, where WPF/System.Xaml and Avalonia agree against it (Owner,
+2026-12-01): `xmlns` on property elements is rejected (F1, D8), and one unnamed markup extension
+argument does not fall back to the content property (F43, D13). MS-XAML-2017 §6.2.1.2 requires a root
+`x:Class` for event members; neither runtime loader enforces it, and `add-routed-events` records that
+difference (R2).
+
+Event handlers from a handler table instead of code-behind are a difference of `add-routed-events`
+and are listed there.
+
+## Related changes
+
+- `add-dependency-object`: the module `moonrockz/dependency-object` with the property system, element
+  tree and property value inheritance. The former decisions D6 (precedence and notification), D7
+  (attached properties) and D9 (registry and metadata overrides) live there, revised.
+- `add-xaml-dependency-integration`: the `@dependency` import of `schema`, the link from XAML types to
+  dependency owner types (`XamlType::dependency_owner`, `XamlType::dependency_object`),
+  `XamlType::any_value_converter`, XAML members mapped to dependency properties, and WPF
+  `XamlWriter.Save` behavior for dependency objects (locally set values only). The dependency halves
+  of the former D1 and D2 and the former task group 8 live there. It depends on this change and on
+  `add-dependency-object`.
+- `add-routed-events`: routed and attached events, `add_routed_event_member` on the foundation's
+  event member kinds and `EventAdder` (D3), and wiring event attributes through a handler table
+  passed in the erased `LoadSettings.event_handlers` handle. The foundation's object writer passes an
+  event member's value node unchanged to the member's `EventAdder` and states nothing about
+  handler-name syntax; the handler-name rules (one name, the MS-XAML-2017 §7.4.14 grammar, no markup
+  extension) are owned by `add-routed-events` and run in its adders (D3). Depends on this change's
+  object writer, `LoadSettings`, `parse` and `load` (D16, D18), and on
+  `add-xaml-dependency-integration` for `XamlType::dependency_object`. Event members are never saved
+  (D20).
+- `add-property-paths`: property paths in `moonrockz/dependency-object/path` and the property path
+  type converter in `schema`, registered as D19 defines. The former decision D10 lives there. Depends
+  on this change's service context (D14) and type converters (D19), and on
+  `add-xaml-dependency-integration` for `XamlType::dependency_owner`,
+  `XamlType::any_value_converter` and the reverse lookup `SchemaContext::xaml_type_for_owner`, which
+  `add-xaml-dependency-integration` defines and `add-property-paths` uses to write a qualified
+  segment's owner on save.
+
+Dependency direction: this change depends on no other change and is the first release.
+`add-xaml-dependency-integration`, `add-routed-events` and `add-property-paths` build on it.
 
 ## Risks / Trade-offs
 
-- [The `XamlValue` enum forces conversions at boundaries] → Typed `DependencyProperty[T]` access
-  hides conversions from callers; benchmarks decide whether hot paths need a typed fast path.
-- [No reflection means a lot of registration code] → Accepted for the foundation; a later change
-  can generate registrations from MoonBit declarations.
-- [Markup extension semantics vary between frameworks] → The first version parses markup extension
-  syntax into nodes and evaluates only the built-in `x:Null` and `x:Type` and the extensions that
-  the schema context registers; an unknown extension is a diagnostic.
-- [Divergence from System.Xaml] → Each deliberate difference is listed in the package README.
+- [Task group 2 changes implemented, tested code] → It lands before the reader, with the existing
+  tests updated in the same group, so later groups build on the final model.
+- [No reflection means a lot of registration code, now for saving too] → Accepted for the
+  foundation; save registrations are optional, and a type without them fails to save with an error
+  that names it. A later change can generate registrations from MoonBit declarations.
+- [The object reader keeps a table of visited objects; MoonBit has no identity hash for arbitrary
+  values] → Object keys give each wrapped object an identity comparison and an optional hash (D8,
+  D24). With a hash the table is indexed by (key, hash); without one the search per key is linear per
+  lookup, so 100 000 objects under one key cost about 5×10⁹ comparisons. Task 8.6 measures both paths
+  with a 100 000-object graph, and the README tells registrations to supply a hash.
+- [Saved text can put a reference before its definition] → Loading resolves forward references
+  (D15); the round-trip property tests cover random graphs with sharing and cycles.
+- [Markup extension semantics vary between frameworks] → System.Xaml semantics without MAUI's
+  content-property fallback (F43); framework-specific extensions come with the preset changes.
+- [Depth limit 512 rejects documents that MAUI or Avalonia might load] → `max_depth` is a setting,
+  as System.Xaml's limit can be switched off (F33).
+- [Forward references keep objects pending] → Pending assignments are bounded by the number of
+  references and resolved in a loop; the load fails cleanly when names stay unresolved.
+- [Markup compatibility adds a second state machine to the reader] → It is a scope stack between the
+  XML events and node production, tested per error with property tests for arbitrary input.
+- [Compliance cells marked "not verified"] → Tasks that touch those features check the framework
+  source before closing and update the table.
+
+## Open Questions
+
+None. The owner answered the earlier questions on 2026-12-01: enumeration case, `ISupportInitialize`,
+host-understood namespaces and the `Extension` suffix. The owner also decided the open items of the
+2026-12-01 review: `xmlns` on property elements rejected (F1), an optional `ObjectKey` hash (F5),
+array-rank suffixes out of scope (F23), full 2009 URI equivalence (F27), `max_depth` 512 (F33), no
+MAUI positional fallback (F43), `XamlSetTypeConverter` deferred (F53), and event members without a
+root `x:Class` (R2, in `add-routed-events`). After the second review the owner decided positional
+markup-extension signatures by argument count only (2F-OD1), `close()` completing open frames
+(2F-OD2) and `x:Uri` acceptance as .NET's URI converter through a test corpus (2F-OD3). On
+2026-12-01 the owner also decided the former differences 18 to 22: unknown and duplicate members,
+unknown types and content without a target reach the node stream and loading reports them (D17);
+the text writer rejects a second prefix for one URI on one element (D11); LF line breaks (D18) and
+the shadowing check on save (D24) stay as Owner differences; and `x:Code` is read as an attribute
+or an element with one load error (D8). Event values pass to the `EventAdder` unchanged (D3). After
+the third review (2026-12-01) the owner decided that `x:Code` is ignored at load (3F-OD1, replacing
+the load error), that the text writer's `close()` commits a pending value (3F-OD2, difference 20),
+that directive elements in disallowed locations are read diagnostics decided in task 3.2 (3F-OD3),
+that the text writer sorts each element's declarations ascending (3F-OD4), and that a known ordinary
+type in braces is read as a start object (3F-OD5, replacing 2F39).
+
+The reverse lookup from a dependency owner type to its XAML type (`XamlType::declared_dependency_owner`,
+`xaml_type_for_owner`) belongs to `add-xaml-dependency-integration`: this change knows no dependency
+owner types (D1).

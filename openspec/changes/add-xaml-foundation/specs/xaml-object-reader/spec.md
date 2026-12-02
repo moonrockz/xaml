@@ -1,0 +1,464 @@
+## Purpose
+
+Defines the object reader, which reads a graph of registered objects into a XAML node stream in the
+style of System.Xaml `XamlObjectReader`: which members it writes and in what order, collections and
+dictionaries, default values, construction of immutable objects, shared references and cycles, and
+its errors.
+
+Scenarios use the default namespace `urn:ui` with the preferred prefix `ui`, the XAML language
+namespace with the prefix `x`, and registered types whose members have getters and setters unless a
+scenario says otherwise. `Button`'s content property is `Content`, of type `x:Object`; `Tag`, of type
+`x:Object`, is not a content property.
+
+## ADDED Requirements
+
+### Requirement: Read an object graph
+
+The object reader SHALL read a root value and the objects reachable from it through registered
+getters and enumerators into a balanced node stream: the namespace declarations, then the root
+object with its members. It SHALL follow the graph with an explicit work stack, not recursion.
+
+#### Scenario: Simple object
+- **WHEN** a `Button` whose `Content` is `"OK"` is read
+- **THEN** the node stream is namespace declaration (`""`, `urn:ui`), start object `Button`, start member `Content`, value `"OK"`, end member, end object
+
+#### Scenario: Primitive root
+- **WHEN** the Int32 value 5 is read as the root
+- **THEN** the node stream is namespace declaration (`x`, the XAML language namespace), start object `x:Int32`, start member `x:_Initialization`, value `"5"`, end member, end object
+
+#### Scenario: Deep graph
+- **WHEN** a chain of 100 000 `Border` objects, each the `Child` of the previous one, is read on wasm, wasm-gc, js and native
+- **THEN** the reader returns the balanced node stream without stack overflow
+
+### Requirement: Namespace declarations on save
+
+The object reader SHALL declare every namespace the stream uses before the root object, in descending
+ordinal prefix order, as `XamlObjectReader` does: the empty prefix for the root type's
+namespace, except `x` for a root in the XAML language namespace; `x` for that namespace; the preferred
+prefix; for a CLR-style namespace without a scope `local`, with one the lowercased initials of its
+segments, `p` if that is `x` or `xml`, `local` if empty; else `p`. Taken prefixes get a number.
+
+#### Scenario: Prefixes for used namespaces
+- **WHEN** a `Panel` in `urn:ui` holds a `Gauge` in `urn:gauges`, which has no preferred prefix, and a `Tag` of `{x:Null}`
+- **THEN** the stream declares `x` for the XAML language namespace, `p` for `urn:gauges` and `""` for `urn:ui`, in that order, before start object `Panel`, and declares nothing later
+
+#### Scenario: Prefix for a CLR-style namespace
+- **WHEN** a `Panel` holds a `Dial` registered in `clr-namespace:Company.Controls;assembly=lib` and a `Knob` registered in `clr-namespace:Company.Common;assembly=lib`, neither with a preferred prefix
+- **THEN** the stream declares `cc` for the `Company.Controls` URI and `cc1` for the `Company.Common` URI, in descending prefix order with the other declarations
+
+### Requirement: Members written
+
+A member SHALL be eligible for writing when it has a getter and a setter, or a getter and a collection
+or dictionary value type. Members without a getter, read-only members of other types, members of the
+kinds `Event` and `AttachedEvent`, hidden members and members already given as constructor arguments
+SHALL NOT be eligible. "Default values" decides which eligible members are written.
+
+#### Scenario: Read-only and write-only members
+- **WHEN** `Panel` has `Count` with a getter only, `Secret` with a setter only and `Width` with both
+- **THEN** the node stream of a `Panel` has the member `Width` and neither `Count` nor `Secret`
+
+#### Scenario: Hidden member
+- **WHEN** `Panel` registers `Cache` with a getter, a setter and hidden serialization visibility
+- **THEN** the node stream has no member `Cache`
+
+### Requirement: Member order
+
+The object reader SHALL order members as System.Xaml `XamlObjectReader` does: `x:FactoryMethod`; members
+whose value is a markup extension writable in attribute form; members with text values;
+`x:_Initialization`; `x:Arguments`; then the rest; directives, `x:Key` included, first within each
+group, then by ordinal name; the content member or `x:_Items` last. For attributable markup extensions,
+positional parameters SHALL come first.
+
+#### Scenario: Order of a mixed object
+- **WHEN** a `Button` has `Width` 3, `Height` 5, `Tag` null, `Child` holding a `Label` and `Content` (the content property) `"OK"`, and has the name `a` by `x:Name`
+- **THEN** the members follow in the order `Tag`, `x:Name`, `Height`, `Width`, `Child`, `Content`
+
+### Requirement: Text as implicit content
+
+Atomic text SHALL count as the content member's implicit content, sorted last, only when `x:String` is
+assignable to the content member's type, as System.Xaml `XamlObjectReader.IsPropertyContent` does.
+
+#### Scenario: Text in a content member that does not accept strings
+- **WHEN** `Gauge`'s content property `Value` has the type `x:Double`, and a `Gauge` with `Value` 2 and `Width` 3 is read
+- **THEN** `Value` is sorted with the text-valued members, as `Value`, `Width`, not last as content
+
+### Requirement: Member dependencies
+
+A member SHALL be able to register the members it depends on, as .NET `DependsOnAttribute` does. The
+object reader SHALL sort members with the XML or curly order rule, then reinsert each dependent after
+its prerequisites. A dependency name that is not a member SHALL be ignored, and a dependency cycle
+SHALL be a save error.
+
+#### Scenario: Dependent member written later
+- **WHEN** `Slider` has `Value` with text value 5 and `Maximum` with text value 10, and `Value` depends on `Maximum`
+- **THEN** `Maximum` is written before `Value`
+
+#### Scenario: Dependency cycle
+- **WHEN** `Value` depends on `Maximum` and `Maximum` depends on `Value`
+- **THEN** reading fails with an error that names `Slider`, `Value` and `Maximum` and states that the dependencies form a cycle
+
+### Requirement: Collections and dictionaries
+
+The object reader SHALL write the items of a collection, and the entries of a dictionary, through the
+registered enumerator, in enumeration order, under `x:_Items`. A getter-only member SHALL write the
+contents of its existing container as a get object, and be left out when it has no items; the
+container's identity is outside the round-trip guarantee, and its items take part in reference
+tracking. Content wrappers are out of scope for this release.
+
+#### Scenario: Items of a read-only collection
+- **WHEN** a `Panel` whose read-only `Children` holds two `Button` objects is read
+- **THEN** the stream has start member `Children`, get object, start member `x:_Items`, the two `Button` objects, end member, end object, end member
+
+#### Scenario: Empty read-only collection
+- **WHEN** the `Children` of a `Panel` is empty
+- **THEN** the stream has no member `Children`
+
+#### Scenario: Container reachable through a getter-only member and another member
+- **WHEN** a `Panel`'s getter-only `Children` returns a `ButtonList` holding one `Button`, and the `Panel`'s `Tag` holds the same `ButtonList`
+- **THEN** `Children` holds a get object with the `Button` inline and no name for the container, `Tag` holds the `ButtonList` in full, and the `Button` is written once and referenced by `x:Reference` in the other place
+
+#### Scenario: Collection without an enumerator
+- **WHEN** the type of `Children` registers an add operation and no item enumerator
+- **THEN** reading fails with an error that names the collection type and states that its items cannot be enumerated
+
+### Requirement: Container elision
+
+The `StartObject` of a writable collection or dictionary member's value SHALL be elided to a get
+object, as System.Xaml does, only when the value's runtime type equals the member type, its only member
+is a nonempty `x:_Items`, the first item is not a markup extension and no name is needed. Otherwise the
+start object of the container's type SHALL be written.
+
+#### Scenario: Writable collection elided
+- **WHEN** a `Panel` has a writable `Items` collection member of type `ButtonList` whose value is a `ButtonList` holding two `Button` objects and has no name
+- **THEN** the stream has start member `Items`, get object, start member `x:_Items`, the two `Button` objects, end member, end object, end member
+
+#### Scenario: Named collection kept
+- **WHEN** the same `Items` collection is reachable twice and must be referenced
+- **THEN** the stream has start member `Items` and a start object of the collection type with its `x:Name`, not a get object
+
+#### Scenario: Derived runtime type kept
+- **WHEN** the value of `Items` is a `SortedButtonList`, which derives from `ButtonList`
+- **THEN** the stream has start member `Items` and start object `SortedButtonList`, not a get object
+
+#### Scenario: Markup extension as the first item
+- **WHEN** the first item of `Items` is null, written as `x:Null`
+- **THEN** the stream has start object `ButtonList` under `Items`, not a get object
+
+### Requirement: Dictionary keys on save
+
+Each dictionary item SHALL have the member `x:Key`, sorted as a directive. An explicit non-null key
+whose runtime type differs from the dictionary's key type SHALL be an object node; otherwise the key
+type's text rules SHALL apply, as System.Xaml `XamlObjectReader` does. The key SHALL be left out only
+when the item's `x:Key` alias passes the round-trip member check and equals the key, as `ShouldOmitKey`
+does. In these scenarios `Resources` has the key type `x:String`.
+
+#### Scenario: Explicit key
+- **WHEN** a `Resources` dictionary maps `"accent"` to a `Brush`
+- **THEN** the `Brush` item starts with the member `x:Key` holding the text `"accent"`
+
+#### Scenario: Key of another runtime type than the key type
+- **WHEN** a dictionary `Lookup` with the key type `x:Object` maps the Int32 5 to a `Brush`
+- **THEN** the `Brush` item's `x:Key` holds start object `x:Int32` with `x:_Initialization` `"5"`, not a value node
+
+#### Scenario: Implicit key left out
+- **WHEN** the dictionary maps the type value of `Button` to a `Style` whose `x:Key` alias `TargetType` holds that type value
+- **THEN** the `Style` item has no `x:Key` member
+
+#### Scenario: Key unequal to the alias value
+- **WHEN** the dictionary maps the string `"Button"` to a `Style` whose `TargetType` holds the type value of `Button`
+- **THEN** the `Style` item keeps its `x:Key` member with the text `"Button"`
+
+### Requirement: Lists as arrays
+
+An array value loaded from `x:Array` SHALL be written with its declared item type, even when empty or
+holding derived items. A plain list value SHALL use the nearest common base type of its non-null
+items, else `x:Object`. Save
+SHALL emit `Type` as QName text and nonempty items as `Items`, get object, `x:_Items`, as
+System.Xaml `XamlObjectReader` does.
+
+#### Scenario: List of strings
+- **WHEN** the member `Tag` holds the plain list `"a"`, `"b"`
+- **THEN** `Tag` holds start object `x:ArrayExtension` with `Type` holding the text `"x:String"`, and `Items` holding a get object whose `x:_Items` are `x:String` `"a"` and `x:String` `"b"`
+
+#### Scenario: Empty array keeps its type
+- **WHEN** the member `Tag` holds an empty array loaded from `<x:Array Type="local:Gauge"/>`
+- **THEN** `Tag` holds start object `x:ArrayExtension` with `Type` `"local:Gauge"` and no `Items` member
+
+### Requirement: Null and type values
+
+A written null SHALL be an `x:Null` markup extension. A type value in a member declared with the
+built-in type-value type `TypeValue` of `urn:moonrockz:xaml` SHALL be written as `prefix:Name` text,
+with type arguments; in an `x:Object` position it SHALL be an `x:Type` markup extension with that text
+as its positional parameter, as System.Xaml writes `Type` values.
+
+#### Scenario: Null and type in an object position
+- **WHEN** a `Probe` has `Tag` null and `Other`, of type `x:Object`, holding the type value of `Gauge` in `urn:ui`
+- **THEN** `Tag` holds start object `x:NullExtension` and `Other` holds start object `x:TypeExtension` with the positional parameter `"Gauge"`
+
+#### Scenario: Type value in a type-value member
+- **WHEN** a `Probe` has `Kind`, of type `TypeValue`, holding the type value of `List` in `urn:gauges` with the type argument `x:String`, and `urn:gauges` gets the prefix `p`
+- **THEN** `Kind` holds the value `"p:List(x:String)"`, not a start object
+
+### Requirement: Objects as text
+
+A member value SHALL be written as text through the selection of "Text when saving" of
+`xaml-type-converters`. An object that gets text by that selection, in a position that needs an object
+such as a collection item or the root, or a member value with no text through the member, SHALL be
+written as a start object of its runtime type with the text under `x:_Initialization`.
+
+#### Scenario: Converted collection item
+- **WHEN** a `Polyline` has the read-only collection `Points` holding a `Point` whose value serializer writes `"1 2"`
+- **THEN** the item is start object `Point`, start member `x:_Initialization`, value `"1 2"`, end member, end object
+
+### Requirement: Objects as text with attached members
+
+If writing a member value or dictionary key as text would discard attached members set on the value,
+saving SHALL fail with an error that names the member or key and the attached member, as System.Xaml
+`ThrowIfPropertiesAreAttached` does.
+
+#### Scenario: Attached member on a converted value
+- **WHEN** the `Tag` of a `Probe` holds a `Point` that converts to text and whose attached member store lists `Grid.Row` 1
+- **THEN** reading fails with an error that names `Tag` and `Grid.Row`
+
+### Requirement: Default values
+
+The object reader SHALL decide member inclusion as System.Xaml `ShouldWriteProperty` does. After
+eligibility filtering: a writable member with a registered default is written exactly when its value
+differs from the default; otherwise a should-serialize check decides when registered; otherwise a
+writable member is written and a read-only one is written unless explicit content visibility is
+required and absent. Empty getter-only containers are omitted; written nulls are `x:Null`.
+
+#### Scenario: Default left out
+- **WHEN** `Button` registers `IsEnabled` with the default true, and one button has `IsEnabled` true and another false
+- **THEN** the first button has no member `IsEnabled` and the second has `IsEnabled` with `"False"`
+
+#### Scenario: Read-only collection whose default and check disagree
+- **WHEN** the read-only collection `Children` of `Panel` registers a default equal to its value and a should-serialize check that answers true, and it holds one `Button`
+- **THEN** the member `Children` is written, because the default check does not apply to read-only members
+
+#### Scenario: Default decides before the check
+- **WHEN** the writable member `Background` of `Panel` registers the default null and a should-serialize check that answers false, and a `Panel` has a `Brush` in `Background`
+- **THEN** the member `Background` is written, because its value differs from the default
+
+#### Scenario: Null written without a default
+- **WHEN** the writable member `Tag` registers no default and no check, and holds null
+- **THEN** `Tag` is written holding start object `x:NullExtension`
+
+### Requirement: Should-serialize checks
+
+When "Default values" gives the decision to a registered should-serialize check, false SHALL leave the
+member out and true SHALL write it. A failing check SHALL be an error that names the type and the
+member.
+
+#### Scenario: Check decides
+- **WHEN** `Panel` registers for `Background` no default and a check that is true only when a background was set
+- **THEN** a panel with no background set has no member `Background`
+
+#### Scenario: Check fails
+- **WHEN** the should-serialize check of `Background` raises
+- **THEN** reading fails with an error that names `Panel` and `Background` and states that the check failed
+
+### Requirement: Explicit content visibility
+
+After eligibility, the default value and the should-serialize check decide as in "Default values".
+Only when neither decides SHALL a read-only collection or dictionary be written: with the save setting
+that requires explicit content visibility, when it registers content visibility, as
+`XamlObjectReaderSettings.RequireExplicitContentVisibility` does; without it, whenever it has items.
+
+#### Scenario: Setting leaves a collection out
+- **WHEN** a `Panel` with items in the read-only `Children` is read with the setting, and `Children` registers no content visibility and no should-serialize check
+- **THEN** the stream has no member `Children`
+
+#### Scenario: Setting off
+- **WHEN** the same `Panel` is read without the setting
+- **THEN** the stream has the member `Children` with its items
+
+#### Scenario: Should-serialize veto with either setting
+- **WHEN** `Children` registers content visibility and a should-serialize check that answers false, holds items, and the `Panel` is read once with the setting and once without
+- **THEN** neither stream has the member `Children`, because the check decides before content visibility
+
+#### Scenario: Should-serialize check overrides the setting
+- **WHEN** `Children` registers no content visibility and a should-serialize check that answers true, holds items, and the `Panel` is read with the setting
+- **THEN** the stream has the member `Children`
+
+### Requirement: Markup extension construction on save
+
+A markup extension with an instance descriptor SHALL be written with positional parameters, then by
+zero-arity construction, then with object arguments. Without a descriptor an extension SHALL try
+zero-argument construction, then positional syntax, then `x:Arguments`. The descriptor's target, arity
+and argument assignability SHALL be validated, as System.Xaml `XamlObjectReader` does.
+
+#### Scenario: Descriptor with text arguments
+- **WHEN** the descriptor of `PadExtension` gives its constructor of arity 2 with the doubles 4 and 8, which convert to text
+- **THEN** the object has `x:_PositionalParameters` with `"4"` and `"8"` and no `x:Arguments`
+
+#### Scenario: Descriptor with the wrong target
+- **WHEN** the descriptor of `PadExtension` names a constructor of another type
+- **THEN** reading fails with an error that names `PadExtension` and states that the descriptor gave no valid constructor or method
+
+#### Scenario: Extension without a descriptor
+- **WHEN** `MarginExtension` has no descriptor and no zero-argument constructor, and its members `Left` and `Right` name the parameters of its two-parameter constructor as constructor arguments, with the doubles 1 and 2
+- **THEN** the object has `x:_PositionalParameters` with `"1"` and `"2"` and no `x:Arguments`
+
+### Requirement: Construction with arguments
+
+An object whose type has no constructor of arity zero SHALL be written with `x:Arguments` from its
+instance descriptor, else from its constructor-argument members matched by parameter name and type to
+a constructor with that many parameters, as System.Xaml uses `ConstructorArgumentAttribute`. Each
+argument SHALL be an object.
+
+#### Scenario: Immutable type by constructor-argument members
+- **WHEN** `Size` has only a constructor of arity 2 with parameters `width` and `height`, and its members `Width` and `Height` name them as constructor arguments, and a `Size` of 3 and 4 is read
+- **THEN** the `Size` object has the member `x:Arguments` holding `x:Double` objects with the text `3` and `4` in parameter order, and no member `Width` or `Height`
+
+#### Scenario: No constructor for the arguments
+- **WHEN** `Size` has the constructor-argument members `Width` and `Height` but only a constructor of arity 3
+- **THEN** reading fails with an error that names `Size` and states that no constructor matches its constructor arguments
+
+#### Scenario: No way to construct
+- **WHEN** `Size` has no constructor of arity zero, no instance descriptor and no constructor-argument members
+- **THEN** reading fails with an error that names `Size` and states that it has no default constructor or instance descriptor
+
+### Requirement: Instance descriptors
+
+A type SHALL be able to register an instance descriptor that gives, for an object, a constructor or a
+named factory method, its arguments and whether they describe the object completely. A factory method
+SHALL be written as `x:FactoryMethod`, prefixed with its type when declared on another type.
+
+#### Scenario: Factory method
+- **WHEN** the instance descriptor of `Color` gives the factory method `FromRgb` of `Color` with the bytes 255, 0 and 0 and marks it complete
+- **THEN** the `Color` object has the members `x:FactoryMethod` with `"FromRgb"` and `x:Arguments` with three `x:Byte` objects, and no other member
+
+#### Scenario: Wrong number of arguments
+- **WHEN** an instance descriptor gives the factory method `FromRgb` of arity 3 with two arguments
+- **THEN** reading fails with an error that names `Color` and states that the descriptor gave the wrong number of arguments
+
+#### Scenario: Incomplete descriptor
+- **WHEN** the descriptor of `Pen` gives a constructor of arity 1 with its brush and is not complete, and the pen's `Thickness` is 2
+- **THEN** the `Pen` object has `x:Arguments` with the brush and the member `Thickness` with `"2"`
+
+### Requirement: Shared references
+
+An object reachable more than once SHALL be written in full once and as `x:Reference` elsewhere, with
+the name of the written object as the positional parameter. Objects whose key compares by value, and
+values written as text, SHALL NOT be shared.
+
+#### Scenario: One object in two places
+- **WHEN** a `Panel` has `Tag` and `Child` both holding one `Label` object, and the `Label` has no name
+- **THEN** `Child` holds the `Label` with the member `x:Name` `"__ReferenceID0"` and `Tag` holds start object `x:Reference` with the positional parameter `"__ReferenceID0"`
+
+#### Scenario: Equal values are not shared
+- **WHEN** `Tag` and `Child` hold two equal `Thickness` values whose key compares by value
+- **THEN** both are written in full and no `x:Name` or `x:Reference` appears
+
+### Requirement: Cycles
+
+An object that is reachable from itself SHALL be written once, and each path back to it SHALL be an
+`x:Reference` to its name, so reading never loops, as System.Xaml records an object before reading
+its members.
+
+#### Scenario: Parent reference
+- **WHEN** a `Node` has `Next` holding a second `Node` whose `Next` holds the first `Node`
+- **THEN** the root `Node` has `x:Name` `"__ReferenceID0"`, and the inner `Next` holds `x:Reference` with `"__ReferenceID0"`
+
+### Requirement: Names of referenced objects
+
+A referenced object SHALL reuse a nonempty `x:Name` alias value whose serialized form is one string.
+Null and empty aliases SHALL count as absent, and the object SHALL get the generated name
+`__ReferenceID` and a counter from 0, as an `x:Name` directive. Names SHALL be generated for reference
+targets and for name requests made through the save context; other objects get none, the root included.
+
+#### Scenario: Existing name reused
+- **WHEN** the shared `Label` has `Name` `"caption"` and `Name` is its `x:Name` alias
+- **THEN** the `Label` is written with its `Name` member `"caption"` and no `x:Name`, and the other place holds `x:Reference` with `"caption"`
+
+#### Scenario: Empty name treated as absent
+- **WHEN** the shared `Label` has `Name` `""` and `Name` is its `x:Name` alias
+- **THEN** the `Label` gets the `x:Name` `"__ReferenceID0"` and the other place references that name
+
+#### Scenario: Non-text name
+- **WHEN** the `x:Name` alias member `Name` of a shared object holds an Int32
+- **THEN** reading fails with an error that names the member `Name` and its type and states that a name must be a string
+
+### Requirement: Name scopes on save
+
+Each name scope SHALL have its own reference table chained to the enclosing one. A second encounter
+SHALL become `x:Reference` only when the first definition is in the current table or an enclosing one;
+otherwise the object SHALL be written again in that sibling scope. Duplicate checks SHALL follow the
+object writer's registration scopes, where a non-root scope object's own name registers in the
+enclosing scope.
+
+#### Scenario: Duplicate name in one scope
+- **WHEN** two `Label` objects in one `Panel` both have the `Name` `"a"`
+- **THEN** reading fails with an error that names `a` and states that it is already registered in this scope
+
+#### Scenario: One name in two scopes
+- **WHEN** two `Card` name scopes each hold a `Label` with the `Name` `"a"`
+- **THEN** reading succeeds
+
+#### Scenario: Object shared by sibling scopes
+- **WHEN** one `Label` is held by a member of each of two sibling `Card` name scopes under a `Panel`
+- **THEN** the `Label` is written in full in each `Card` and no `x:Reference` crosses from one `Card` to the other, as System.Xaml `ReferenceTable` searches only the current scope and its parents
+
+#### Scenario: Shared object visible from a nested scope
+- **WHEN** a `Label` is held by the root `Panel` and by a member inside a `Card` name scope written after it
+- **THEN** the member inside the `Card` holds `x:Reference` to the `Label`'s name
+
+#### Scenario: Scope object's name in the enclosing scope
+- **WHEN** a `Panel` holds a `Card` name scope named `a` and, inside that `Card`, a `Label` named `a`
+- **THEN** reading succeeds, because the `Card`'s name registers in the `Panel`'s scope and the `Label`'s in the `Card`'s
+
+### Requirement: Representable references
+
+Saving SHALL check that each written `x:Reference` resolves to the intended object at the reference
+site, following the object writer's scopes, and SHALL fail on shadowing (Owner, 2026-12-01;
+deliberate difference 19). The error SHALL name the reference (its name and the path of its member),
+the intended object's path and the shadowing name scope (its owner's type and path); a path is the
+member names and zero-based item indexes from the root.
+
+#### Scenario: Shadowed name
+- **WHEN** the root `Panel` holds in `Children` a `Label` named `a` by its `Name` alias and then a `Card` name scope whose `Content` holds another `Label` named `a` and whose `Target` holds the first `Label`
+- **THEN** reading fails with an error that names the reference `a` at `Children[1].Target`, the intended object at `Children[0]` and the shadowing scope of the `Card` at `Children[1]`, because `{x:Reference a}` there would resolve to the inner `Label`
+
+### Requirement: Identity table
+
+The object reader SHALL keep visited objects in an identity table indexed by object key and, when the
+key registers a hash, by hash, falling back to a linear search per key without one (Owner,
+2026-12-01). Both paths SHALL give the same output.
+
+#### Scenario: Large graph through the hash
+- **WHEN** a collection of 100 000 distinct `Label` objects under one key with a hash is read on wasm, wasm-gc, js and native
+- **THEN** each `Label` is written once, the lookups use the hash index, and task 8.6 records the time of the hash and the linear path
+
+### Requirement: Attached members on save
+
+A type SHALL be able to register an attached member store that lists the attached members set on an
+object with their values, as .NET `IAttachedPropertyStore` does. The object reader SHALL write each
+entry that resolves to a registered attached member that is eligible (not an `AttachedEvent`, not
+hidden), applying its default value and should-serialize rules, as `XamlObjectReader` skips event
+members (`CanPropertyXamlRoundtrip`).
+
+#### Scenario: Attached member written
+- **WHEN** a `Button` in a `Grid` has `Grid.Row` 1 in its store
+- **THEN** the `Button` object has the member `Grid.Row` with the text `"1"`
+
+#### Scenario: Attached event in the store
+- **WHEN** the store of a `Button` lists `Grid.Row` 1 and `Gestures.Tap`, a registered `AttachedEvent`, with a handler value
+- **THEN** the `Button` object has the member `Grid.Row` and no member `Gestures.Tap`, and reading succeeds
+
+#### Scenario: Unknown attached member
+- **WHEN** the store of a `Button` lists `Grid.Span` and `Grid` registers no attached member `Span`
+- **THEN** reading fails with an error that names `Grid` and `Span` and states that no attachable member has that name
+
+### Requirement: Reader failures
+
+The object reader SHALL report each error with the type and, where there is one, the member, and SHALL
+produce no node stream for a failed read.
+
+#### Scenario: Failure below the root
+- **WHEN** the `Size` with no way to construct is the `Child` of the root `Border`
+- **THEN** reading fails with an error that names `Size`, and no node is produced
+
+#### Scenario: Load-only type
+- **WHEN** a `Size` that a document built through `x:Arguments` is saved and `Size` has no constructor-argument members or instance descriptor
+- **THEN** reading fails with an error that names `Size`, because parsing a type does not give it save registrations

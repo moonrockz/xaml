@@ -1,0 +1,50 @@
+# Tasks
+
+This change depends on `add-xaml-foundation` (schema context with object keys and base views, type
+converters, default and should-serialize order, get-object rules, attached member stores, object
+writer, object reader, `parse`, `load` and `save`) and on `add-dependency-object` (registry, `RegistryId`,
+`DependencyObject::registry_id()`, owner types, `add_owner`, `DependencyProperty[T]`, `PropertyInfo`
+identity, `set_value`, `get_value`, `read_local_value`, `local_values`, `ValueKey[T]` and
+`AnyValue`). Every test task runs on wasm, wasm-gc, js and native. Owning epic: `xaml-ate`.
+
+Prerequisites by group:
+
+- Group 1: `add-dependency-object` group 2 (registry, owner types, `PropertyInfo` identity) and
+  `add-xaml-foundation` group 2 (type keys and base views) and group 6 (object writer). Its loading
+  scenarios drive the object writer directly.
+- Group 2: `add-xaml-foundation` group 9 (root `parse` and `load`), and `add-dependency-object`
+  group 3 (`set_value`, `get_value`, `read_local_value` and coercion).
+- Group 3: `add-xaml-foundation` group 9 (root `save`, with group 8's object reader and attached
+  member stores before it), and `add-dependency-object` groups 3 (`local_values` and
+  `set_current_value`), 4 (`add_owner` metadata) and 6 (inherited values).
+
+## 1. Dependency import and owner type link
+
+Bead: `xaml-ate.1` (epic `xaml-ate`)
+
+- [ ] 1.1 Add the `moonrockz/dependency-object` dependency at the shared root version to `pkgs/xaml/moon.mod`, imported only by `moonrockz/xaml/schema` as `@dependency` (design D1); verify with `moon check` on all four targets that no other `moonrockz/xaml` package imports it
+- [ ] 1.2 Add `XamlTypeDefinition::dependency_owner` with `XamlType::dependency_owner`, `XamlType::dependency_object` and `XamlType::declared_dependency_owner`, resolving the link and the converter separately through the nearest base registration (converters stopping before `x:Object`), running inherited functions through the foundation's base view, and failing `build()` on a missing base view (design D3); verify with the "Dependency object behind a XAML object", "Link inherited by a derived type", "Link and converter from different bases", "No converter inherited from x:Object", "Derived type with its own object key", "Missing base view for an inherited link" and "Missing base view for an inherited converter" scenarios, the last three after the foundation's model update for type keys and base views (foundation task 2.11)
+- [ ] 1.3 Reject a second link on one type definition at `build()`, and add `SchemaContext::xaml_type_for_owner`, returning the first type in `SchemaContextBuilder` registration order whose `declared_dependency_owner()` equals the owner type by `OwnerType` equality, accepting several declaring types and never returning inheriting types or searching base owner types (design D3); verify with the "Declared dependency links", "Canonical XAML type of an owner type" and "Several XAML types for one owner type" scenarios, including "Inheriting type registered first", where an inheriting XAML type added before the declaring type makes any accidental use of `dependency_owner()` in the lookup fail
+- [ ] 1.4 Add `any_value_converter` with the conversions of every XAML language primitive and `x:Object` in design D4, over the shared value keys, the keys of `XamlDecimal`, `XamlTimeSpan` and `XamlUri`, and the `XamlObject` and null keys of `schema`; verify with the "Primitive conversions to AnyValue" and "Object conversions to AnyValue" scenarios, including self dispatch, inherited dispatch, a linked object whose link returns nothing, an unlinked object and null distinct from an absent value
+- [ ] 1.5 Document the link and the conversion table in the `schema` section of `pkgs/xaml/README.mbt.md` with an `mbt check` example and run `mise run format`, `mise run lint` and `mise run validate`
+
+## 2. Dependency-property members when loading
+
+Bead: `xaml-ate.2` (epic `xaml-ate`)
+
+- [ ] 2.1 Map XAML instance members to dependency properties with `value_type`, `XamlValue` conversions both ways, the foundation's member options and setters through `set_value`, with build errors for a declaring type without a link and for a property from another registry than the owner type (design D2, D3); verify with the "Dependency properties as members" scenarios
+- [ ] 2.2 Map XAML attached members to attached dependency properties with `value_type`, a getter, an optional `target_type` validated at `build()` (registered, and for a linked target type the same registry as the property, the error naming the type, the member and both registry ids) and the recorded dependency owner type (the declaring type's declared link, else an explicit owner, which a linked declaring type rejects at `build()`), resolving the dependency object through the receiving object's runtime XAML type and link, and report an ineligible target, a target without a link and a property from another registry as load errors (design D3, D6, D7); verify with the "Attached dependency-property members" scenarios, including an owner with no instance link, a default target type and a derived target with a distinct key, the "Registry of an attached mapping's target type" scenario, the runtime registry test for a receiver known only at load, and the "Explicit owner on a linked declaring type" scenario
+- [ ] 2.3 Report failed boundary conversions, `set_value` failures and a linked object whose link returns no dependency object, with the member, the input value, its source range and the reason on load, and with the runtime type and, where there is one, the member, and the value and source range when available on save (design D3, D5); verify with the "Values rejected by a dependency property" and "Linked object without a dependency object" scenarios, including a boundary failure that follows a successful text conversion and the attached-only save case "Save of attached values through a link that returns nothing" (its save half after task 3.3)
+- [ ] 2.4 Give read-only scalar mappings no setter, and give writable mappings and read-only collection and dictionary mappings a getter that returns `read_local_value` when present, else `get_value` (design D5); verify with the "Read-only dependency properties on load" scenarios, including a collection and a dictionary set through the key in the constructor and a replacement assignment
+- [ ] 2.5 Provide ready-made conversion pairs between `XamlValue` and the shared value keys for the XAML language primitives (design D2); verify for every promised helper (`x:Boolean`, `x:Byte`, `x:Int16`, `x:Int32`, `x:Int64`, `x:Single`, `x:Double`, `x:Char` and `x:String`, with a lone surrogate rejected for `x:Char`) an accepted input that loads and saves, such as `Int(42)` for `x:Int32` mapped to a `DependencyProperty[Int]`, and a rejected input of another case that fails naming the member
+- [ ] 2.6 Document dependency-property members in `pkgs/xaml/README.mbt.md` with an `mbt check` example and run `mise run format`, `mise run lint` and `mise run validate`
+
+## 3. Saving dependency objects
+
+Bead: `xaml-ate.3` (epic `xaml-ate`)
+
+- [ ] 3.1 Give dependency-property mappings no foundation default and a should-serialize check that is true exactly when `read_local_value` is present, explicit null included, and any user check agrees (design D5); verify with the "Dependency-property members on save" scenarios, including a local value equal to the metadata default, a current-only value, an explicit null, an inherited value and a user veto
+- [ ] 3.2 Leave read-only scalar mappings out, and give read-only collections and dictionaries content visibility and a should-serialize check that requires a nonempty effective value (`get_value`) and the dependency-property check, writing the local value (design D5); verify with the "Read-only dependency properties on save" scenarios, including a keyed collection whose local and coerced effective values differ and an empty effective collection
+- [ ] 3.3 Merge the dependency-property entries of linked types into the attached member store over `local_values`, deduplicated by registry and property identity, under each property's canonical attached member (the first mapping whose recorded owner equals `PropertyInfo::owner_type()`, else the first registered), skipping read-only scalars, suppressing attached aliases of a direct mapping in the merged store even when the direct member is omitted, letting the dependency-property value win a collision with the existing store, and writing a value on a receiver outside `target_type` (design D6, Owner 3I-OD1); verify with the "Attached dependency properties on save" scenarios, including a store holding both kinds, an added owner, a registered store entry for a suppressed alias and a receiver outside the target type whose saved text fails to load, and the "Canonical attached member" scenarios, including a linkless original owner registered after its alias
+- [ ] 3.4 Add a property test over generated element trees whose saved representation the object writer can reconstruct and whose constructors, setters and callbacks keep the serialized assignments, with random local, current, cleared, inherited and attached values, that each saved assignment reloads to an equal `read_local_value` and a current value reloads as a local value, on wasm, wasm-gc, js and native (design D8); verify with the "Round trip of dependency objects" scenarios, including the omitted keyed read-only scalar and the order-sensitive callback, asserting that the saved `Slider` emits `Maximum` before `Minimum` (ordinal order of text members) before checking the reloaded values; generated trees leave out attached values on receivers outside `target_type`
+- [ ] 3.5 Document saving dependency objects and its comparison with WPF `XamlWriter.Save`, including the deliberate differences, in `pkgs/xaml/README.mbt.md`, and run `mise run format`, `mise run lint`, `mise run validate`, `mise run check` and `mise run test:scripts`

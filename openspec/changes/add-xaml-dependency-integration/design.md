@@ -1,0 +1,360 @@
+# Design
+
+## Context
+
+See proposal.md for motivation. This change connects two changes that do not depend on each other:
+
+- `add-xaml-foundation` (the first release): the schema context of `moonrockz/xaml/schema` with type
+  and member registrations, each type's `ObjectKey` and base views, type converters, should-serialize
+  checks and attached member stores; the object writer, the object reader, `parse`, `load` and `save`.
+  It imports no other `moonrockz` module.
+- `add-dependency-object`: `PropertyRegistry` with its global default, `OwnerType`,
+  `DependencyProperty[T]` with read-only keys, `set_value`, `get_value`, `read_local_value` and
+  `local_values` (WPF `GetLocalValueEnumerator`), `ValueKey[T]` with the shared primitive keys, and
+  `AnyValue`. This change also uses its identity accessors (its D2): `RegistryId`,
+  `DependencyObject::registry_id()` and `owner_type()`, `OwnerType::registry_id()` and `base_type()`,
+  `DependencyProperty::info`, `PropertyInfo::registry_id()`, `owner_type()` and `is_read_only()`, and
+  public `Eq` and `Hash` on `OwnerType` and `PropertyInfo`.
+
+The content of this change was task group 8, the dependency halves of D1 and D2 and the "Link to
+dependency owner types" and "Dependency properties as members" requirements of the earlier
+`add-xaml-foundation` plan. The owner moved it here on 2026-12-01 so that the foundation depends on
+no other change.
+
+WPF has two serializers. System.Xaml `XamlServices.Save` (`XamlObjectReader`) is what the foundation
+follows. WPF `System.Windows.Markup.XamlWriter.Save` is a separate engine
+(`PresentationFramework/System/Windows/Markup/XamlWriter.cs`, `Primitives/MarkupWriter.cs`,
+`Primitives/ElementMarkupObject.cs`, read from dotnet/wpf `main` on 2026-12-01) whose dependency-object
+behavior this change adds to the foundation's object reader. On the System.Xaml path,
+`ShouldWriteProperty` compares a writable member with its `[DefaultValue]` first
+(`wpfsrc/XamlObjectReader.cs:918-951`). The dependency-property test follows only when the schema
+supplies a `WpfXamlMember` (WPF's own schema context), whose invoker is `WpfMemberInvoker`
+(`wpfsrc/WpfXamlMember.cs:240-243`); `XamlServices.Save(XmlWriter, object)` constructs a new
+System.Xaml `XamlSchemaContext` (`wpfsrc/XamlServices.cs:176-183`). `WpfMemberInvoker.ShouldSerializeValue`
+calls a `ShouldSerialize<Name>(DependencyObject)` method, which decides alone, and only without one
+calls `DependencyObject.ShouldSerializeProperty` (`dl-wpf/WpfMemberInvoker.cs:64-117`). The legacy
+`XamlWriter` has its own hook: `ElementMarkupObject.ShouldSerialize` returns the result of a
+`ShouldSerialize<Name>` method before the descriptor fallback (`wpfsrc/ElementMarkupObject.cs:201-280`).
+The `[DefaultValue]` comparison and these methods are out of scope here (D5). MAUI and Avalonia have
+no XAML serializer.
+
+| Behavior | WPF | MAUI | Avalonia | This change |
+| --- | --- | --- | --- | --- |
+| XAML member to dependency property | CLR wrapper or `Get`/`Set` accessors calling `SetValue`; `WpfMemberInvoker` | `BindableProperty` found by naming convention | `AvaloniaProperty` found by the compiler | Registered mapping with two conversions (D2) |
+| Attached properties in XAML | Static `GetX`/`SetX`; target type from the accessor parameter; set on the receiving object | Static `GetX`/`SetX` on the receiving object | Registered attached property set on the receiving object | Registered attached member with an optional target type, set through the receiving object's link (D7) |
+| Which values are saved | `[DefaultValue]` and `ShouldSerialize<Name>(DependencyObject)` first; otherwise `ShouldSerializeProperty` → `ContainsValue`: local or current value | No serializer | No serializer | The mapping's should-serialize check: `read_local_value` present and any user check agrees; no foundation default (D5) |
+| Saved value | `ReadLocalValue`; expressions as markup extensions or current value | — | — | `read_local_value`; no expressions yet (D5) |
+| Read-only collections | Content visibility, `ShouldSerialize` and a nonempty effective value; writes `ReadLocalValue`, else the default (`ElementMarkupObject`) | — | — | Nonempty effective value and the dependency-property check; writes `read_local_value` (D5) |
+| Attached values saved | `APCustomTypeDescriptor` over `GetLocalValueEnumerator`, leaving out direct and internal properties (`DependencyPropertyKind`), whatever the receiver's type | — | — | `local_values` restricted to mapped attached members, merged into the attached member store, one entry per property, whatever the receiver's type (D6) |
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Load XAML into dependency objects through the property system, with errors that name the member,
+  the value and the source range.
+- Save dependency objects as WPF does: the writable properties set locally and the nonempty contents
+  of read-only collections that hold a local value, nothing else.
+- No change to the foundation's node stream, writers or readers: everything goes through schema
+  registrations.
+
+**Non-Goals:**
+
+- See "Out of scope" in proposal.md. In addition: no automatic registration of XAML members for every
+  dependency property of an owner type; each member is registered.
+
+## Decisions
+
+### D1. Only `schema` imports `moonrockz/dependency-object` (Owner)
+
+Owner, 2026-12-01 (decisions 1 and 2 of the re-plan): `moonrockz/xaml/schema` imports
+`"moonrockz/dependency-object" @dependency`; no other `moonrockz/xaml` package does, and
+`moonrockz/dependency-object` imports nothing from `moonrockz/xaml`. `add-property-paths` and
+`add-routed-events` add `/path` `@path` and `/events` `@events` to `schema` in the same way. The object
+writer and object reader reach dependency properties only through schema members, setters, getters
+and should-serialize checks.
+
+### D2. Conversions at the XAML boundary (Owner, Call shape)
+
+Owner, 2026-12-01 (decision 3): `XamlValue` stays the XAML pipeline's value type and dependency
+properties are typed `DependencyProperty[T]`. A dependency-property member registers its
+`value_type` (the member's XAML type), `(XamlValue) -> T raise` and `(T) -> XamlValue raise` once, so
+conversion happens at the boundary, together with the foundation's member options (a member type
+converter, content visibility and a should-serialize check that can only veto, D5). It registers no
+foundation default (D5). Text is converted to `XamlValue` first by the member's type converter
+(`add-xaml-foundation` D19), as WPF converts text with the property's `TypeConverter` before
+`SetValue`. A failure of `(T) -> XamlValue` is a save error that names the type and the member.
+
+- `schema` provides ready-made conversion pairs for the XAML language primitives over the shared
+  value keys (task 2.5), so a member of type `x:Int32` mapped to `DependencyProperty[Int]` needs no
+  hand-written conversion.
+- An attached mapping (D7) also declares `value_type`, a getter that reads `read_local_value` through
+  the receiving object's link, an optional `target_type` and, when its declaring type declares no
+  link, an optional dependency owner type (D6).
+
+Alternative: dependency properties store `XamlValue`. Rejected because object handles compare by
+identity unless each type supplies an equality, and because the dependency system must be usable
+without XAML.
+
+### D3. Link from XAML types to dependency owner types (Call)
+
+This change defines the link and both directions of its lookup; `add-xaml-foundation` knows no
+dependency owner types and leaves them here (its Open Questions).
+
+- Registration: the host that registers a XAML type declares its link on the type definition with
+  `XamlTypeDefinition::dependency_owner(owner : @dependency.OwnerType, object~ : (@nodes.XamlObject)
+  -> @dependency.DependencyObject?)`: the owner type it maps to and the function that reaches the
+  dependency object inside a `XamlObject` of that type. A definition declares at most one link; a
+  second call on one definition is a `build()` conflict that names the type. Nothing registers a
+  link implicitly: an owner type registered in a `PropertyRegistry` has no XAML type until a
+  definition declares one.
+- Forward lookup: `XamlType::dependency_owner() -> @dependency.OwnerType?` and
+  `XamlType::dependency_object(obj) -> @dependency.DependencyObject?` read the link back, own or
+  inherited (below). `XamlType::declared_dependency_owner() -> @dependency.OwnerType?` returns only a
+  link that the type's own definition declares, and `None` for a type that inherits its link or has
+  none.
+- Reverse lookup: `SchemaContext::xaml_type_for_owner(owner : @dependency.OwnerType) -> XamlType?`
+  returns the canonical XAML type of `owner`. Candidates are the types whose
+  `declared_dependency_owner()` equals `owner` by `OwnerType` `Eq` (registry id and per-registry type
+  id, `add-dependency-object` D2), so an owner type of another registry with the same name is not
+  found. Types that only inherit the link are never candidates, and the lookup does not search base
+  or derived owner types: an owner with no declaring XAML type gives `None` even when a XAML type
+  links to one of its base types.
+- Several XAML types may declare a link to one owner type (aliases, or one owner type exposed under
+  two XAML namespaces); `build()` accepts this. The canonical registration is the first candidate in
+  registration order, the order in which type definitions were added to the `SchemaContextBuilder`.
+  `xaml_type_for_owner` always returns it, and every other declaring type still links forward to the
+  owner. Registration order is used because it is deterministic and visible to the host, as WPF
+  names an attached property by its single `DependencyProperty.OwnerType`; a host that wants another
+  canonical type registers it first.
+- Users: `add-property-paths` uses `xaml_type_for_owner` to write a qualified segment's owner on
+  save, and `XamlType::dependency_owner` to resolve owners on load; `add-routed-events` uses
+  `XamlType::dependency_object` to reach an event member's target.
+
+- Each registration is resolved separately: a type without its own link inherits the nearest base
+  link, and a type without its own `AnyValue` converter (D4) inherits the nearest base converter,
+  stopping before `x:Object`, so no type inherits the `x:Object` dispatcher. A type can take its link
+  from one base and its converter from a nearer one.
+- An inherited link or converter runs on the original derived object. Following
+  `add-xaml-foundation`, every type with instance operations registers its `ObjectKey`, and base views
+  compose along the base chain. `build()` fails naming the derived type, the base type and the
+  inherited link or converter when the base key cannot be reached. The handle keeps its identity, so
+  `x:Reference` still finds the same object.
+- An instance mapping (D2) on a declaring type without a link, its own or inherited, is a build error
+  that names the type and the member, because its setter could not reach a dependency object.
+  Attached mappings need no link on the declaring type (D7).
+- `build()` rejects a mapping whose property comes from a registry other than its owner type's: the
+  declaring type's linked owner type for an instance mapping, the target type's linked owner type for
+  an attached mapping with a linked `target_type`. The error names the type, the member and both
+  registries. Registries compare by `RegistryId` (`OwnerType::registry_id()` against
+  `PropertyInfo::registry_id()`).
+- If `dependency_object` returns `None` for an object whose type is linked, loading fails naming the
+  runtime type, the member, the value and its source range, and saving fails naming the runtime type
+  and, where there is one, the member. An object with no direct dependency-property member still
+  fails when its attached member store walks `local_values` through the link.
+- Save errors of this change name the runtime type and, where there is one, the member, and the
+  value and its source range when available, as the foundation's reader failures name the type and
+  the member.
+
+### D4. Conversion to `AnyValue` (Call)
+
+A XAML type can register `any_value_converter : (XamlValue) -> @dependency.AnyValue raise`.
+`add-property-paths` uses it for typed indexer arguments. The XAML language types have these
+conversions. Each accepts only the listed `XamlValue` form, and any other value fails with an error
+that names the XAML type and the value:
+
+| XAML type | Accepted `XamlValue` | Value key |
+| --- | --- | --- |
+| `x:Boolean` | `Bool` | shared `Bool` |
+| `x:Byte` | `Byte` | shared `Byte` |
+| `x:Int16` | `Int16` | shared `Int16` |
+| `x:Int32` | `Int` | shared `Int` |
+| `x:Int64` | `Int64` | shared `Int64` |
+| `x:Single` | `Single` | shared `Float` |
+| `x:Double` | `Double` | shared `Double` |
+| `x:Char` | the UTF-16 code unit value (`add-xaml-foundation` F24) | shared `Char`; a lone surrogate fails |
+| `x:String` | `String` | shared `String` |
+| `x:Decimal` | `XamlDecimal` handle | the `XamlDecimal` key of `schema` |
+| `x:TimeSpan` | `XamlTimeSpan` handle | the `XamlTimeSpan` key of `schema` |
+| `x:Uri` | `XamlUri` handle | the `XamlUri` key of `schema` |
+| `x:Object` | any primitive case, an object handle, or `Null` | see below |
+
+`x:Object` is a dispatcher. A primitive case uses that primitive's conversion. An object handle uses
+its runtime type's converter (own or inherited, D3) when that converter is not the `x:Object`
+dispatcher; otherwise the dependency object when the runtime type is linked, under the shared
+`DependencyObject` key, and a linked handle whose link returns `None` fails with an error that names
+the runtime type; otherwise the original handle under the `XamlObject` key of `schema`. Explicit
+`Null` converts to the null key of `schema`, a key distinct from every other key, so an `AnyValue`
+holding null differs from an absent value. Lists fail. `x:Null` fails for every other type. `x:Char`
+maps to the shared `Char` key, a Unicode scalar value, so a lone surrogate cannot convert
+(deliberate difference 4).
+
+The foundation's converter lookup stops before `x:Object` (`add-xaml-foundation` D19), and WPF, MAUI
+and Avalonia accept `{x:Null}` for object-typed properties, so null is representable here as well.
+
+### D5. Loading and saving dependency-property members (Owner)
+
+- Loading: the member's setter converts with the member's conversion and calls `set_value`. A member
+  mapped to a read-only scalar dependency property has no setter, as a WPF read-only property has no
+  public CLR setter, so setting it is the foundation's "member without a setter" error, which names the
+  target type, the member and the range; `set_with_key` is never used.
+- Getters: every mapping's getter, writable or a read-only collection or dictionary, returns
+  `read_local_value` when it is present, else `get_value`, so a get object reaches an existing
+  collection. WPF's `WpfMemberInvoker.GetValue` reads `GetValue(dp)` (`dl-wpf/WpfMemberInvoker.cs:44-62`);
+  the local value is preferred here because it is the value `XamlWriter.Save` writes
+  (`wpfsrc/ElementMarkupObject.cs:777-819`). The two differ only when coercion replaces the value.
+- Read-only collections and dictionaries (Call, following System.Xaml): loading appends items to the
+  existing per-instance collection or dictionary that the getter returns, through the foundation's
+  get-object rules (`GetObject`, then `x:_Items`); assigning a replacement is the "member without a
+  setter" error. `add-dependency-object` has no per-instance default factory, so a type that owns
+  such a collection sets it in its constructor through the read-only key; a metadata default would
+  be one instance shared by every object.
+- Diagnostics: a failed `(XamlValue) -> T` conversion and a `set_value` failure are load errors that
+  name the member, the input value, its source range and the reason (the conversion error or the
+  property system's message). The input value is the `XamlValue` after any text conversion, so a
+  boundary failure that follows a successful text conversion reports the converted value.
+- Saving, Owner 2026-12-01: WPF `XamlWriter.Save` behavior. `MarkupWriter` keeps a property when
+  `PropertyDescriptor.ShouldSerializeValue` is true. For a dependency property,
+  `DependencyObjectPropertyDescriptor.ShouldSerializeValue` requires
+  `DependencyObject.ShouldSerializeProperty(dp)`, true when the object `ContainsValue(dp)` (a local
+  value or a current value), and then a `ShouldSerializeX()` method if one exists. The value written
+  is `ReadLocalValue(dp)`.
+- Here a dependency-property mapping registers no foundation default, because the foundation's
+  `ShouldWriteProperty` order lets a registered default decide before any should-serialize check
+  (`wpfsrc/XamlObjectReader.cs:918-936`; `add-xaml-foundation` D21). The mapping's should-serialize
+  check is true exactly when `read_local_value` (local or current value, explicit null included) is
+  present and any user check agrees. A local value equal to the metadata default is written, as WPF
+  writes it. Default, inherited and style values are not written. Null is written as `x:Null`.
+- Read-only scalar dependency properties are not written, even with a value set through their key:
+  `MarkupWriter` and `XamlObjectReader` skip read-only members that are not collections.
+- Read-only collections and dictionaries register content visibility, as `ElementMarkupObject`
+  requires it for a read-only descriptor (`wpfsrc/ElementMarkupObject.cs:99-101`). Their
+  should-serialize check is the dependency-property check above plus a test that the effective value
+  (`get_value`) has items, so it always decides and the foundation's content-visibility rule, which
+  applies only when neither a default nor a check decides (`wpfsrc/XamlObjectReader.cs:938-951`),
+  is never reached. `ElementMarkupObject` tests emptiness on `descriptor.GetValue`
+  (`wpfsrc/ElementMarkupObject.cs:95-123`) and writes `ReadLocalValue`, falling back to the default
+  when it is unset (`:777-819`); `WpfMemberInvoker.ShouldSerializeValue` returns false when
+  `ShouldSerializeProperty` is false (`dl-wpf/WpfMemberInvoker.cs:103-114`). Here the saved container
+  is the getter's value, `read_local_value`; the default fallback is never reached, because the
+  check requires a local value.
+- Out of scope: the `[DefaultValue]` comparison and a `ShouldSerialize<Name>(DependencyObject)` method
+  that decides alone, which WPF runs before the dependency-property test. Also deferred:
+  `ElementMarkupObject.ShouldSerialize` calls `ShouldSerializeX` overloads that take the
+  `XamlDesignerSerializationManager` or `XamlWriterMode` and decide alone, and a subclass can override
+  the virtual `DependencyObject.ShouldSerializeProperty`. Neither the manager nor virtual methods
+  exist here; the registered check stands in, as a veto only (deliberate difference 3).
+
+### D6. Attached dependency properties on save (Call, following WPF; Owner 2026-12-01 for receivers outside `target_type`)
+
+With the `SetValues` filter, WPF `APCustomTypeDescriptor.GetProperties` walks
+`GetLocalValueEnumerator` and leaves out direct and internal properties (`DependencyPropertyKind`,
+`wpfsrc/APCustomTypeDescriptor.cs:102-118`). D6 follows `GetLocalValueEnumerator` restricted to
+mapped attached members: a property with no XAML attached member has no name to write (deliberate
+difference 1). A linked XAML type gets the foundation's attached member store
+(`IAttachedPropertyStore` counterpart), which walks `local_values` and lists the remaining entries
+with the converted value.
+
+- A direct instance mapping on the target type suppresses every attached alias of the same property,
+  even when the direct member itself is omitted (for example by a should-serialize veto). The direct
+  member writes it (D5). The suppression applies to the merged store (below), so an entry of the
+  type's registered store cannot restore an alias that the direct member omitted.
+- Each remaining property is listed once, under its canonical attached member. An attached mapping
+  records the dependency owner type it declares for: the declaring XAML type's declared link
+  (`declared_dependency_owner()`) when it has one, else an owner type given explicitly at
+  registration; an explicit owner on a declaring type that declares a link is a `build()` error that
+  names the type and the member. The canonical member is the first registered mapping of the
+  property whose recorded owner equals `PropertyInfo::owner_type()` by `OwnerType` equality; without
+  one, the first mapping registered for the property. WPF names an attached property
+  `OwnerType.Name` + `.` + `Name` (`wpfsrc/DependencyObjectPropertyDescriptor.cs:51-56`), and an
+  `add_owner` alias shares the property's identity, so without the recorded owner the saver could
+  not tell which declaring type registered it.
+- Read-only scalar attached properties are skipped, as on direct members (D5).
+- Owner 2026-12-01 (3I-OD1 A, following WPF): a value set on a receiver outside the mapping's
+  `target_type` (possible through `set_value` in code) is written. With the `SetValues` filter, WPF
+  includes every locally set property that is neither direct nor internal and consults
+  `CanAttachProperty` only for other filters (`wpfsrc/APCustomTypeDescriptor.cs:102-118`, `:143-147`).
+  Loading the output then fails at the attached member's target check (D7), so save-then-load is not
+  guaranteed for such values (D8).
+- Entries are deduplicated by registry and property identity (`PropertyInfo` `Eq` and `Hash`). They
+  are merged with the attached member store that the type already registers, if any; on a collision
+  with an entry of that store for the same member, the dependency-property value wins. The
+  foundation writes each merged entry that resolves to an eligible attached member, applying its
+  default value and should-serialize rules (`add-xaml-foundation` "Attached members on save").
+
+### D7. Attached mappings resolve through the receiving object (Call, following all three)
+
+WPF registers attached properties on static owners such as `TextOptions`, System.Xaml `XamlMember`
+takes an attached member's target type from the accessor's parameter, and MAUI and Avalonia set
+`Grid.Row` on the receiving child. So an attached mapping declares `value_type`, a getter and an
+optional `target_type`, and its declaring type needs no link; a declaring type without a declared
+link may give the owner type that D6 records. `build()` fails when `target_type`
+names a type that is not registered in the schema context, naming the member and the type, and when a
+linked `target_type`'s owner type and the property come from different registries, naming the type,
+the member and both registry ids (D3). Without
+`target_type`, any linked object is eligible. Loading takes the receiving object's runtime XAML type,
+checks it against `target_type` when one is declared, and reaches the dependency object through that
+type's link (D3, base view included). An ineligible target, a target without a link, and a property
+from a registry other than the dependency object's (`PropertyInfo::registry_id()` against
+`DependencyObject::registry_id()`; `add-dependency-object` D2 and D13) are load errors that name the target type, the member, the value
+and its source range.
+
+### D8. Round-trip guarantee (Call, following `add-xaml-foundation` F2)
+
+The foundation guarantees `parse(save(graph))` only for graphs whose saved representation the object
+writer can reconstruct. This change adds: with the same schema and member conversions that preserve
+the property's equality, each dependency-property assignment that `save` writes reloads to an equal
+`read_local_value`. Graph equality holds only when constructors, setters and property-changed
+callbacks keep the serialized assignments until the end of loading; a callback that clears or
+replaces another serialized property depends on member order and is outside the guarantee. Text
+members are emitted by ordinal name (`add-xaml-foundation` "Member order"), so a changed callback of
+`Minimum` that clears `Maximum` undoes the earlier `Maximum` assignment. A saved current value is
+applied with `set_value`, so it reloads as a local value. An attached value on a receiver outside
+its member's `target_type` is saved (D6) but fails to load, so it is outside the guarantee.
+Properties that `save` leaves out (read-only scalars set through their key, inherited and default
+values) take their state from construction and loading, not from the saved graph.
+
+## Deliberate differences
+
+Each is forced by MoonBit:
+
+1. Registered mappings and conversions instead of CLR wrappers and reflection (D2, D3), including
+   the optional target type that an attached mapping declares instead of the accessor's parameter
+   type (D7), and the restriction of saved attached properties to mapped members (D6).
+2. `AnyValue` with value keys instead of `object` (D4).
+3. A registered should-serialize check that can only veto stands in for the virtual
+   `DependencyObject.ShouldSerializeProperty` and for the `ShouldSerializeX` overloads that take the
+   serialization manager, because MoonBit has no virtual methods and the manager does not exist (D5).
+4. `x:Char` converts to the shared `Char` key, a Unicode scalar value, so a lone surrogate, which
+   `System.Char` can hold, fails (D4).
+
+Expressions (bindings, resource references) are not saved because they do not exist yet; when a later
+change adds them, WPF's `XamlWriterMode.Expression` rule (an expression converted to a markup
+extension, else its current value) applies.
+
+## Risks / Trade-offs
+
+- [Two conversions per member] → Registered once per member; the XAML language primitives provide
+  ready-made conversions with the shared keys (task 2.5).
+- [`local_values` allocates a snapshot per saved object] → Accepted, as WPF's
+  `LocalValueEnumerator` copies entries; saving is not a hot path.
+- [Concurrent drafts of `add-xaml-foundation` and `add-dependency-object`] → This design uses the
+  names those drafts define (`TypeConverter`, `ObjectKey`, attached member store, should-serialize
+  check, base view, get-object rules, `SchemaContext`, `SchemaContextBuilder`, `get_value`,
+  `read_local_value`, `local_values`, `RegistryId`, `DependencyObject::registry_id()`,
+  `PropertyInfo`); its tasks adapt to later renames.
+- [Inherited links depend on the foundation's object keys and base views] → Tasks 1.2 and 2.1 test a
+  separately keyed derived type and cannot pass until the foundation's model update for type keys and
+  base views lands.
+- [Tests through `parse`, `load` and `save`] → Task groups 2 and 3 wait for foundation task group 9;
+  the prerequisites are listed at the top of tasks.md.
+
+## Migration Plan
+
+None; nothing is published. The requirements and decisions here leave `add-xaml-foundation`, which no
+longer contains them.
+
+## Change dependencies
+
+Depends on `add-xaml-foundation` and `add-dependency-object`. `add-routed-events` and
+`add-property-paths` depend on this change for their XAML parts.
