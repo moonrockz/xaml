@@ -275,6 +275,45 @@ initialized and reports that, as `ObjectWriterContext.ResolveName` does.
 - **WHEN** a panel contains `<Label x:Name="a" Tag="{local:Hold Item={x:Reference b}}"/>` and `<Label x:Name="b" Tag="{local:Hold Item={x:Reference a}}"/>`, so that no `HoldExtension` can complete its first evaluation
 - **THEN** both `Item` members are set, and then loading fails with an error that names `HoldExtension` and states the cycle
 
+### Requirement: Repeated evaluation
+
+A producer that returns a token SHALL run again with the target, parents, prefixes, root object, base URI
+and name scope of its first run, and its error SHALL have the range of the first one. It MAY return another
+token. The end callback of an extension and its arguments SHALL NOT run again. A converter of an
+initialization text SHALL run again with the same text; the object that it then gives gets the name of its
+element and no end callback, as in `XamlObjectWriter.ProcessNameFixup_Reparse`.
+
+#### Scenario: Second token
+- **WHEN** an extension asks for `a`, waits for it, then asks for `b` and returns a second token, and both names follow in the document
+- **THEN** it runs three times, and its third result is assigned
+
+#### Scenario: Converter that waits
+- **WHEN** the converter of the member `Target` returns a token for `ok`, which follows in the document
+- **THEN** the converter runs again with the same text, target object and target member, and its result is assigned
+
+#### Scenario: Prefix that is declared near the extension
+- **WHEN** the element that holds a waiting extension declares `q`, a later element declares `q` as another namespace, and the extension resolves `q` in its second run
+- **THEN** it gets the namespace of its own element
+
+#### Scenario: Initialization text that waits
+- **WHEN** `<Panel><Panel.Tag><Point x:Name="p">at ok</Point></Panel.Tag><Button x:Name="ok"/></Panel>` is loaded, and the converter of `Point` returns a token for `ok`
+- **THEN** `Tag` gets the `Point` of the second run, `p` names it, and the end callback of `Point` does not run
+
+### Requirement: Tokens at the root and in keys
+
+A token that an extension at the root or the converter of a root initialization text returns SHALL wait for
+the end of the load, when the producer runs again; a token SHALL NOT be a load result. A token that the
+converter of an `x:Key` text returns SHALL delay the entry as one from an extension does (deliberate
+difference 36).
+
+#### Scenario: Extension at the root
+- **WHEN** an extension at the root returns a token for `nobody`, and gives `"none"` when no token is available
+- **THEN** the load result is `"none"`
+
+#### Scenario: Key converter
+- **WHEN** the converter of the key type returns a token for `ok`, which follows the dictionary in the document
+- **THEN** the dictionary gets the entry with the key of the second run
+
 ### Requirement: Forward references in directives
 
 An unresolved token, or a value that holds one, in positional parameters or in a directive whose value
@@ -307,7 +346,8 @@ exists, as System.Xaml reports `ForwardRefDirectives` and `TransitiveForwardRefD
 This release SHALL NOT supply external name scopes to a load, and the name resolver SHALL NOT offer
 enumeration of all names or name-resolution completion events, as System.Xaml's
 `IXamlNameResolver.GetAllNamesAndValuesInScope` and `OnNameScopeInitializationComplete` do; they are out
-of scope.
+of scope. A token request without a result SHALL be the sign that tokens are not available, instead of
+`IsFixupTokenAvailable`.
 
 #### Scenario: No enumeration
 - **WHEN** an extension inspects its name resolver

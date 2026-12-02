@@ -709,6 +709,16 @@ parent list stands in for `IAmbientProvider`, as MAUI's `IProvideParentValues` a
 stack do; ambient member lookup can be built on it later without changing the record (Call).
 `add-property-paths` uses `resolve_prefix`, `resolve_type` and `schema_context` for its type converter.
 
+What each field gives (source check of task group 11; `ContextServices.cs:14-45`; checked with .NET 10). The
+spec lists the target of each kind of value. The root object is absent until the root is created, and for
+a root extension it is the extension. `resolve_type` gives `None` for a name that resolves to nothing, where
+`IXamlTypeResolver` throws, because the caller names the member in its own error. `parents` has no counterpart in System.Xaml,
+whose ambient lookup goes through the frames of the writer. It has the objects of elements and extensions, as MAUI
+`IProvideParentValues` does (Call): a container that a getter gives has no element, so that the parents of a child of a
+`Panel` start with the `Panel` and not with the collection in `Children`. The root `xml:base` is checked before the root is created
+(`Logic_CheckBaseUri`, `XamlObjectWriter.cs:2092-2097`). There is no setting for a base URI that the document does not
+have (`XamlReaderSettings.BaseUri`).
+
 ### D15. Name scopes and references (Owner decision 8, Call mechanism)
 
 Checked against dotnet/wpf `main` on 2026-12-01 (`System.Xaml/System/Xaml/InfosetObjects/
@@ -776,6 +786,11 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   sets the named object without calling `ProvideValue` again (`ProcessNameFixup_Simple`). Any other
   token makes the writer call the extension's `ProvideValue` (or the converter) again with its saved
   context (`ProcessNameFixup_Reparse`, `MarkupExtensionRerun`).
+- A producer runs again with everything that its first run had, and it can return another token
+  (`newToken.Target = token.Target`, `XamlObjectWriter.cs:2595`). A converter of an initialization text runs again too; the object that it gives
+  is named, but its end callback is skipped, as in .NET. A token in a positional parameter is an error, also one that a
+  converter returns, where .NET finds no constructor. Two cases work in which .NET fails (deliberate difference 36): a producer at the
+  root, for which `XamlObjectWriter.Result` is the token, and the converter of a key.
 - An extension with unresolved members or items, also the built-in `x:Array`, has its first evaluation
   when they resolve (`Logic_DeferProvideValue`). At the end of the load, extensions that wait for objects
   that wait for their values are a cycle and fail (`GetRemainingObjectDependencies`,
@@ -1762,6 +1777,13 @@ confirmed them):
 35. An empty element tag means the same as a start tag and an end tag. `XmlCompatibilityReader` rejects a
     selected `<mc:Choice Requires="u"/>` although it takes `<mc:Choice Requires="u"></mc:Choice>`, and it keeps
     the `mc:Ignorable` of an empty processed wrapper for the element after it.
+
+Difference 36 comes from the source check of task group 11, checked with .NET 10 (Call, the owner has not confirmed it):
+
+36. An extension at the root, or the converter of a root initialization text, that returns a fix-up token runs again at
+    the end of the load. System.Xaml gives its internal `NameFixupToken` as the result of the load. A token
+    from the converter of an `x:Key` text delays the entry, as one from an extension does in both. System.Xaml
+    adds the text as the key then, and fails when the dictionary does not take it.
 
 Decided by the tie-break rule, not differences: the name of a root that is a name scope in its own scope
 (MAUI and Avalonia, D15), no East Asian line-break rule and kept carriage

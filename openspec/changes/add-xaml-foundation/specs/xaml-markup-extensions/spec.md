@@ -283,6 +283,10 @@ resolver, `parents` from the nearest outward and the root `xml:base`, as System.
 - **WHEN** `<Panel><Probe Tag="{local:Where}"/></Panel>` is loaded and `WhereExtension` records its context
 - **THEN** the recorded target is the `Probe` object and its `Tag` member, the root is the `Panel`, and the parents are the `Probe` and then the `Panel`
 
+#### Scenario: Extension at the root
+- **WHEN** `<local:Where/>` is loaded as the document
+- **THEN** the recorded target object and member are absent, the root is the `WhereExtension` itself, and there are no parents
+
 #### Scenario: Prefix resolution in a converter
 - **WHEN** a type converter of the `Target` member resolves `local:Gauge` through its context in `<Probe xmlns="urn:ui" xmlns:local="urn:ui" Target="local:Gauge"/>`
 - **THEN** it receives the type `Gauge` in `urn:ui`
@@ -294,6 +298,53 @@ resolver, `parents` from the nearest outward and the root `xml:base`, as System.
 #### Scenario: Invalid base URI
 - **WHEN** `<Panel xml:base="http://[bad"/>` is loaded
 - **THEN** loading fails with an error that names `xml:base` and its source range
+
+### Requirement: Target of a value
+
+For a value of a member, attached members and named arguments of extensions included, the target SHALL be
+the object and the member. For an item or a dictionary value it SHALL be the container without a member,
+and for the text of a positional parameter the destination of its extension. This is what System.Xaml
+gives (`ContextServices.GetTargetProperty`).
+
+#### Scenario: Attached member and named argument
+- **WHEN** `<Probe Grid.Row="{local:Where}" Tag="{local:Hold Item={local:Where}}"/>` is loaded
+- **THEN** the first target is the `Probe` with the attached member `Grid.Row`, and the second is the `HoldExtension` with its member `Item`
+
+#### Scenario: Item of a retrieved collection
+- **WHEN** `<Panel><Panel.Tags><local:Where/></Panel.Tags></Panel>` is loaded and the getter of `Tags` gives a collection
+- **THEN** the target object is that collection, and there is no target member
+
+#### Scenario: Positional parameters
+- **WHEN** `<Probe Tag="{local:Wrap {local:Where}}"/>` is loaded, and then `<Probe Tag="{local:Spot here}"/>`, where the converter of the parameter of `SpotExtension` records its context
+- **THEN** the `WhereExtension` has no target, and the converter has the `Probe` and its member `Tag`
+
+### Requirement: Values without a target
+
+Extensions in `x:Arguments`, positional parameters and keys, converters of keys and initialization texts,
+and an extension at the root SHALL have no target. A value of another directive SHALL have the object, if
+it exists, and no member.
+
+#### Scenario: Keys, initialization text and arguments
+- **WHEN** a converter or an extension gives the key of an entry, the object of an initialization text and an argument in `x:Arguments`, and each records its context
+- **THEN** none of them has a target
+
+#### Scenario: Before the root exists
+- **WHEN** a `Wrapper` at the root has `<x:Arguments><local:Where/></x:Arguments>`
+- **THEN** the recorded root object is absent, and there are no parents
+
+### Requirement: Parents of a value
+
+`parents` SHALL list the objects that exist for the enclosing elements and extensions, the nearest first,
+as MAUI `IProvideParentValues` does. A container that a getter gives and an object that is not created yet
+SHALL NOT be in the list. An evaluation that is repeated SHALL get the list of the first one.
+
+#### Scenario: Nested extensions
+- **WHEN** `<Panel><Probe Tag="{local:Hold Item={local:Where}}"/></Panel>` is loaded
+- **THEN** the parents are the `HoldExtension`, the `Probe` and the `Panel`, and not the collection in `Children`
+
+#### Scenario: Object that is not created
+- **WHEN** `<Panel><Wrapper><x:Arguments><local:Where/></x:Arguments></Wrapper></Panel>` is loaded
+- **THEN** the parents are the `Panel` only
 
 ### Requirement: Service context when saving
 
