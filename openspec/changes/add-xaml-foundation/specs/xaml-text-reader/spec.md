@@ -95,7 +95,7 @@ event), then its attachable member; otherwise only its attachable member, as Sys
 - **THEN** the member is the attached member `Row` of `Grid`
 
 #### Scenario: Qualified member of a generic element
-- **WHEN** `<local:List x:TypeArguments="x:String" List.Capacity="4"/>` is read
+- **WHEN** `<local:List x:TypeArguments="x:String" local:List.Capacity="4"/>` is read
 - **THEN** `Capacity` resolves on `List(x:String)`
 
 #### Scenario: Non-generic owner of the same name
@@ -144,7 +144,8 @@ If no string-accepting content member applies, nothing has forced construction a
 converter, the reader SHALL emit the normalized text, or the `xml:space`-preserved text, as
 `x:_Initialization`. `<T></T>` with no content, a type converter and no zero-parameter constructor SHALL
 get `x:_Initialization` `""`; `<T/>` SHALL NOT, and neither SHALL a type without a converter, as
-System.Xaml `XamlPullParser` does. Primitive value types register zero-parameter constructors.
+System.Xaml `XamlPullParser` does. Primitive value types and `x:Object` have zero-parameter
+constructors.
 
 #### Scenario: Primitive element
 - **WHEN** `<x:Int32>5</x:Int32>` is read

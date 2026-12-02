@@ -428,6 +428,10 @@ declares them, except `x:Code` (attribute and element, as System.Xaml reads it; 
 - **WHEN** the directives `x:Name`, `x:Key`, `x:Code` and `x:CompileBindings` are looked up
 - **THEN** `x:Name` has the value type `x:String` and is allowed only as an attribute, `x:Key` has the value type `x:Object` and is allowed as an attribute and as an element, `x:Code` is allowed as an attribute and as an element, and `x:CompileBindings` has the value type `x:Boolean` and is allowed only as an attribute
 
+#### Scenario: Locations of the directives that readers emit
+- **WHEN** the directives `x:_Items`, `x:_PositionalParameters`, `x:_Initialization` and `x:_UnknownContent` are looked up
+- **THEN** the first three are allowed as attributes and as elements, and `x:_UnknownContent` only as an element
+
 ### Requirement: Collection directives
 
 The directives `x:Arguments`, `x:_Items`, `x:_PositionalParameters` and `x:ClassAttributes`, whose
@@ -463,6 +467,10 @@ extensions below.
 #### Scenario: Language type lookup
 - **WHEN** a context is built with no registrations
 - **THEN** looking up `TimeSpan` and `Uri` in the XAML language namespace returns the `x:TimeSpan` and `x:Uri` types
+
+#### Scenario: Constructing x:Object
+- **WHEN** the zero-parameter constructor of `x:Object` is invoked twice
+- **THEN** it gives two objects of the type `x:Object` that are not equal
 
 #### Scenario: Property definition members
 - **WHEN** a context is built with no registrations
