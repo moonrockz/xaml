@@ -8,7 +8,7 @@ This repository brings XAML to the MoonBit ecosystem:
   (in the style of System.Xaml `XamlReader` and `XamlXmlReader`).
 - **XAML writers**: write a XAML node stream back to XAML text, or construct objects from it
   (in the style of `XamlWriter`, `XamlXmlWriter` and `XamlObjectWriter`).
-- **Dependency objects** (planned): dependency objects and dependency properties with metadata, default values,
+- **Dependency objects**: dependency objects and dependency properties with metadata, default values,
   change notification and coercion (in the style of WPF `DependencyObject` and `DependencyProperty`).
 
 MoonBit has no runtime reflection, so object construction uses an explicit XAML schema context of
@@ -22,8 +22,10 @@ readers and writers below them are usable alone. [Markup compatibility](pkgs/xam
 (`mc:Ignorable`) leaves out the design-time attributes of Visual Studio and Blend.
 
 A document can also [fill an object that exists](pkgs/xaml/src/README.mbt.md#fill-an-object-that-exists). The OpenSpec change
-[`add-xaml-foundation`](openspec/changes/add-xaml-foundation/proposal.md) has the specifications. No dependency property
-system exists yet.
+[`add-xaml-foundation`](openspec/changes/add-xaml-foundation/proposal.md) has the specifications.
+
+[Dependency objects](pkgs/dependency-object/src/README.mbt.md) have values, coercion and change notification, without
+value inheritance. XAML documents cannot use them yet.
 
 | Module | Path | Status |
 | --- | --- | --- |

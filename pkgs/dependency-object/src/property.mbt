@@ -12,6 +12,11 @@ pub struct PropertyInfo {
   priv attached : Bool
   priv read_only : Bool
   priv equal : (AnyValue, AnyValue) -> Bool
+  priv validate : (AnyValue) -> Bool
+  priv show : (AnyValue) -> String
+  priv default_metadata : Metadata
+  /// The metadata for the types that have their own.
+  priv overrides : Map[OwnerType, Metadata]
 }
 
 ///|
@@ -81,7 +86,6 @@ pub fn PropertyInfo::equal_values(
 
 ///|
 /// A dependency property with values of type `T`.
-#warnings("-unused_field")
 pub struct DependencyProperty[T] {
   priv info : PropertyInfo
   priv key : ValueKey[T]
@@ -135,6 +139,7 @@ pub fn PropertyKeyInfo::property(self : PropertyKeyInfo) -> PropertyInfo {
 /// - `key` wraps the values. Its equality decides whether a value has changed, unless `equal` is given.
 /// - `default_value` is the value of an object on which nothing is set.
 /// - `validate` accepts or rejects a value that is set, and the default value.
+/// - `metadata` is for objects of the type `owner` and of the types that derive from it.
 ///
 /// An owner type can have one property with a name. A type that derives from it can use the name for another property.
 pub fn[T] register(
@@ -144,6 +149,7 @@ pub fn[T] register(
   default_value~ : T,
   validate? : (T) -> Bool,
   equal? : (T, T) -> Bool,
+  metadata? : PropertyMetadata[T],
   registry~ : PropertyRegistry = PropertyRegistry::default(),
 ) -> DependencyProperty[T] raise DependencyError {
   registry.register(
@@ -153,6 +159,7 @@ pub fn[T] register(
     default_value~,
     validate?,
     equal?,
+    metadata?,
     attached=false,
     read_only=false,
   )
@@ -160,7 +167,7 @@ pub fn[T] register(
 
 ///|
 /// Register a property that its owner type defines for objects of every type, such as `Grid.Row`. The arguments are those
-/// of `register`.
+/// of `register`, but `metadata` is for objects of all types.
 pub fn[T] register_attached(
   name : String,
   owner : OwnerType,
@@ -168,6 +175,7 @@ pub fn[T] register_attached(
   default_value~ : T,
   validate? : (T) -> Bool,
   equal? : (T, T) -> Bool,
+  metadata? : PropertyMetadata[T],
   registry~ : PropertyRegistry = PropertyRegistry::default(),
 ) -> DependencyProperty[T] raise DependencyError {
   registry.register(
@@ -177,6 +185,7 @@ pub fn[T] register_attached(
     default_value~,
     validate?,
     equal?,
+    metadata?,
     attached=true,
     read_only=false,
   )
@@ -191,6 +200,7 @@ pub fn[T] register_read_only(
   default_value~ : T,
   validate? : (T) -> Bool,
   equal? : (T, T) -> Bool,
+  metadata? : PropertyMetadata[T],
   registry~ : PropertyRegistry = PropertyRegistry::default(),
 ) -> DependencyPropertyKey[T] raise DependencyError {
   let property = registry.register(
@@ -200,6 +210,7 @@ pub fn[T] register_read_only(
     default_value~,
     validate?,
     equal?,
+    metadata?,
     attached=false,
     read_only=true,
   )
@@ -215,6 +226,7 @@ pub fn[T] register_attached_read_only(
   default_value~ : T,
   validate? : (T) -> Bool,
   equal? : (T, T) -> Bool,
+  metadata? : PropertyMetadata[T],
   registry~ : PropertyRegistry = PropertyRegistry::default(),
 ) -> DependencyPropertyKey[T] raise DependencyError {
   let property = registry.register(
@@ -224,6 +236,7 @@ pub fn[T] register_attached_read_only(
     default_value~,
     validate?,
     equal?,
+    metadata?,
     attached=true,
     read_only=true,
   )
@@ -238,8 +251,9 @@ fn[T] PropertyRegistry::register(
   owner : OwnerType,
   key : ValueKey[T],
   default_value~ : T,
-  validate? : (T) -> Bool,
+  validate~ : (T) -> Bool = _ => true,
   equal~ : (T, T) -> Bool = key.equal,
+  metadata? : PropertyMetadata[T],
   attached~ : Bool,
   read_only~ : Bool,
 ) -> DependencyProperty[T] raise DependencyError {
@@ -248,11 +262,14 @@ fn[T] PropertyRegistry::register(
     raise InvalidRegistration("a property of `\{owner}` needs a name")
   }
   self.check_name(owner, name)
-  if validate is Some(validate) && !validate(default_value) {
+  if !validate(default_value) {
     raise InvalidRegistration(
       "\{key.text(default_value)} is not a valid default value of `\{owner}.\{name}`",
     )
   }
+  let default_value = key.wrap(default_value)
+  let default_metadata = { default_value, changed: [], coerce: None, }
+  let metadata = metadata.map(metadata => metadata.merge(default_metadata, key))
   let info = {
     registry_id: self.id,
     index: self.property_count,
@@ -264,6 +281,18 @@ fn[T] PropertyRegistry::register(
     equal: (a, b) => {
       key.unwrap(a) is Some(a) && key.unwrap(b) is Some(b) && equal(a, b)
     },
+    validate: value => validate(key.value_of(value)),
+    show: value => key.text(key.value_of(value)),
+    default_metadata: if attached {
+      metadata.unwrap_or(default_metadata)
+    } else {
+      default_metadata
+    },
+    overrides: Map([]),
+  }
+  // As in WPF, the metadata of an attached property is for all types, and that of another one for its owner type.
+  if !attached && metadata is Some(metadata) {
+    info.overrides[owner] = metadata
   }
   self.property_count += 1
   self.properties[(owner, name)] = info

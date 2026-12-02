@@ -9,13 +9,23 @@ pub suberror DependencyError {
   InvalidRegistration(String)
   /// The object has had a host value already.
   HostAlreadySet(String)
+  /// A value has another type than the property, or the validation of the property rejected it.
+  InvalidValue(String)
+  /// A read-only property was used without its key, or a key was used with another property.
+  ReadOnly(String)
+  /// Changes and events caused each other until they were `nesting_limit` levels deep.
+  NestingLimit(String)
 }
 
 ///|
 /// The description for people.
 pub impl Show for DependencyError with fn output(self, logger) {
   match self {
-    RegistryMismatch(text) | InvalidRegistration(text) | HostAlreadySet(text) =>
-      logger.write_string(text)
+    RegistryMismatch(text)
+    | InvalidRegistration(text)
+    | HostAlreadySet(text)
+    | InvalidValue(text)
+    | ReadOnly(text)
+    | NestingLimit(text) => logger.write_string(text)
   }
 }

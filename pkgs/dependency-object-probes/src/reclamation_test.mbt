@@ -45,6 +45,65 @@ test "a hosted object is freed after release_host" {
 }
 
 ///|
+let width : @dependency.DependencyProperty[Double] = try! @dependency.register(
+  "Width",
+  button_type,
+  @dependency.double_key,
+  default_value=0.0,
+)
+
+///|
+fn captured_object() -> Unit raise {
+  let object = @dependency.DependencyObject::new(button_type)
+  object.set_extension(marker_key, @probes.Marker::new())
+  let of_handler = @probes.Marker::new()
+  let value = Ref(0.0)
+  let token = object.add_change_handler((_, _, _, _) => {
+    if marker_key.unwrap(marker_key.wrap(of_handler)) is Some(_) {
+      value.val = object.get_value(width)
+    }
+  })
+  object.set_value(width, 1.0)
+  assert_eq(value.val, 1.0)
+  assert_true(object.remove_change_handler(token))
+  object.set_value(width, 2.0)
+  assert_eq(value.val, 1.0)
+}
+
+///|
+test "an object that its handler captured is freed after remove_change_handler" {
+  @probes.check_freed(captured_object)
+}
+
+///|
+let tag_key : @dependency.ValueKey[@dependency.DependencyObject?] = @dependency.ValueKey::new(
+  "Tag",
+)
+
+///|
+let tag : @dependency.DependencyProperty[@dependency.DependencyObject?] = try! @dependency.register(
+  "Tag",
+  button_type,
+  tag_key,
+  default_value=None,
+)
+
+///|
+fn own_value() -> Unit raise {
+  let object = @dependency.DependencyObject::new(button_type)
+  object.set_extension(marker_key, @probes.Marker::new())
+  object.set_value(width, 1.0)
+  object.set_value(tag, Some(object))
+  object.clear_value(tag)
+  assert_eq(object.get_value(tag), None)
+}
+
+///|
+test "an object that was its own value is freed after clear_value" {
+  @probes.check_freed(own_value)
+}
+
+///|
 /// A record that another package keeps in a registry, such as a routed event.
 priv struct Record {
   registry : @dependency.RegistryId

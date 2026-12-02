@@ -84,6 +84,22 @@ It has a name, an owner type, a value type and metadata.
 **Property metadata**:
 The default value and the change and coercion callbacks of a dependency property for one owner type.
 
+**Property registry**:
+The set of owner types and dependency properties that can be used together. A process has a default one.
+
+**Owner type**:
+A registered type of dependency objects, which owns the names of its properties. It can derive from another one.
+
+**Value key**:
+The run-time identity of a value type, which wraps a value as one of unknown type and reads it back.
+
+**Local value**:
+The value that code or a document set on one dependency object for a dependency property.
+
+**Current value**:
+A value that replaces the local or default value until the next one is set or cleared, without being a new local value.
+A control uses it for changes of its own.
+
 **Effective value**:
 The value that a dependency object returns for a dependency property after value precedence,
 coercion and the default value are applied.

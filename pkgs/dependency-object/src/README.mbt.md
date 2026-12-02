@@ -3,7 +3,68 @@
 Dependency objects and dependency properties with the behavior of WPF. `@dependency` in the examples is this package:
 write `"moonrockz/dependency-object" @dependency` in your `moon.pkg`, because the name has a hyphen.
 
-This page grows with the package. Properties can be registered and found. Objects do not have values yet.
+## A control with two properties
+
+`Value` is never above `Maximum`. The coercion of `Value` sees to that when `Value` is set, and the handler when `Maximum`
+changes.
+
+```mbt check
+///|
+let slider_type : @dependency.OwnerType = try! @dependency.register_owner_type(
+  "Slider",
+)
+
+///|
+let slider_maximum : @dependency.DependencyProperty[Double] = try! @dependency.register(
+  "Maximum",
+  slider_type,
+  @dependency.double_key,
+  default_value=100.0,
+)
+
+///|
+let slider_value : @dependency.DependencyProperty[Double] = try! @dependency.register(
+  "Value",
+  slider_type,
+  @dependency.double_key,
+  default_value=0.0,
+  validate=value => !value.is_nan(),
+  metadata=@dependency.PropertyMetadata::new(coerce=(object, value) => {
+    value.min(object.get_value(slider_maximum))
+  }),
+)
+
+///|
+priv struct Slider {
+  object : @dependency.DependencyObject
+}
+
+///|
+fn Slider::new() -> Slider raise {
+  let object = @dependency.DependencyObject::new(slider_type)
+  ignore(
+    object.add_change_handler((object, property, _, _) => {
+      if property == slider_maximum.info() {
+        object.coerce_value(slider_value)
+      }
+    }),
+  )
+  { object, }
+}
+
+///|
+test "a slider" {
+  let slider = Slider::new().object
+  slider.set_value(slider_value, 80.0)
+  slider.set_value(slider_maximum, 50.0)
+  assert_eq(slider.get_value(slider_value), 50.0)
+  // The value that was set is still there.
+  slider.set_value(slider_maximum, 100.0)
+  assert_eq(slider.get_value(slider_value), 80.0)
+  slider.clear_value(slider_value)
+  assert_eq(slider.get_value(slider_value), 0.0)
+}
+```
 
 ## Register types and properties
 
@@ -14,7 +75,7 @@ and its default value.
 ///|
 test "register and look up" {
   let control = @dependency.register_owner_type("Control", element=true)
-  let slider = @dependency.register_owner_type("Slider", base=control)
+  let button = @dependency.register_owner_type("Button", base=control)
   let padding = @dependency.register(
     "Padding",
     control,
@@ -22,7 +83,7 @@ test "register and look up" {
     default_value=0.0,
     validate=value => value >= 0.0,
   )
-  guard @dependency.lookup_property(slider, "Padding") is Some(found) else {
+  guard @dependency.lookup_property(button, "Padding") is Some(found) else {
     fail("no such property")
   }
   assert_eq(found, padding.info())
@@ -42,6 +103,111 @@ test "register and look up" {
 and the default value too. Two types can use one name for two properties, also when one derives from the other.
 `lookup_property` finds the property of the nearest type. A failure is a `DependencyError`, whose text names the property
 as `Owner.Name`.
+
+`metadata` has the functions that coerce a value and that run after a change. The metadata of an attached property is for
+objects of every type, and that of another property is for objects of its type and of the types that derive from it. Every
+property of a registry has a value on every object of the registry, but an object of an unrelated type does not use that
+metadata.
+
+## Values
+
+| Function | What it does |
+| --- | --- |
+| `get_value` | gives the effective value |
+| `set_value` | sets the local value |
+| `set_current_value` | changes the effective value and not the local value |
+| `clear_value` | removes the local value and the current value |
+| `coerce_value` | coerces the value again |
+| `read_local_value` | gives the current value or the local value, or `None` |
+| `local_values` | gives all properties that have such a value |
+| `set_with_key`, `clear_with_key` | change a read-only property |
+
+These are methods of `DependencyObject` with a `DependencyProperty[T]`. `PropertyInfo` has most of them with `AnyValue`s,
+for code that does not know the type. Both fail in the same cases.
+
+The effective value is the result of three steps:
+
+1. The **base value** is the local value, or else the default value.
+2. The **current value** replaces it when there is one. A control uses a current value for its own changes, such as a check
+   box that is clicked, because the next `set_value` or `clear_value` discards it. A current value that equals the base value
+   is none.
+3. The **coercion** changes it. `get_value` gives what the coercion gave when the value was last set, cleared or coerced.
+
+```mbt check
+///|
+test "a current value" {
+  let slider = Slider::new().object
+  slider.set_value(slider_value, 10.0)
+  slider.set_current_value(slider_value, 20.0)
+  assert_eq(slider.get_value(slider_value), 20.0)
+  assert_eq(slider.read_local_value(slider_value), Some(20.0))
+  // The coercion gives another value than 200, so 200 is not kept, and the next coercion starts with the local value.
+  slider.set_current_value(slider_value, 200.0)
+  assert_eq(slider.get_value(slider_value), 100.0)
+  assert_eq(slider.read_local_value(slider_value), Some(10.0))
+  slider.coerce_value(slider_value)
+  assert_eq(slider.get_value(slider_value), 10.0)
+}
+```
+
+- `validate` checks each value that is set, also a current value that `coerce_value` sets again. It does not check the
+  result of a coercion. A value that it rejects changes nothing.
+- A default value is not coerced when it is read or when `clear_value` brings it back. `coerce_value` coerces it, and the
+  result stays until the next operation.
+
+## Changes
+
+A change is notified when the old and the new effective value are not equal by the `equal` of the property, or else by its
+key. An operation does this:
+
+1. It validates the value.
+2. It takes the old value.
+3. It coerces the new value.
+4. It stores the new value.
+5. It compares the two. When they are equal, it is done.
+6. It runs the `changed` function of the metadata.
+7. It runs the handlers of the object, in the order in which they were added.
+
+```mbt check
+///|
+test "handlers" {
+  let slider = Slider::new().object
+  let changes = []
+  let token = slider.add_change_handler((_, property, old, new) => {
+    guard @dependency.double_key.unwrap(old) is Some(old) &&
+      @dependency.double_key.unwrap(new) is Some(new) else {
+      return
+    }
+    changes.push("\{property}: \{old} -> \{new}")
+  })
+  slider.set_value(slider_value, 80.0)
+  slider.set_value(slider_maximum, 50.0)
+  assert_true(slider.remove_change_handler(token))
+  slider.set_value(slider_maximum, 20.0)
+  debug_inspect(
+    changes,
+    content=(
+      #|[
+      #|  "Slider.Value: 0 -> 80",
+      #|  "Slider.Value: 80 -> 50",
+      #|  "Slider.Maximum: 100 -> 50",
+      #|]
+    ),
+  )
+}
+```
+
+A change that a function or a handler makes runs at once and completely. So the handler above hears of `Value` first, because
+the handler of the slider runs before it and coerces `Value`.
+
+A handler that a handler adds or removes is added or removed from the next change on. One that `changed` adds or removes
+already is for this change.
+
+An error of the coercion stops the operation before it stores the value. An error of `changed` or of a handler stops the
+rest of the notification, and the new value stays. The caller of the operation gets the error as it is.
+
+Changes can cause each other. At `nesting_limit` levels the next change fails with a `DependencyError`, before the stack is
+full. Other code that calls handlers takes part with `guard_nesting`.
 
 ## Value keys
 
@@ -109,8 +275,11 @@ An object has at most one host value in its life. Other packages can keep data o
 
 js and wasm-gc free everything that a program no longer uses. native and wasm count references, and never free objects that
 refer to each other in a circle. A control and its object are such a circle, so call `release_host` before you drop the
-control on these targets. A registry of your own needs no such call, as long as your default values, your callbacks and your
-tables in it do not refer to it. A dependency object refers to its registry.
+control on these targets. A handler that refers to the object on which it is needs `remove_change_handler`, so use the
+object that the handler gets as its argument. A value that refers to the object needs `clear_value`.
+
+A registry of your own needs no such call, as long as your default values, your functions and your tables in it do not refer
+to it. A dependency object refers to its registry.
 
 ## Differences from WPF
 
@@ -118,7 +287,18 @@ MoonBit forces these:
 
 1. **A registry is a value.** WPF has one hidden table for the process. Here that table is the default of an argument, and
    values of two registries cannot be used together.
-2. **Values have types, and keys stand for them.** WPF stores `object`. Here a property is a `DependencyProperty[T]`, and a
-   value of unknown type is an `AnyValue`.
-3. **`release_host`.** In WPF, the control is the dependency object, and nothing has to be released.
-4. **The default value is required.** WPF uses the default value of the .NET type when there is none.
+2. **Changes nest at most `nesting_limit` levels deep.** WPF has no limit, and its process ends when the stack is full.
+   Programs on wasm cannot recover from that either.
+3. **Values have types, and keys stand for them.** WPF stores `object`. Here a property is a `DependencyProperty[T]`, and a
+   value of unknown type is an `AnyValue`. MoonBit has no overloads, so `SetValue` and `ClearValue` with a key are
+   `set_with_key` and `clear_with_key`.
+4. **Handlers are removed with a token.** WPF compares the handlers, and functions of MoonBit have no equality.
+5. **A control has a dependency object.** In WPF it is one, and MoonBit has no inheritance between structs.
+6. **`release_host`.** In WPF the control is the dependency object, and nothing has to be released.
+7. **The default value is required.** WPF uses the default value of the .NET type when there is none.
+
+Two more follow MAUI and Avalonia, which agree with each other and not with WPF:
+
+- **A coerced value is not validated.** WPF validates it.
+- **A coercion returns a value.** In WPF it can also return `UnsetValue`, which keeps the old value. Here it returns the old
+  value for that.

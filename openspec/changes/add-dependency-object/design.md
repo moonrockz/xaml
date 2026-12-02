@@ -365,9 +365,12 @@ Owner research: the precedence model follows WPF (3D3). MAUI's `SetterSpecificit
 inherited-property layer: its specificities are the default, style, binding, dynamic resource,
 manual, trigger, visual state, animation and handler (`src/maui_SS.cs:7-49`). This change has
 three base layers (local, inherited, default), a current-value modifier
-and coercion on top. The resolver walks an ordered layer list (Call), highest first, so style,
-template and animation layers can be inserted later between local and inherited, or above local,
-without changing callers.
+and coercion on top. An object stores one value for each property that has more than its default: the
+base value with its source, and the modifier that replaces it (Call, as `EffectiveValueEntry` of WPF). One
+function, `DependencyObject::update`, makes every operation, and the source of the base value is decided at one
+place in it, where the inherited layer and later style, template and animation layers are inserted without
+changing callers. A stored value keeps its base value, also one from the default, so a late override does not
+change it.
 
 `set_current_value` follows WPF (`DependencyObject.UpdateEffectiveValue` and `ProcessCoerceValue` in
 `src/Microsoft.DotNet.Wpf/src/WindowsBase/System/Windows/DependencyObject.cs`, flag
@@ -419,7 +422,7 @@ Owner, accepted 2026-12-01:
   nested notification takes its own copy.
 - Changes made inside a coercion callback, change callback or handler run immediately, nested, as
   WPF and Avalonia.
-- Call: a nesting limit of 256, exposed as the constant `nesting_limit`. One depth counter counts
+- Call: a nesting limit of 128, exposed as the constant `nesting_limit`. One depth counter counts
   nested property mutations of this package and nested routed event raises of `add-routed-events`
   together, because a change handler that raises an event whose handler changes a value recurses
   through both. The root package exposes the counter as `guard_nesting(label, f)`, which runs `f` one
@@ -439,11 +442,34 @@ Owner, accepted 2026-12-01:
   `Width` between 0 and 1, and every effective change of `Width` raises `Click` synchronously. The
   shared guard fails at the configured depth, the error reaches the first caller, and a later
   independent raise succeeds. This change tests the fixture with `guard_nesting` standing in for the
-  raise; `add-routed-events` runs it with real raises. The provisional limit of 256 is calibrated
-  against change-only, event-only and mixed recursion on all four targets (task 3.4 here, the raise
-  tasks in `add-routed-events`) and may be lowered.
-- Object change handlers receive the erased `PropertyInfo` and the old and new values as `AnyValue`.
-  They are the change source that `add-property-paths` filters by property.
+  raise; `add-routed-events` runs it with real raises.
+- Measurements for the limit (Call, task 3.4, toolchain 0.10.20 on Windows, the stack that `moon test` gives:
+  `moonrun` for wasm and wasm-gc, Node for js, the process for native). The table has the levels that fit on the stack
+  when the named function sets the property again. `mixed` is a handler that calls `guard_nesting` around the next set,
+  and has two levels of the guard for each of these. `user` is a handler that makes ten more calls of closures before
+  the next set. The measured step is 5 %.
+
+  | Target | handler | `changed` | `coerce` | `validate` | `equal` | mixed | user |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | wasm, debug | 896 | 832 | 992 | 832 | 832 | 768 | 384 |
+  | wasm, release | 928 | 832 | 1024 | 864 | 896 | 800 | 416 |
+  | wasm-gc, debug | 800 | 736 | 896 | 800 | 736 | 672 | 384 |
+  | wasm-gc, release | 832 | 768 | 960 | 832 | 768 | 672 | 384 |
+  | js, debug | 640 | 608 | 736 | 640 | 624 | 544 | 272 |
+  | js, release | 672 | 608 | 736 | 640 | 624 | 560 | 288 |
+  | native, debug | 832 | 736 | 928 | 864 | 896 | 672 | 296 |
+  | native, release | 1920 | 1600 | 2112 | 2048 | 2112 | 1664 | 800 |
+
+  js in debug builds has room for the fewest levels. 128 need less than a quarter of it without user code, and less than
+  half of it with ten more calls in each level. `add-routed-events` adds the frames of a raise to a level, and can lower
+  the limit when they need more than those ten calls.
+- Object change handlers receive the object, the erased `PropertyInfo` and the old and new values as `AnyValue`.
+  They are the change source that `add-property-paths` filters by property. They get the object, as the
+  sender of WPF and Avalonia, because a handler that captures it makes a cycle (D4).
+- Call: the list of handlers is never changed in place, so a notification keeps the list that it read. This is also
+  needed to free them: `Array::remove` of MoonBit leaves the removed element in the buffer. The stored values of an
+  object are for the same reason in an array without spare room. The "Handler that captures its object" probe and one
+  for an object that was its own value failed on native and linear wasm before that.
 
 ### D10. Handler removal by token (Call, forced)
 
@@ -732,7 +758,7 @@ that follow MAUI and Avalonia and the Owner differences O1 to O3 below.
    ([StackOverflowException remarks](https://learn.microsoft.com/dotnet/api/system.stackoverflowexception#remarks); 4D7).
    A stack overflow cannot be recovered from on wasm either, so nested property mutations (validators, comparators and coercion
    callbacks included), tree edits that run inheritance callbacks, and the routed event raises of
-   `add-routed-events`, stop at `nesting_limit` (256, provisional) with an error.
+   `add-routed-events`, stop at `nesting_limit` (128) with an error.
 3. **Typed properties and erased values.** WPF stores `object` values; MoonBit has no `Any` type, so
    properties are `DependencyProperty[T]`, values of unknown type are `AnyValue` read back through a
    `ValueKey[T]`, and, without overloading, the keyed setters have their own names `set_with_key` and
@@ -814,7 +840,10 @@ them with the differences above.
   fixtures as behavioural tests without GC assertions.
 - Results on the pinned toolchain, in debug and release builds. Each fixture is freed on native and linear wasm after its step.
   Without `release_host` the hosted leaf stays allocated on both, on native also after `moonbit_collect_cycles_for_testing`,
-  because the host value is in a closure, which the cycle collection does not follow.
+  because the host value is in a closure, which the cycle collection does not follow. The same holds for a handler
+  that captures its object and for an object that is its own value, until `remove_change_handler` and `clear_value`.
+- Memory on linear wasm in release builds: an object with nothing stored needs 96 bytes, and one `Double` value about 220
+  bytes more, because an `AnyValue` is a closure.
 - [Global default registry is shared state across tests] → Tests that register types create their own
   registry; README examples use the default.
 - [Inheritance walks on every tree change cost O(subtree × inheritable properties)] → Only properties
@@ -835,11 +864,10 @@ Change dependencies: this change depends on no other change. `add-xaml-dependenc
 
 ## Open Questions
 
-- The nesting limit of 256 is provisional until task 3.4 and the raise tasks of `add-routed-events`
-  measure stack use for change-only, event-only and mixed recursion on all four targets (review D19).
-  Changing `nesting_limit` changes no spec scenario.
-- Whether MoonBit native and linear wasm free reference cycles (tasks 2.4, 3.5 and 5.3). The answer
-  changes only the README guidance on release steps.
+- The nesting limit of 128 is measured for changes of properties (D9). The raise tasks of `add-routed-events` measure
+  event-only and mixed recursion on all four targets (review D19). Changing `nesting_limit` changes no spec scenario.
+- Whether MoonBit native and linear wasm free a linked element tree without detaching it (task 5.3). They do not free the
+  other cycles (Risks). The answer changes only the README guidance on release steps.
 
 ## Review items
 

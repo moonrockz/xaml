@@ -15,9 +15,20 @@ pub struct DependencyObject {
   priv number : Int32
   priv registry : PropertyRegistry
   priv owner_type : OwnerType
+  /// In the order of the registration of the properties.
+  priv mut values : FixedArray[StoredValue]
+  /// A change of the handlers makes a new array, so that a notification keeps the one that it started with.
+  priv mut handlers : Array[ChangeHandler]
   priv mut host : Host
   priv mut extensions : Array[AnyValue]?
 }
+
+///|
+/// Nothing changes the length of these arrays, so all objects share them while they have no values or no handlers.
+let no_values : FixedArray[StoredValue] = []
+
+///|
+let no_handlers : Array[ChangeHandler] = []
 
 ///|
 let last_object : Ref[Int32] = Ref(0)
@@ -34,6 +45,8 @@ pub fn DependencyObject::new(
     number: last_object.val,
     registry,
     owner_type: owner,
+    values: no_values,
+    handlers: no_handlers,
     host: NotSet,
     extensions: None,
   }

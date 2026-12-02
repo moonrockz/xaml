@@ -110,6 +110,15 @@ pub fn[T] ValueKey::unwrap(self : ValueKey[T], any : AnyValue) -> T? {
 }
 
 ///|
+/// The value in `any`, which this key has wrapped.
+fn[T] ValueKey::value_of(self : ValueKey[T], any : AnyValue) -> T {
+  guard self.unwrap(any) is Some(value) else {
+    abort("a `\{any.key_id}` value is read with the key `\{self.id}`")
+  }
+  value
+}
+
+///|
 /// The text of `value` for an error message.
 fn[T] ValueKey::text(self : ValueKey[T], value : T) -> String {
   match self.show {
