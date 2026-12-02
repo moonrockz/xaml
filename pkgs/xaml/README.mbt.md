@@ -1,13 +1,18 @@
 # moonrockz/xaml
 
-XAML for MoonBit: XAML node streams, a schema context of registered types, and readers and writers
-that load and save object graphs.
+XAML for MoonBit. You can use it as a serialization format: `parse` creates objects of your types from a XAML
+document, and `save` writes objects as one. [The example](src/README.mbt.md) registers a type, parses a document, changes
+an object and saves it again. Below these functions are readers and writers of XAML node streams, which you can also use
+alone.
 
-**Status:** in development and unpublished. `nodes` and `schema` are implemented. `reader` has a XAML
-text reader, which does not handle markup compatibility yet, and an object reader. `writer` has a XAML text
-writer and an object writer, which takes no root object yet. The `parse`, `load` and `save` entry points of
-the root package do not exist yet. The rest of the `add-xaml-foundation` change in `openspec/changes/` adds
-all of these.
+**Status:** in development and unpublished. `parse`, `load` and `save` work, with shared objects and circles, names and
+references, constructor arguments, markup extensions, type converters and attached members. These are missing:
+
+- Markup compatibility, such as `mc:Ignorable`.
+- Loading into an object that exists already, and checking `x:Class`.
+- The target object, the parents and the root object for markup extensions and type converters.
+
+The `add-xaml-foundation` change in `openspec/changes/` adds them.
 
 The module depends on `Milky2018/xml`, which reads the XML. It does not depend on dependency objects:
 those are the separate module `moonrockz/dependency-object`, and the
@@ -15,11 +20,11 @@ those are the separate module `moonrockz/dependency-object`, and the
 
 | Package | Purpose |
 | --- | --- |
+| `moonrockz/xaml` | [`parse`, `load` and `save`](src/README.mbt.md), and `version()` |
 | `moonrockz/xaml/nodes` | XAML node stream values, the reader and writer contracts, `transfer` and the balance rules |
 | `moonrockz/xaml/schema` | XAML schema context: registered types, members, directives, namespaces, type converters and value serializers |
 | `moonrockz/xaml/reader` | XAML readers: a [XAML text reader](src/reader/README.mbt.md#the-text-reader) with diagnostics and an [object reader](src/reader/README.mbt.md#the-object-reader) that saves objects |
 | `moonrockz/xaml/writer` | XAML writers: a [XAML text writer](src/writer/README.mbt.md#the-text-writer) and an [object writer](src/writer/README.mbt.md#the-object-writer) that creates objects |
-| `moonrockz/xaml` | `version()`; `parse`, `load` and `save` (planned) |
 
 ## The model
 
@@ -77,7 +82,9 @@ reports a missing view. A key may register an equality, which makes its handles 
 consistent with it, which saving uses to find shared objects. Saving many objects of a key without a hash is
 slow.
 
-**Memory.** js and wasm-gc free a graph of objects when nothing uses it. native and wasm count references, so they
+## Memory
+
+js and wasm-gc free a graph of objects when nothing uses it. native and wasm count references, so they
 never free objects that refer to each other in a circle: a child with a reference to its parent, or a named root that
 is its own name scope. A program that loads many such documents on native or wasm has to break each circle before it
 drops the graph, by setting one of the members in it to null or by giving the root a new name scope. Graphs without

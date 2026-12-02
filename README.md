@@ -16,13 +16,14 @@ registered types, members, constructors and type converters. See [CONTEXT.md](CO
 
 ## Status
 
-In development. The node stream (`moonrockz/xaml/nodes`) and the schema context
-(`moonrockz/xaml/schema`) are implemented, and so are the XAML text writer (`moonrockz/xaml/writer`), the
-object reader (`moonrockz/xaml/reader`), which saves objects, and first parts of the XAML text reader
-(`moonrockz/xaml/reader`) and of the object writer (`moonrockz/xaml/writer`), which loads documents into
-objects. No dependency property system exists yet.
-The proposed behavior is in the OpenSpec change
-[`add-xaml-foundation`](openspec/changes/add-xaml-foundation/proposal.md).
+In development. You can use XAML as a serialization format: `parse` creates objects of your registered types from
+a XAML document, and `save` writes objects as one. [The example](pkgs/xaml/src/README.mbt.md) shows both. The XAML
+readers and writers below them are usable alone.
+
+Markup compatibility (`mc:Ignorable`), loading into an existing object, and the target and root objects for markup
+extensions are missing. The OpenSpec change
+[`add-xaml-foundation`](openspec/changes/add-xaml-foundation/proposal.md) describes them. No dependency property system
+exists yet.
 
 | Module | Path | Status |
 | --- | --- | --- |
