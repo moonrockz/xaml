@@ -1192,7 +1192,8 @@ pull-reader trait, with no line information.
   explicit work stack.
 - Namespace declarations come first, before the root, as `GetSortedNamespaceNodes` emits them: the
   registered preferred prefix, `x` for the XAML language namespace, `p`, `p1`, `p2` and so on, and the
-  empty prefix for the root type's namespace (`ReserveDefaultPrefixForRootObject`). A CLR-style
+  empty prefix for the root type's namespace (`ReserveDefaultPrefixForRootObject`), or for the first other
+  namespace when the root is in the XAML language namespace (`FindPrefix`). A CLR-style
   namespace without a preferred prefix (2F61, `XamlSchemaContext.GetPrefixForClrNs`) gets `local`
   without a scope; with a scope, the lowercased initials of its segments (`cc` for
   `Company.Controls`), `p` if that is `x` or `xml`, `local` if empty; collisions add a number. Root
@@ -1236,8 +1237,8 @@ pull-reader trait, with no line information.
   (F31).
 - Null is `x:Null`. A type value in a member declared with `TypeValue` is `prefix:Name` text, and
   `x:Type` only in an `x:Object` position (2F9). An `XamlArray` keeps its declared item type; a plain
-  list uses the nearest common base of its non-null items, else `x:Object` (deliberate difference 11,
-  2F65). Save emits `Type` as
+  list uses the nearest common base of its non-null items, else `x:Object`, also when that base takes no
+  null and there is one among the items (deliberate difference 11, 2F65). Save emits `Type` as
   QName text and nonempty items as `Items`, get object, `x:_Items` (F7). System.Xaml never writes
   `x:Static`; neither does this reader.
 - Markup extension construction (F55, 2F60): with a descriptor, positional parameters, then

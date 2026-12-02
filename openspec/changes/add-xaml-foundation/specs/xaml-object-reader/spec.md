@@ -33,14 +33,18 @@ object with its members. It SHALL follow the graph with an explicit work stack, 
 ### Requirement: Namespace declarations on save
 
 The object reader SHALL declare every namespace the stream uses before the root, in ascending ordinal
-prefix order (`XamlObjectReader` uses the invariant culture; difference 22): `""` for the root type's
-namespace, but `x` for a root in the XAML language namespace; `x` for that namespace; the preferred
-prefix; for a CLR-style namespace without a scope `local`, with one its segments' lowercased
-initials, `p` if that is `x` or `xml`, `local` if empty; else `p`. Taken prefixes get a number.
+prefix order (`XamlObjectReader`: invariant culture; difference 22): `x` for the XAML language
+namespace; `""` for the first other one, the root type's if it is one; the preferred prefix; for a
+CLR-style namespace without a scope `local`, with one its segments' lowercased initials, `p` if
+that is `x` or `xml`, `local` if empty; else `p`. Taken prefixes get a number.
 
 #### Scenario: Prefixes for used namespaces
 - **WHEN** a `Panel` in `urn:ui` holds a `Gauge` in `urn:gauges`, which has no preferred prefix, and a `Tag` of `{x:Null}`
 - **THEN** the stream declares `""` for `urn:ui`, `p` for `urn:gauges` and `x` for the XAML language namespace, in that order, before start object `Panel`, and declares nothing later
+
+#### Scenario: Root in the XAML language namespace
+- **WHEN** an array whose items are a `Button` of `urn:ui` is read as the root
+- **THEN** the stream declares `""` for `urn:ui` and `x` for the XAML language namespace, as `XamlObjectReader` does
 
 #### Scenario: Prefix for a CLR-style namespace
 - **WHEN** a `Panel` holds a `Dial` registered in `clr-namespace:Company.Controls;assembly=lib` and a `Knob` registered in `clr-namespace:Company.Common;assembly=lib`, neither with a preferred prefix
@@ -193,13 +197,17 @@ when the item's `x:Key` alias passes the round-trip member check and its saved v
 
 An array value loaded from `x:Array` SHALL be written with its declared item type, even when empty or
 holding derived items. A plain list value SHALL use the nearest common base type of its non-null
-items, else `x:Object`. Save
-SHALL emit `Type` as QName text and nonempty items as `Items`, get object, `x:_Items`, as
-System.Xaml `XamlObjectReader` does.
+items when every item fits it, else `x:Object`, as for a null among `x:Int32` items. Save SHALL emit
+`Type` as QName text and nonempty items as `Items`, get object, `x:_Items`, as System.Xaml
+`XamlObjectReader` does.
 
 #### Scenario: List of strings
 - **WHEN** the member `Tag` holds the plain list `"a"`, `"b"`
 - **THEN** `Tag` holds start object `x:ArrayExtension` with `Type` holding the text `"x:String"`, and `Items` holding a get object whose `x:_Items` are `x:String` `"a"` and `x:String` `"b"`
+
+#### Scenario: Null among numbers
+- **WHEN** the member `Tag` holds the plain list of the Int32 1 and null
+- **THEN** the array has the `Type` `"x:Object"`, because an array of `x:Int32` takes no null
 
 #### Scenario: Empty array keeps its type
 - **WHEN** the member `Tag` holds an empty array loaded from `<x:Array Type="local:Gauge"/>`

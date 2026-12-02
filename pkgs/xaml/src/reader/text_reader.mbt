@@ -7,9 +7,11 @@ using @syntax {
   is_markup_space,
   is_quotation_mark,
   known_member,
+  member_text,
   quoted,
   read_error,
   split_qname,
+  value_text,
   type Content,
   type FirstValue,
   type NamedMember,
@@ -17,6 +19,7 @@ using @syntax {
   type Names,
   type NextTag,
   type ReadError,
+  type TypeLookup,
   type XmlName,
 }
 

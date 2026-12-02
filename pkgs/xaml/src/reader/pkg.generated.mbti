@@ -11,6 +11,17 @@ import {
 // Errors
 
 // Types and methods
+pub struct ObjectReaderSettings {
+  require_explicit_content_visibility : Bool
+}
+pub fn ObjectReaderSettings::new(require_explicit_content_visibility? : Bool) -> Self
+
+pub struct XamlObjectReader {
+  // private fields
+}
+pub fn XamlObjectReader::new(@nodes.XamlValue, @schema.SchemaContext, settings? : ObjectReaderSettings) -> Self
+pub impl @nodes.XamlReader for XamlObjectReader
+
 pub struct XamlTextReader {
   // private fields
 }
