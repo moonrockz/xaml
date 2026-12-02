@@ -51,8 +51,12 @@ element depth limit, and SHALL diagnose deeper nesting at the attribute, as Syst
 `MePullParser` reports `MarkupExtensionDepthExceeded`. Quoted and unquoted nesting SHALL both count.
 
 #### Scenario: Nesting over the default limit
-- **WHEN** an attribute holds 129 nested `{local:Echo Next=...}` extensions, once unquoted and once with each nested extension quoted
+- **WHEN** an attribute holds 129 nested `{local:Echo Next=...}` extensions, once unquoted and once with the second level quoted and the rest unquoted inside the quotes
 - **THEN** the reader reports an error diagnostic for the nesting depth that covers the attribute, in both cases
+
+#### Scenario: Nesting at the default limit
+- **WHEN** the same two attributes hold 128 nested extensions
+- **THEN** the reader gives 128 start objects and no diagnostic, in both cases
 
 #### Scenario: Deep nesting in one attribute
 - **WHEN** the nesting limit is raised to 10 000, an attribute holds 10 000 nested `{local:Echo Next=...}` extensions, and it is read on wasm, wasm-gc, js and native
@@ -67,17 +71,21 @@ A quoted argument that starts with an unescaped `{` SHALL be parsed as a nested 
 - **WHEN** `<Probe Tag="{local:Echo Next='{x:Null}'}"/>` is read
 - **THEN** the member `Next` holds a start object `x:NullExtension`
 
+#### Scenario: Quoted extension inside a quoted extension
+- **WHEN** `<Probe Tag="{local:Echo Next='{local:Echo Next=\'{x:Null}\'}'}"/>` is read
+- **THEN** the member `Next` holds an `EchoExtension` whose member `Next` holds a start object `x:NullExtension`
+
 #### Scenario: Escaped quoted text
 - **WHEN** `<Probe Tag="{local:Echo Next='{}{x:Null}'}"/>` is read
 - **THEN** the member `Next` holds the string value `"{x:Null}"`
 
 ### Requirement: Bracket characters
 
-Bracket pairs SHALL be registered on members, as System.Xaml `MarkupExtensionBracketCharactersAttribute`
-is, and inherited. A named argument SHALL use its member's pairs; positional text SHALL use the pairs of
-the members mapped to the parameters of the longest constructor (the last registered on a tie), as
-`XamlParserContext.InitLongestConstructor` picks it. Inside a pair the reader SHALL NOT split at commas
-or `=`; mismatched or unclosed pairs are errors.
+Bracket pairs SHALL be registered on members and inherited, as System.Xaml's
+`MarkupExtensionBracketCharactersAttribute`. A named argument SHALL use the pairs of the extension's
+member with the name as written; positional text SHALL use those of the members mapped to the parameters
+of the longest constructor, the last registered on a tie. Inside a pair the reader SHALL NOT split at
+commas or `=`; mismatched or unclosed pairs are errors.
 
 #### Scenario: Indexer with a comma
 - **WHEN** `<Probe Tag="{local:Bind Items[0,1], Mode=OneWay}"/>` is read, the longest constructor of `BindExtension` has arity 1 and maps its parameter to the member `Path`, and `Path` registers the pair `[` `]`
@@ -95,19 +103,29 @@ or `=`; mismatched or unclosed pairs are errors.
 - **WHEN** `<Probe Tag="{local:Bind Items[0, Mode=OneWay}"/>` is read with the pair registered
 - **THEN** the reader reports an error diagnostic that names the unclosed `[` and covers the `Tag` value
 
+#### Scenario: Mismatched pair
+- **WHEN** `<Probe Tag="{local:Bind Items[0)}"/>` is read and `Path` registers the pairs `[` `]` and `(` `)`
+- **THEN** the reader reports an error diagnostic that names the `)` and covers the `Tag` value
+
 ### Requirement: Escaped braces
 
-An attribute value that begins with `{}` SHALL be read as the literal text that follows the `{}`.
+An attribute value that begins with `{}` SHALL be read as the literal text that follows the `{}`. A value
+that does not begin with `{`, leading white space included, SHALL be read as text.
 
 #### Scenario: Literal brace
 - **WHEN** `<Probe Tag="{}{0:N2}"/>` is read
 - **THEN** the `Tag` member holds the string value `"{0:N2}"`
 
+#### Scenario: Leading white space
+- **WHEN** `<Probe Tag=" {x:Null}"/>` is read
+- **THEN** the `Tag` member holds the string value `" {x:Null}"`
+
 ### Requirement: Markup extension syntax errors
 
 The reader SHALL report an error diagnostic that covers the attribute value for an unclosed brace or
-quote, a positional argument after a named argument, an empty name before `=`, and text after the
-closing brace.
+quote, a quotation mark inside unquoted text, a positional argument after a named argument, an empty name
+before `=`, a missing type name, and text or white space after the closing brace, as `MeScanner` and
+`MePullParser` do.
 
 #### Scenario: Unclosed extension
 - **WHEN** `<Probe Tag="{local:Echo a"/>` is read
@@ -116,6 +134,14 @@ closing brace.
 #### Scenario: Positional after named
 - **WHEN** `<Probe Tag="{local:Echo Count=2, a}"/>` is read
 - **THEN** the reader reports an error diagnostic that names the positional argument `a`
+
+#### Scenario: White space after the closing brace
+- **WHEN** `<Probe Tag="{x:Null} "/>` is read
+- **THEN** the reader reports an error diagnostic that covers the `Tag` value
+
+#### Scenario: Misplaced quotation mark
+- **WHEN** `<Probe Tag="{local:Echo a'b'}"/>` is read
+- **THEN** the reader reports an error diagnostic that covers the `Tag` value
 
 ### Requirement: Extension type resolution
 

@@ -597,7 +597,11 @@ Alternatives: strings for the three types (loses validation and equality), or mo
   nesting is tracked, and mismatched or unclosed pairs are diagnosed (F41, `XamlSchemaContext` and
   `MeScanner`). Positional text uses the pairs of the members mapped to the parameters of the longest
   registered constructor, the last registered on a tie, as `XamlParserContext.InitLongestConstructor`
-  picks it (`XamlParserContext.cs:174-193`); a named argument uses its member's pairs (2F36).
+  picks it (`XamlParserContext.cs:174-193`); a named argument uses the pairs of the extension's member
+  with the name as written, so a dotted or prefixed name has none (`MeScanner.GetBracketCharacterForProperty`,
+  2F36). MAUI and XamlX have no bracket pairs (XamlX's `MeScanner` copy says "custom brackets aren't
+  supported"), so an extension without registered pairs reads alike in all three and the registration is
+  the only way to get System.Xaml's behaviour.
   Positional arguments go into one `x:_PositionalParameters` member, as `XamlXmlReader` writes them.
 - Named arguments (2F37, MS-XAML-2017 §8.6.7.2, `MeScanner.ResolvePropertyName`) resolve against the
   extension type and the in-scope prefixes, dotted attached members included; malformed names and
@@ -608,8 +612,9 @@ Alternatives: strings for the three types (loses validation and equality), or mo
 - Nesting limit (2F38): the reader allows 128 levels of markup-extension nesting by default, as
   `MePullParser.MaxMarkupExtensionDepth` (`MePullParser.cs:15-28, 107-115`,
   `MarkupExtensionDepthExceeded`), through `max_extension_depth`, separate from `max_depth`. Quoted
-  and unquoted nesting both count. With the limit raised, a 10 000-level fixture gives a balanced
-  stream on all four targets.
+  and unquoted nesting both count. With the limit raised, a 10 000-level unquoted fixture gives a
+  balanced stream on all four targets. Quoting every level is not a fixture, because each level of quoting
+  escapes the escapes inside it and the text grows exponentially.
 - Owner, 2026-12-01 (F43, 2F-OD1): the object writer selects the positional signature by argument
   count only, as System.Xaml `XamlType.LookupAllPositionalParameters` keys constructors by parameter
   count (`XamlType.cs:1680-1723`). `build()` rejects a custom markup extension with two positional
@@ -629,7 +634,9 @@ Alternatives: strings for the three types (loses validation and equality), or mo
   accepts either) and gives a `TypeValue` (D8); missing inputs are diagnosed. `x:Null` keeps its
   implemented behavior.
 - Type names resolve as System.Xaml does: in braces, `NameExtension` first and then `Name`, with no
-  markup-extension filter (`MeScanner.ResolveTypeName`, `MeScanner.cs:287-311`). Owner, 2026-12-01
+  markup-extension filter (`MeScanner.ResolveTypeName`, `MeScanner.cs:287-311`). The implemented
+  `SchemaContext::lookup_markup_extension` filters by kind and takes neither an arity nor a scope; task
+  4.1 replaces it. Owner, 2026-12-01
   (3F-OD5, replacing 2F39): a result that is not a markup extension is emitted as a start object with
   no diagnostic, as `MePullParser.Logic_StartElement` emits `StartObject` for whatever type the
   scanner found (`MePullParser.cs:502-513`). Loading constructs and assigns it without evaluation;
@@ -796,7 +803,7 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
 ### D17. Reader white space and markup compatibility (Owner, Call mechanism)
 
 - White space follows the System.Xaml white-space processing rules (F32, `XamlPullParser` and
-  `XamlText`): content admission first, then under `xml:space="default"` collapse and trim at content
+  `XamlText`): content admission first (below), then under `xml:space="default"` collapse and trim at content
   boundaries and beside trim-marked children; under `preserve` admitted text stays as decoded.
   `xml:space` is emitted as a directive member so the writer can write it back.
 - No East Asian line-break rule (2F23, Call by tie-break): System.Xaml's `XamlText.CollapseWhitespace`
@@ -826,6 +833,25 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   then its attachable member (`<Grid Row="0"/>`). Two spellings that resolve to one member on one
   object both reach the node stream, and loading reports the duplicate (below). WPF `WpfXamlType.FindMember` resolves routed events of the type or
   its bases as instance members (`WpfXamlType.cs:115-140, 222-280`).
+- White-space-only text (`XamlPullParser.Logic_IsDiscardableWhitespace`, `XamlPullParser.cs:1150-1238`;
+  `XamlScanner` never reports such text before the first content when `xml:space` is `default`). The first
+  matching row decides:
+
+  | Where the text is | Kept when |
+  | --- | --- |
+  | In an unknown member, `x:_UnknownContent` included | Always |
+  | In open items or another collection directive | The collection type is white-space significant |
+  | Before a non-empty object element that declares no namespace | The open member, else the content property, else the object itself has a white-space significant collection type |
+  | Before an end tag, preserved, in a property element | No object came before it in that element |
+  | Before an end tag, preserved, on a type with a content property | That property has the type `x:String` or a white-space significant collection type; whether it is already set does not matter |
+  | Before an end tag, preserved, on a type without a content property | The type converts from text and no member has forced its constructor |
+  | Anywhere else | Never |
+
+  Kept text is then trimmed as any other text (`Logic_ApplyFinalTextTrimming`, `:940-980`): at the end
+  before an end tag, a property element or an element that trims; at the start when no object came before
+  it in the member or the object before it trims. The reader therefore needs, when it flushes text, the
+  kind of the next XML event with its resolved type, the previous child of the open member (set at an end
+  object, cleared at an end member) and the inherited `xml:space`.
 - Text admission (`XamlPullParser.CanAcceptString`): `SchemaContext::member_accepts_string` is true
   when the member's converter is the built-in string or object converter, or its type is a collection
   of `x:String` or `x:Object` items. The schema answers it because the built-in converters are private

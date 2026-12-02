@@ -287,10 +287,11 @@ to a newline followed by one more white-space character.
 
 ### Requirement: White space between elements
 
-Under `xml:space="default"`, the reader SHALL drop white-space-only text between elements, except in a
-collection whose type is a white-space significant collection, where it SHALL become one space. Under
-`xml:space="default"`, white space next to an element whose type trims surrounding white space SHALL be
-dropped in every collection.
+White space is space, tab, LF and CR. The reader SHALL drop white-space-only text except where
+System.Xaml's `XamlPullParser` keeps it: in unknown members and `x:_UnknownContent`, in white-space
+significant collections, and, when preserved, alone before an end tag. Under `xml:space="default"`, kept
+text SHALL become one space, and white space next to an element whose type trims surrounding white space
+SHALL be dropped in every collection.
 
 #### Scenario: Significant collection
 - **WHEN** a `Paragraph` whose `Inlines` type is a white-space significant collection contains `<Run>a</Run> <Run>b</Run>`
@@ -303,6 +304,10 @@ dropped in every collection.
 #### Scenario: Ordinary collection
 - **WHEN** `<Panel> <Button/> <Button/> </Panel>` is read and the `Children` type is not white-space significant
 - **THEN** the `Children` items are the two `Button` objects only
+
+#### Scenario: Unknown content
+- **WHEN** `<local:Nope><Button/> <Button/></local:Nope>` is read and `Nope` is not registered
+- **THEN** `x:_UnknownContent` holds a `Button`, the string `" "` and a `Button`
 
 ### Requirement: Preserved white space
 
@@ -318,6 +323,42 @@ directive member, so the text writer can write it back.
 #### Scenario: Preserved carriage return
 - **WHEN** `<Button xml:space="preserve">a&#13;b</Button>` is read
 - **THEN** the content value is `"a\rb"`
+
+### Requirement: Preserved white-space-only text
+
+Under `xml:space="preserve"`, white-space-only text before an end tag SHALL be kept when it is alone in a
+property element, when the content property has the type `x:String` or a white-space significant
+collection type, or when the type has no content property and can be created from text. Before the first
+item of a significant collection it SHALL be kept only when a non-empty element without namespace
+declarations follows, as `Logic_IsDiscardableWhitespace` decides.
+
+#### Scenario: Alone in a property element
+- **WHEN** `<Button xml:space="preserve"><Button.Content> </Button.Content></Button>` is read
+- **THEN** the member `Content` holds the value `" "`
+
+#### Scenario: String content property
+- **WHEN** `<Label xml:space="preserve"> </Label>` is read and the content property `Text` of `Label` has the type `x:String`
+- **THEN** the member `Text` holds the value `" "`
+
+#### Scenario: String content property that is already set
+- **WHEN** `<Label xml:space="preserve"><Label.Text>a</Label.Text> </Label>` is read with the same `Label`
+- **THEN** the node stream holds two start members `Text`, with the values `"a"` and `" "`, and the reader reports no diagnostic
+
+#### Scenario: Object content property
+- **WHEN** `<Button xml:space="preserve"> </Button>` is read and `Content` has the type `x:Object`
+- **THEN** the `Button` has no member `Content`
+
+#### Scenario: Initialization text
+- **WHEN** `<local:Point xml:space="preserve"> </local:Point>` is read and `Point` has a type converter and no content property
+- **THEN** the member `x:_Initialization` holds the value `" "`
+
+#### Scenario: Ordinary collection
+- **WHEN** `<Panel xml:space="preserve"> <Button/> </Panel>` is read and the `Children` type is not white-space significant
+- **THEN** the `Children` items are the one `Button`
+
+#### Scenario: Before the first item
+- **WHEN** `<Paragraph xml:space="preserve"> <Run>a</Run></Paragraph>` and `<Paragraph xml:space="preserve"> <Run/></Paragraph>` are read and the `Inlines` type is white-space significant
+- **THEN** the first has the items `" "` and `Run`, and the second only the `Run`
 
 ### Requirement: Diagnostics with positions
 
