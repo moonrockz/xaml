@@ -121,6 +121,24 @@ let inner_declarations : Array[String] = [
 ]
 
 ///|
+/// The declarations and lists of a root element with markup compatibility.
+let markup_declarations : String = " xmlns:mc='http://schemas.openxmlformats.org/markup-compatibility/2006' xmlns:d='urn:design' mc:Ignorable='d' mc:ProcessContent='d:Group' d:Width='1'"
+
+///|
+/// Tags that markup compatibility removes, with `?` for a declaration.
+let removed_tags : Array[(String, String)] = [
+  ("<d:Group ?>", "</d:Group>"),
+  ("<d:Group xml:space='preserve'> ", " </d:Group>"),
+  (
+    "<mc:AlternateContent ?><mc:Choice Requires='d'>a</mc:Choice><mc:Choice Requires='local'>",
+    "</mc:Choice></mc:AlternateContent>",
+  ),
+  (
+    "<mc:AlternateContent><mc:Choice Requires='d'/><mc:Fallback>", "</mc:Fallback> </mc:AlternateContent>",
+  ),
+]
+
+///|
 fn random_attributes(state : Ref[UInt32], output : StringBuilder) -> Unit {
   let seen = []
   while chance(state, 45) {
@@ -137,12 +155,14 @@ fn random_attributes(state : Ref[UInt32], output : StringBuilder) -> Unit {
 }
 
 ///|
-/// Write a random element with elements in it up to the depth `depth`.
+/// Write a random element with elements in it up to the depth `depth`. With `has_markup` the document has markup
+/// compatibility.
 fn random_element(
   state : Ref[UInt32],
   output : StringBuilder,
   depth : Int32,
   is_root : Bool,
+  has_markup : Bool,
 ) -> Unit {
   let start = pick(state, element_names)
   let name = start.split(" ").next().unwrap_or("").to_owned()
@@ -151,6 +171,9 @@ fn random_element(
     output.write_string(
       standard_declarations + " xmlns:q=\"urn:q\" xmlns:y=\"urn:y\"",
     )
+    if has_markup {
+      output.write_string(markup_declarations)
+    }
   } else if chance(state, 15) {
     output.write_string(" \{pick(state, inner_declarations)}")
   }
@@ -160,7 +183,7 @@ fn random_element(
     return
   }
   output.write_char('>')
-  random_content(state, output, depth, Some(name))
+  random_content(state, output, depth, Some(name), has_markup)
   output.write_string("</\{name}>")
 }
 
@@ -171,8 +194,21 @@ fn random_content(
   output : StringBuilder,
   depth : Int32,
   owner : String?,
+  has_markup : Bool,
 ) -> Unit {
   while chance(state, 65) {
+    if has_markup && chance(state, 25) {
+      if chance(state, 30) {
+        output.write_string("<d:Note Tag='a'>b</d:Note>")
+      } else {
+        let (start, end) = pick(state, removed_tags)
+        let declaration = pick(state, ["", ..inner_declarations])
+        output.write_string(start.replace(old="?", new=declaration))
+        random_content(state, output, depth - 1, owner, has_markup)
+        output.write_string(end)
+      }
+      continue
+    }
     if owner is Some(owner) && chance(state, 35) {
       let name = if chance(state, 25) {
         pick(state, ["x:Key", "x:Arguments", "x:FactoryMethod"])
@@ -182,10 +218,10 @@ fn random_content(
         "\{owner}.\{pick(state, member_names)}"
       }
       output.write_string("<\{name}>")
-      random_content(state, output, depth, None)
+      random_content(state, output, depth, None, has_markup)
       output.write_string("</\{name}>")
     } else if depth > 0 && chance(state, 60) {
-      random_element(state, output, depth - 1, false)
+      random_element(state, output, depth - 1, false, has_markup)
     } else {
       output.write_string(pick(state, texts))
     }
@@ -200,7 +236,8 @@ fn is_expected_failure(error : @nodes.XamlWriteError) -> Bool {
       true
     InvalidNode(message~, ..) =>
       message.contains("already has the prefix") ||
-      message.contains("already has a declaration")
+      message.contains("already has a declaration") ||
+      message.contains("has no namespace, and its element")
     _ => false
   }
 }
@@ -212,6 +249,7 @@ fn is_expected_failure(error : @nodes.XamlWriteError) -> Bool {
 fn check_random_documents(
   seed : UInt32,
   count : Int32,
+  has_markup : Bool,
 ) -> (Int32, Map[String, (String, String)]) raise {
   let state = Ref(seed)
   let context = random_context()
@@ -226,7 +264,7 @@ fn check_random_documents(
   }
   for _ in 0..<count {
     let output = StringBuilder()
-    random_element(state, output, 3, true)
+    random_element(state, output, 3, true, has_markup)
     let text = output.to_string()
     let nodes = @nodes.read_all(@reader.XamlTextReader::new(text, context)) catch {
       _ => continue
@@ -269,10 +307,12 @@ fn check_random_documents(
 
 ///|
 test "random documents keep their nodes" {
-  let (written, failures) = check_random_documents(1, 3000)
-  for kind, failure in failures {
-    println("\{kind}: \{failure.0}\n\{failure.1}\n")
+  for has_markup in [false, true] {
+    let (written, failures) = check_random_documents(1, 3000, has_markup)
+    for kind, failure in failures {
+      println("\{kind}: \{failure.0}\n\{failure.1}\n")
+    }
+    assert_eq(failures.length(), 0)
+    assert_true(written > 500)
   }
-  assert_eq(failures.length(), 0)
-  inspect(written > 500, content="true")
 }

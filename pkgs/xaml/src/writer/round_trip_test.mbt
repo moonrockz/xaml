@@ -42,6 +42,23 @@ test "a document with an unknown member stays as it is" {
 }
 
 ///|
+test "a document after markup compatibility" {
+  let context = fixture_context()
+  let nodes = read_text(
+    "<Panel xmlns=\"urn:ui\" xmlns:local=\"urn:local\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:d=\"urn:design\" xmlns:v2=\"urn:v2\" mc:Ignorable=\"d\" mc:ProcessContent=\"d:Group\" d:DesignWidth=\"100\"><d:Note/><mc:AlternateContent><mc:Choice Requires=\"v2\"><v2:Slider/></mc:Choice><mc:Choice Requires=\"local\"><Paragraph>left <d:Group xmlns:w=\"urn:w\"> inner<w:Thing/></d:Group> right</Paragraph></mc:Choice><mc:Fallback><Label/></mc:Fallback></mc:AlternateContent></Panel>",
+    context,
+  )
+  let text = write_all(nodes, context~)
+  inspect(
+    text,
+    content=(
+      #|<Panel xmlns="urn:ui" xmlns:d="urn:design" xmlns:local="urn:local" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v2="urn:v2"><Paragraph>left inner<p:Thing xmlns:p="urn:w"/> right</Paragraph></Panel>
+    ),
+  )
+  expect_same_nodes(text, nodes, context)
+}
+
+///|
 test "added preservation" {
   let context = fixture_context()
   let nodes = read_text(document("<Button Content=\"  OK\"/>"), context)

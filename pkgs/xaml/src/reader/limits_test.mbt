@@ -376,6 +376,7 @@ test "every prefix of a document" {
       (samples, fixture_context()),
       (extension_samples, any_extension_context()),
       (space_samples, inline_context()),
+      (marked_samples, fixture_context()),
     ] {
     let (samples, context) = entry
     for sample in samples {
