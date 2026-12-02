@@ -1471,6 +1471,10 @@ that cannot be loaded or loses a value (checked with .NET 10):
 - An `x:Name` alias that the constructor takes names the object. `XamlObjectReader` generates another name.
 - A constructor that takes the constructor-argument members does not make the object complete, because the
   count that `GetConstructorInfo` compares includes read-only members.
+- A factory method of another generic type is an error. `XamlObjectReader` writes `Palette(x:String).Make`, and
+  `XamlObjectWriter` fails with an internal error for it, because `XamlPropertyName.Parse` takes no type arguments, and
+  without them it does not find the type. No other form names such a method (Call; loading could accept the
+  type arguments instead, beyond System.Xaml).
 
 A constructor argument comes from the save reader of its member when that has a value, and else from the
 getter. Null for a parameter whose converter writes text is the positional parameter `""`, as in

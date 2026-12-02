@@ -451,7 +451,8 @@ argument SHALL be an object.
 A type SHALL be able to register an instance descriptor that gives, for an object, a constructor or a
 named factory method of its own or another type, its arguments and whether they describe the object
 completely. A factory method SHALL be written as `x:FactoryMethod`, prefixed with its type when declared
-on another type.
+on another type. One of another generic type SHALL be an error, because `XamlObjectWriter` does not read
+the type arguments that `XamlObjectReader` writes there (difference 33).
 
 #### Scenario: Factory method
 - **WHEN** the instance descriptor of `Color` gives the factory method `FromRgb` of `Color` with the bytes 255, 0 and 0 and marks it complete
@@ -460,6 +461,14 @@ on another type.
 #### Scenario: Factory method of another type
 - **WHEN** the descriptor of `Color` gives the factory method `Mix` of `Palette` in `urn:gauges`, which gets the prefix `p`
 - **THEN** the `Color` object has `x:FactoryMethod` with `"p:Palette.Mix"`
+
+#### Scenario: Factory method of the same generic type
+- **WHEN** the descriptor of `Vial(x:String)` gives the factory method `Make` of `Vial(x:String)` without arguments
+- **THEN** the object has `x:FactoryMethod` with `"Make"`, and loads
+
+#### Scenario: Factory method of another generic type
+- **WHEN** the descriptor of `Color` gives the factory method `Make` of `Palette(x:String)`
+- **THEN** reading fails with an error that names `Color`, `Make` and `Palette(x:String)`, where `XamlObjectReader` writes `"Palette(x:String).Make"`, which `XamlObjectWriter` rejects
 
 #### Scenario: Incomplete descriptor
 - **WHEN** the descriptor of `Pen` gives a constructor of arity 1 with its brush and is not complete, and the pen's `Thickness` is 2

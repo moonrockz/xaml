@@ -230,6 +230,44 @@ test "factory method of another type" {
 }
 
 ///|
+test "factory method of a generic type" {
+  let closed = (name : String) => {
+    @nodes.XamlTypeName::new(ui, name, type_arguments=[@schema.string_type])
+  }
+  let context = (made : @nodes.XamlTypeName, owner : String) => {
+    let describe = described_by([], factory_method=(closed(owner), "Make"))
+    let make = (type_ : @schema.XamlTypeDefinition) => {
+      type_.add_factory_method("Make", [], (_, _) => new_element(made))
+    }
+    let definition = @schema.XamlTypeDefinition::new(
+        ui,
+        made.name,
+        type_parameters=if made.arity() > 0 { ["T"] } else { [] },
+      )
+      .object_key(element_key)
+      .instance_descriptor(describe)
+    let palette = @schema.XamlTypeDefinition::new(ui, "Palette", type_parameters=[
+      "T",
+    ])
+    saved_context([make(definition), make(palette)])
+  }
+  expect_saved(
+    context(closed("Vial"), "Vial"),
+    new_element(closed("Vial")),
+    (
+      #|Vial(x:String)
+      #|  directive x:FactoryMethod:
+      #|    "Make"
+    ),
+  )
+  // System.Xaml writes `Palette(x:String).Make`, which it cannot load.
+  let color = ui_type("Color")
+  expect_unsaved(context(color, "Palette"), new_element(color), [
+    "Color", "Make", "Palette(", "generic",
+  ])
+}
+
+///|
 test "factory method without arguments" {
   let color = kept_type(ui_type("Color"), [("Title", @schema.string_type)])
     .add_factory_method("Create", [], (_, _) => ui_element("Color", []))

@@ -156,7 +156,7 @@ About saving:
 33. Where the output of System.Xaml does not load or loses a value or a name, the object reader writes another
     form: for named name scopes, keys of name scopes, keys that a hidden member has, collections in settable members that
     start as null or with items, collections whose first item is such a collection, and some objects that are constructed
-    with arguments.
+    with arguments. A factory method of another generic type is an error.
     [Its README](src/reader/README.mbt.md#the-object-reader) lists them.
 
 About markup compatibility:

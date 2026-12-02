@@ -340,7 +340,7 @@ When the graph cannot be written, `read` gives no node, and `diagnostics` has on
 | A registered function fails | A getter, an enumerator, a converter |
 | A container has no enumerator | `collection` without `item_enumerator` |
 | Nothing constructs the object | No constructor without parameters, no descriptor and no constructor for the members that name parameters |
-| A descriptor does not fit | An unknown factory method, or the wrong number or type of arguments |
+| A descriptor does not fit | An unknown factory method, one of another generic type, or the wrong number or type of arguments |
 | Text would lose something | An attached member on a value that becomes text |
 | An object never ends | An object that becomes text and has itself in an attached member |
 | A name does not work | A name that is no string, two objects with one name in a scope, or a reference that another object with that name would get |
@@ -376,5 +376,6 @@ one of these:
   an extension that is not in the document.
 - An extension from a factory method has `x:Arguments`. System.Xaml writes positional parameters beside the
   factory method, which does not load.
+- A factory method of another generic type is an error. System.Xaml writes it with the type arguments, which does not load.
 - An object whose constructor takes its `x:Name` alias keeps that name.
 - Members beside the constructor-argument members are always written.

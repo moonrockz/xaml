@@ -64,6 +64,13 @@ fn GraphWalk::described_construction(
   let selected = self.types.context.descriptor_constructor(type_, descriptor) catch {
     error => raise SaveFailure(error.message())
   }
+  if descriptor.factory_method is Some((owner, name)) &&
+    owner.arity() > 0 &&
+    owner != type_.name {
+    raise SaveFailure(
+      "the instance descriptor of \{type_.name} gives the factory method \{name} of \{owner}, but x:FactoryMethod cannot name a method of another generic type",
+    )
+  }
   {
     parameters: selected.parameters,
     arguments: descriptor.arguments,
