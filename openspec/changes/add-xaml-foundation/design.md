@@ -1128,6 +1128,16 @@ dependency fails on reload and names the directive and the names. Graph equality
 alias values and allows an absent alias to receive the name that save generated. Graphs are compared
 across object save and reload; node streams only across text reader → text writer → text reader.
 
+What can be reconstructed (checked with .NET 10). The Purpose of `xaml-services` lists when a graph comes back. The
+conditions for construction arguments are those of `XamlObjectWriter`: an object with a reference to itself, or with
+one to an object around it, is not complete when the arguments are needed, also when it is an earlier item of a list
+(`HasUnresolvedChildren`), while the items of an array and keys can have such cycles. The object reader of System.Xaml
+goes through members in the order of registration and writes them in the sorted order, so that an argument can refer to an
+object that a later member defines. `XamlServices.Save` writes that document and `XamlServices.Parse` rejects it, and so do
+`save` and `parse`. The property tests make graphs with these conditions and leave out, for the mode `SystemXaml`, what
+`XamlXmlWriter` writes in a form that does not reread: empty texts in elements, texts and characters with white space
+in elements, behind `x:Arguments` and in keys, and references to objects with `x:Arguments`, whose `x:Name` is an element.
+
 Alternative: put `parse` in `writer`, which would then import `reader`; rejected to keep the writers
 free of XML parsing.
 

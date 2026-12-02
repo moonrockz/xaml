@@ -65,8 +65,10 @@ pub fn expect_same_graph(
       let left_value = left.values.get(name).unwrap_or(Null)
       let right_value = right.values.get(name).unwrap_or(Null)
       let is_generated = left_value is (Null | String("")) &&
-        right_value is String(text) &&
-        text.has_prefix("__ReferenceID")
+        (
+          (right_value is String(text) && text.has_prefix("__ReferenceID")) ||
+          (name == "Name" && right_value is Null)
+        )
       // A getter makes its container when it is first asked for it.
       let is_untouched = match (left.values.get(name), right.values.get(name)) {
         (Some(own), None) | (None, Some(own)) =>

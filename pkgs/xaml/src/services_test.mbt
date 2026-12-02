@@ -8,6 +8,7 @@ using @fixtures {
   local_type,
   element,
   element_of,
+  element_key,
   new_element,
   ui_element,
   kept_getter,
@@ -22,6 +23,7 @@ using @fixtures {
   as_scope,
   with_store,
   with_attached,
+  attached_name,
   stored_value,
   store_value,
   with_constructor,
@@ -31,9 +33,11 @@ using @fixtures {
   parameters_of,
   element_maker,
   as_extension,
+  point,
   point_type,
   point_converter,
   expect_same_graph,
+  random,
 }
 
 ///|
@@ -111,15 +115,20 @@ fn[T] write_error(
 }
 
 ///|
+fn message_of(error : @nodes.XamlWriteError) -> String {
+  match error {
+    ReaderFailed(diagnostics~) => diagnostics.map(d => d.message).join("\n")
+    _ => error.message()
+  }
+}
+
+///|
 /// Check that the message of `error` has every text of `texts`.
 fn expect_texts(
   error : @nodes.XamlWriteError,
   texts : Array[String],
 ) -> Unit raise {
-  let message = match error {
-    ReaderFailed(diagnostics~) => diagnostics.map(d => d.message).join("\n")
-    _ => error.message()
-  }
+  let message = message_of(error)
   for text in texts {
     if !message.contains(text) {
       fail("\{text} is not in \{message}")
@@ -133,12 +142,26 @@ fn round_trip(
   context : @schema.SchemaContext,
   value : @nodes.XamlValue,
 ) -> Array[String] raise {
-  modes.map(writer_mode => {
-    let settings = @xaml.SaveSettings::new(writer_mode~)
-    let text = @xaml.save(value, context, settings~)
-    expect_same_graph(value, @xaml.parse(text, context).root, text)
-    text
-  })
+  modes.map(mode => saved_and_parsed(context, value, mode, "the graph"))
+}
+
+///|
+/// Save `value`, check that the text is parsed to an equal graph and give the text. An error names `source`.
+fn saved_and_parsed(
+  context : @schema.SchemaContext,
+  value : @nodes.XamlValue,
+  writer_mode : @xaml.WriterMode,
+  source : String,
+) -> String raise {
+  let settings = @xaml.SaveSettings::new(writer_mode~)
+  let text = @xaml.save(value, context, settings~) catch {
+    error => fail("cannot save \{source}: \{message_of(error)}")
+  }
+  let { root, .. } = @xaml.parse(text, context) catch {
+    error => fail("cannot parse \{source}: \{message_of(error)} in \{text}")
+  }
+  expect_same_graph(value, root, "\{source}: \{text}")
+  text
 }
 
 ///|
@@ -581,4 +604,111 @@ test "object that its own arguments need" {
   element(transitive).values["Value"] = ui_element("Panel", [("Child", label)])
   expect_not_reloaded(context, transitive)
   expect_not_reloaded(context, panel_of([transitive]))
+}
+
+///|
+test "types that can only be loaded" {
+  let language = "xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'"
+  // `Size` does not tell its arguments, and `Bag` does not list its items.
+  let size = with_constructor(kept_type(ui_type("Size"), []), "Size", [
+    ("Width", @schema.double_type),
+  ])
+  let bag = saved_type(ui_type("Bag"), []).collection((target, item) => {
+    element_of(target).items.push((Null, item))
+  })
+  let context = service_context(more=[size, bag])
+  for
+    entry in [
+      (
+        "Size",
+        "<Size xmlns='urn:ui' \{language}><x:Arguments><x:Double>3</x:Double></x:Arguments></Size>",
+      ),
+      ("Bag", "<Bag xmlns='urn:ui' \{language}><x:Null/></Bag>"),
+    ] {
+    let (name, text) = entry
+    let { root, .. } = @xaml.parse(text, context)
+    assert_true(element(root).type_name == ui_type(name))
+    for writer_mode in modes {
+      let settings = @xaml.SaveSettings::new(writer_mode~)
+      let error = write_error(() => @xaml.save(root, context, settings~))
+      assert_true(error is ReaderFailed(..))
+      expect_texts(error, [name])
+    }
+  }
+}
+
+///|
+/// The state of a `Gauge`, which a `Dial` holds.
+priv struct GaugeState {
+  mut value : @nodes.XamlValue
+  mut is_ready : Bool
+}
+
+///|
+priv struct DialState {
+  gauge : GaugeState
+  mut label : @nodes.XamlValue
+}
+
+///|
+test "root with a key of its own and inherited members" {
+  let gauge_key : @nodes.ObjectKey[GaugeState] = @nodes.ObjectKey::new()
+  let dial_key : @nodes.ObjectKey[DialState] = @nodes.ObjectKey::new()
+  let gauge_of = (target : @nodes.XamlObject) => {
+    guard gauge_key.unwrap(target) is Some(state) else {
+      raise @schema.ValueError("not a Gauge")
+    }
+    state
+  }
+  let dial_of = (target : @nodes.XamlObject) => {
+    guard dial_key.unwrap(target) is Some(state) else {
+      raise @schema.ValueError("not a Dial")
+    }
+    state
+  }
+  let gauge = @schema.XamlTypeDefinition::new(ui, "Gauge")
+    .object_key(gauge_key)
+    .add_member(
+      "Value",
+      value_type=@schema.double_type,
+      getter=target => gauge_of(target).value,
+      setter=(target, value) => gauge_of(target).value = value,
+    )
+    .initialization(begin=target => gauge_of(target).is_ready = false, end=target => {
+      gauge_of(target).is_ready = true
+    })
+  let new_dial = (value : @nodes.XamlValue, label : @nodes.XamlValue) => {
+    dial_key.wrap(ui_type("Dial"), {
+      gauge: { value, is_ready: false, },
+      label,
+    })
+  }
+  let dial = @schema.XamlTypeDefinition::new(
+      ui,
+      "Dial",
+      base_type=ui_type("Gauge"),
+    )
+    .object_key(dial_key)
+    .base_view(dial_key, gauge_key, dial => dial.gauge)
+    .add_constructor([], (_, _) => Object(new_dial(Null, Null)))
+    .add_member(
+      "Label",
+      value_type=@schema.string_type,
+      getter=target => dial_of(target).label,
+      setter=(target, value) => dial_of(target).label = value,
+    )
+  let context = saved_context([gauge, dial])
+  for writer_mode in modes {
+    let settings = @xaml.SaveSettings::new(writer_mode~)
+    let value = @nodes.XamlValue::Object(new_dial(Double(1.5), String("a")))
+    let text = @xaml.save(value, context, settings~)
+    assert_eq(text, "<Dial xmlns=\"urn:ui\" Label=\"a\" Value=\"1.5\"/>")
+    guard @xaml.parse(text, context).root is Object(handle) else {
+      fail("no object")
+    }
+    let { gauge, label, } = dial_of(handle)
+    assert_eq(label, String("a"))
+    assert_eq(gauge.value, Double(1.5))
+    assert_true(gauge.is_ready)
+  }
 }

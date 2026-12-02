@@ -8,6 +8,10 @@ import {
 
 import {
   "moonrockz/xaml/internal/fixtures",
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/double",
+  "moonbitlang/core/float",
+  "moonbitlang/core/int64",
 } for "test"
 
 // Derived trait methods are reached through the traits (`==`, `compare`), not as methods, so the

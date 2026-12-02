@@ -7,12 +7,23 @@ turns an object graph into XAML text, with the round trips between them.
 Graph equality compares the root type, serialized members, list item order and dictionary key and
 value entries. Values serialized as text compare by value. Within the reach of a representable
 `x:Reference`, reference objects correspond one to one. Authored `x:Name` alias values must be equal;
-an alias that was absent may hold the name that `save` generated.
+an alias that was absent or empty may be absent or hold the name that `save` generated.
 
-A graph has a reconstructible save representation when it has no object that its own construction
-arguments, array items or keys reach, no load-only type, only values that a document can hold, and a
-name in reach for every reference. This is a property of the graph and not of the result: for such a
-graph a failing `save` or `parse` is a defect.
+A graph has a reconstructible save representation when all of this holds:
+
+- No type is load-only: the object reader can read and construct each object.
+- No array, and no entry of a dictionary, is in its own items or key.
+- No object that construction arguments hold, at any depth, reaches itself or stands before its definition in the
+  document. An object that the arguments share with an earlier item of the same list is defined in time.
+- Nothing needs a name in the construction arguments or the key of an object that is a name scope.
+- A name is in reach for every reference, and loading can set the `x:Name` alias of an object that gets one.
+- A document can hold each value. It has no place for an empty text with the element of an `x:Key` beside it, or for
+  characters that XML does not allow.
+
+This is a property of the graph and not of the result: for such a graph a failing `save` or `parse` is a
+defect. The writer mode `SystemXaml` loses more, as `XamlXmlWriter` does (design D26): an empty text and a text with
+white space that needs `xml:space`, unless they are attributes, and the name of an object with construction
+directives in elements.
 
 Unless a scenario says otherwise, `Button`'s content property is `Content`, of type `x:Object`; `Tag`,
 of type `x:Object`, is not a content property; `Panel`'s content property is `Children`.
