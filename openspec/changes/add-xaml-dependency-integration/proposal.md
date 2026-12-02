@@ -30,23 +30,29 @@ writes the values that are set locally. This change connects the XAML pipeline t
 - A XAML instance member maps to a dependency property with conversions between `XamlValue` and the
   property's value type; its declaring type must be linked. A XAML attached member maps to an
   attached dependency property with a value type, a getter, an optional target type and the
-  dependency owner type it declares for (the declaring type's link, else given explicitly), and
+  dependency owner type it declares for (the declaring type's link, else given explicitly, which a
+  linkless declaring type must do), and
   loading reaches the dependency object through the receiving object, so static owners such as
   `TextOptions` need no link. `build()` rejects a linked target type from another registry than the
   property. A linked object whose link returns no dependency object is a load or save error.
 - Loading sets the value through `set_value`. A failed conversion or a rejected value is a load error
   with the member, the input value, its source range and the reason. A read-only scalar has no
-  setter; items are appended to the existing per-instance collection or dictionary (`get_value`).
+  setter; items are appended to the existing per-instance collection or dictionary that the getter
+  returns, the effective value (`get_value`), as WPF does (Owner, 2026-12-01).
 - Saving writes a writable dependency-property member when `read_local_value` is present, as WPF
   `XamlWriter.Save` does: the mapping registers no foundation default, so a local value equal to the
   default is written, and a registered should-serialize check can veto. Read-only scalars are not
   written; a read-only collection or dictionary is written when its effective value is nonempty and
-  it holds a local value, and the local value is what is written. Attached dependency properties
-  merge with the type's attached member store, once per property under its canonical member (the
-  one whose recorded owner is the property's owner type, else the first registered); a direct
+  it holds a local value, and the local value is what is written: instance mappings use the
+  foundation's `save_reader?` (its task 2.10) returning `read_local_value`, with object-reader
+  support (its task 8.3); attached mappings save the merged attached-store entry. Attached
+  dependency properties merge with the type's attached member store, once per property under its
+  canonical member (the first one whose recorded owner is the property's owner type; without one
+  the property is omitted as unmapped, Owner 2026-12-01); a direct
   member suppresses its attached aliases in the merged store, and the dependency-property value
-  wins over the store's entry. As in WPF, an attached value on a receiver outside its member's
-  target type is written (Owner, 2026-12-01), and loading that output fails.
+  wins over the store's entry. An attached value on a receiver outside its member's target type is
+  written (Owner, 2026-12-01): saving writes the attached value, and this change's loader rejects it
+  at the target check.
 - Round trip: for a graph whose saved form the object writer can reconstruct, with the same schema
   and member conversions that preserve each property's equality, each saved dependency-property
   assignment reloads to an equal `read_local_value` when constructors, setters and callbacks keep
@@ -98,8 +104,9 @@ the in-flight `add-xaml-foundation` change are extended through `xaml-dependency
 - Published module `moonrockz/dependency-object` is not changed.
 - Change dependencies: depends on `add-xaml-foundation` (schema context with object keys and base views for
   separately keyed derived types, object writer with its get-object rules, object reader with its
-  default and should-serialize order, attached member stores, type converters, and the root `parse`,
-  `load` and `save` of its task group 9)
+  default and should-serialize order, attached member stores, type converters, the root `parse`,
+  `load` and `save` of its task group 9, and the foundation's `save_reader?` (task 2.10) and
+  object-reader support (task 8.3))
   and on `add-dependency-object` (registry and its isolation, owner types, `add_owner`,
   `DependencyProperty[T]`, `ValueKey[T]` with the shared keys, `AnyValue`, `get_value`,
   `RegistryId`, `DependencyObject::registry_id()`, `Eq` and `Hash` on `OwnerType` and `PropertyInfo`,

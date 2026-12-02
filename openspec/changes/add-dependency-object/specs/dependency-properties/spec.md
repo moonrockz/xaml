@@ -76,9 +76,12 @@ public `Eq` and `Hash` identities. `OwnerType` SHALL expose `base_type` and `is_
 
 ### Requirement: Registry isolation
 
-An operation that combines values of two registries SHALL fail, with an error that names both values,
-before it changes anything. This SHALL cover a property used on an object through typed or erased
-access, a base type, `add_owner` and `override_metadata`.
+An operation that combines values of two registries SHALL fail with an error that names both values.
+Property operations and direct or collection links SHALL reject registry mismatches before mutation;
+this SHALL cover a property used on an object through typed or erased access, a base type,
+`add_owner` and `override_metadata`. Logical content SHALL check the incoming element's registry
+after storing the value and unlinking outgoing content, before detaching or linking the incoming
+element.
 
 #### Scenario: Property of another registry
 - **WHEN** registries `R1` and `R2` each register `Panel` and `Panel.Width` with default 0.0, and `set_value` with `R1`'s `Width` and 10.0 is called on a `Panel` object of `R2`

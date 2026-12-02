@@ -8,15 +8,20 @@ the reader and writer contracts that produce and consume them, as System.Xaml `X
 
 ### Requirement: Node kinds
 
-The `nodes` package SHALL define a XAML node as one of: namespace declaration, start object,
-get object, end object, start member, end member and value. Node values SHALL be immutable. A
-`NamespaceDeclaration` SHALL carry `prefix` (`""` for the default namespace) and `namespace_uri`; a
-`StartObject` a `XamlTypeName`; a `StartMember` a `XamlMemberName`, one of `Member(owner, name)`,
-`Attached(owner, name)` or `Directive(namespace_uri, name)`.
+The `nodes` package SHALL define an immutable XAML node as one of: namespace declaration, start
+object, get object, end object, start member, end member and value. `NamespaceDeclaration` SHALL
+carry `prefix` (`""` for the default) and `namespace_uri`; `StartObject` a `XamlTypeName`;
+`StartMember` a `XamlMemberName`: `Member(owner, name)`, `Attached(owner, name)`,
+`Directive(namespace_uri, name)` or `UnknownDirective(namespace_uri, name)`, which never resolves to
+a registered directive.
 
 #### Scenario: A simple object as nodes
 - **WHEN** the document `<Button xmlns="urn:ui" Content="OK"/>` is read with a schema context that registers `Button` with member `Content`
 - **THEN** the node stream is: namespace declaration (`""` to `urn:ui`), start object `Button`, start member `Member(Button, Content)`, value `"OK"`, end member, end object
+
+#### Scenario: Unknown directive with a registered name
+- **WHEN** an object writer receives start object `Page`, start member `UnknownDirective(http://schemas.microsoft.com/winfx/2006/xaml, Members)`, value `"a"`, end member and end object
+- **THEN** the writer reports an unknown-member error that names `Members` and the XAML language namespace at that start member, although `x:Members` is a registered directive
 
 ### Requirement: Unresolved names in node streams
 
@@ -108,15 +113,19 @@ frame. A reader whose stream ends with open frames SHALL be unbalanced.
 
 ### Requirement: Member cardinality
 
-Every property or attached member, collection-typed ones included, and every non-collection directive
-SHALL hold at most one value, start object or get object; only collection directives SHALL hold several
-items. A member SHALL be assigned at most once per object. Schema-backed writers SHALL check cardinality
+Every property or attached property, collection-typed ones included, and every non-collection
+directive SHALL hold at most one value or object; only collection directives and event members SHALL
+hold several. A member SHALL be assigned at most once per object. Schema-backed writers SHALL check cardinality
 and duplicates on the resolved member, or by name for a name that resolves to nothing;
 `NodeListWriter` SHALL check duplicate member names only. The text reader reports neither.
 
 #### Scenario: Two values in a scalar member
 - **WHEN** an object writer receives start object `Panel`, start member `Width`, value `"1"`, value `"2"`, end member and end object, and `Width` has the value type `x:Double`
 - **THEN** the writer reports an error that names `Width` and the second value node
+
+#### Scenario: Two values in an event member
+- **WHEN** an object writer receives start object `Button`, start member `Member(Button, Tapped)` for a registered `Event` member, values `"A"` and `"B"`, end member and end object
+- **THEN** the writer reports no cardinality error and calls the member's event adder once with both value nodes
 
 #### Scenario: Two values in a collection directive
 - **WHEN** a writer receives a get object whose `x:_Items` member holds the values `"a"` and `"b"` for a collection of `x:String`

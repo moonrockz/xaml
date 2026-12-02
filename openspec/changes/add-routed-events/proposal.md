@@ -30,11 +30,12 @@ event members. This change adds both, following WPF (Owner, 2026-12-01).
     (Owner, 2026-12-01), and clearing it leaves `original_source`. A `RoutingArgs` view of the routing
     state lets one handler serve events of any payload type, as WPF's `RoutedEventHandler` does.
   - Raising: inside the shared nesting guard, the sender and every route element are checked against
-    the event's registry and the route is built before `source` is set, then every element's handler
-    list is copied before any handler runs. Per element, class handlers of the most derived type run
+    the event's registry before `source` is set, so a registry mismatch leaves the arguments
+    unchanged; then every element's handler list is copied before any handler runs. Per element, class handlers of the most derived type run
     first, then base types', then instance handlers in the order added. A handler runs when the event
-    is not handled or it was added with `handled_events_too`. A route that passes WPF's
-    `MAX_ELEMENTS_IN_ROUTE` (4,096) is a tree-loop error. A handler error stops the raise without
+    is not handled or it was added with `handled_events_too`. As with WPF's
+    `MAX_ELEMENTS_IN_ROUTE` (4,096) check, 4,097 elements are allowed and the 4,098th triggers a
+    tree-loop error, after which `source` holds the sender, as in WPF. A handler error stops the raise without
     resetting `source`, as WPF does. Nested raises of shared arguments see and leave the shared state,
     and share `nesting_limit` with nested change notifications.
   - Class handlers registered per owner type, static and inherited, released only when an isolated
@@ -45,8 +46,8 @@ event members. This change adds both, following WPF (Owner, 2026-12-01).
 - Extend `moonrockz/xaml/schema` with `add_routed_event_member` on a type definition, the member
   accessor `routed_event()`, and a `HandlerTable` keyed by handler name and argument key identity,
   using the member kinds `Event` and `AttachedEvent` and the erased adder hook that
-  `add-xaml-foundation` adds: `add_routed_event_member` registers both member kinds through
-  `add_event_member` with an `EventAdder` built from the routed event, and `HandlerTable` wraps
+  `add-xaml-foundation` adds: `add_routed_event_member` registers both member kinds as a pair through
+  one `add_paired_event_member` call with an `EventAdder` built from the routed event, and `HandlerTable` wraps
   itself in an `ObjectKey` handle (`to_handle`, `from_handle`) for `LoadSettings.event_handlers`. Event members registered on a type or a base type resolve unqualified;
   `Owner.Event` resolves as System.Xaml's dotted-member rule does (instance member first when the
   element's type is assignable to `Owner`, otherwise the attachable member, attached properties
@@ -65,7 +66,13 @@ event members. This change adds both, following WPF (Owner, 2026-12-01).
   the member, the handler name and the source range.
 - The object reader skips event members; the text writer writes event members it is given like other
   members. A text round trip keeps event members, except that an attached event written through a
-  derived owner may come back as the instance event member, which wires the same handler.
+  derived owner may come back as the instance event member paired with it, which shares its adder.
+  When the spelling would bind an unpaired member or another adder, or duplicate an instance event
+  member the object also sets, writing reports an error, an exception that `add-xaml-foundation`
+  records in its text writer's round-trip contract.
+- Registering a routed event member pairs a same-name instance and attachable member, a recorded
+  policy (Owner, 2026-12-01) so both lookups find the event without reflection; the attachable
+  member is both event and attachable, as in System.Xaml.
 
 ### Out of scope
 
@@ -124,7 +131,8 @@ None. The `xaml-schema-context` and `xaml-object-construction` capabilities of t
   tree with `route_parent`, `ValueKey[T]` and the `Unit` key, object extension slots, `HandlerToken`,
   `nesting_limit`, its registry isolation rule and its reclamation check on reference-counted
   backends). The XAML part also depends on `add-xaml-foundation` (the `Event` and `AttachedEvent`
-  member kinds, `EventAdder`, `add_event_member` and `XamlMember::event_adder()`, `ObjectKey`, member
+  member kinds, `EventAdder`, `add_event_member`, `add_paired_event_member`, `XamlMember::paired_event()` and
+  `XamlMember::event_adder()`, `ObjectKey`, member
   name spaces and resolution, object writer, object reader, `parse`, `load` and `LoadSettings` with
   `event_handlers`, and source ranges of failing nodes) and on
   `add-xaml-dependency-integration` (`XamlType::dependency_object` and the `@dependency` import of

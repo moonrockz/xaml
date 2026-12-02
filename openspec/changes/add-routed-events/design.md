@@ -17,7 +17,7 @@ what they own:
   `Event` and `AttachedEvent`, `XamlMember::is_attached` (true for `Attached` and `AttachedEvent`),
   `XamlMember::is_event` (true for both event kinds) and the erased adder hook, which uses
   foundation types only and does not import `@events` (review item 2F4): `EventAdder =
-  (XamlType, @nodes.XamlObject, ReadOnlyArray[@nodes.XamlNode], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise`,
+  (XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise`,
   `XamlTypeDefinition::add_event_member(name, adder~, attached? = false)` and
   `XamlMember::event_adder()`; `ObjectKey[T]` with `wrap` and `unwrap` in `moonrockz/xaml/nodes`;
   the separate instance and attachable member name spaces (2F8); the reader's contextual member
@@ -58,7 +58,7 @@ github.com/dotnet/wpf and github.com/AvaloniaUI/Avalonia on 2026-12-01.
 | Source type | `object` (`dl-wpf/RoutedEventArgs.cs:67-71, 176-204, 233-236`) | `object?` (`dl-av/RoutedEventArgs.cs:31-35, 58`) | n/a | `EventSource?`: a dependency object or any host value (Owner, 3R-OD1) |
 | Handler for any event | `RoutedEventHandler` is legal for every event (`RoutedEvent.IsLegalHandler`) | Handler of a base args type | n/a | A `RoutingArgs` handler, for instance and class handlers |
 | Route parent | Visual parent, else logical parent | Visual parent (`Interactive` parent) | n/a | `route_parent`: the logical parent, or none at the root; combined visual and logical routes out of scope |
-| Route limit | `MAX_ELEMENTS_IN_ROUTE` 4,096, `TreeLoop` | — | n/a | 4,096, tree-loop error (WPF) |
+| Route limit | `MAX_ELEMENTS_IN_ROUTE` is 4,096 and `BuildRouteHelper` checks `cElements++ > MAX_ELEMENTS_IN_ROUTE` from 0: 4,097 elements allowed, the 4,098th triggers `TreeLoop`; `Source` is already the sender (`dl-wpf/UIElement.cs:1685-1708, 2305-2310, 4778`) | — | n/a | 4,097 elements allowed, the 4,098th triggers the tree-loop error, and `source` is set to the sender (WPF, Owner) |
 | Per-element order | Class handlers (most derived first), then instance | Class handlers, then instance | n/a | WPF order |
 | Handled | Skip unless `handledEventsToo` | Same | n/a | Same |
 | Class handlers | `RegisterClassHandler(type, event, handler, handledEventsToo)`, not removable | `AddClassHandler`, returns `IDisposable` | n/a | Not removable (WPF); an isolated registry releases them all at teardown |
@@ -67,7 +67,7 @@ github.com/dotnet/wpf and github.com/AvaloniaUI/Avalonia on 2026-12-01.
 | XAML lookup | `WpfXamlType.FindMember` resolves any routed event registered on the type or a base type, after dependency properties | — | — | Event members found through the type and its base types; `Owner.Name` follows System.Xaml `GetDottedProperty` |
 | XAML wiring | System.Xaml `EventConverter` binds a root-object method; WPF `AddHandler`, `handledEventsToo` false | Compiler emits `AddHandler(event, h, Direct\|Bubble, false)` | `ApplyPropertiesVisitor.TryConnectEvent` on root methods | Handler table passed to load; adder, not setter |
 | Events without `x:Class` | MS-XAML-2017 §6.2.1.2 forbids them; System.Xaml `EventConverter` does not enforce it and binds against the root object | The runtime loader wires `Click='OnClick'` on a supplied `rootInstance` with no `x:Class` (`AvaloniaRuntimeXamlLoader.Load(xaml, rootInstance: target)`, `dl-r3/EventTests.cs:10-24`) | `TryConnectEvent` binds on `rootElement.GetType()`, no `x:Class` check | Accepted; the handler table plays the root object's role (Owner) |
-| Event member kinds | System.Xaml: an attachable event member is `Attachable` and `IsEvent` (`wpfsrc/XamlMember.cs:128-131, 143, 331-339`; `dl-r3/MemberReflector.cs:44-52`); MS-XAML-2017 allows at most one of `[is attachable]`, `[is event]`, `[is directive]` (§5.3.1.3) and one member per name (§5.3.1.2; `pdf/ms.txt:936-941`) | — | — | Paired same-name `Event` and `AttachedEvent` members, `is_event` and `is_attached` both true for `AttachedEvent` (System.Xaml; see Deliberate differences) |
+| Event member kinds | System.Xaml: a known attachable event member is `MemberType.Attachable` with an `isEvent: true` reflector, so `IsAttachable` and `IsEvent` both hold (`wpfsrc/XamlMember.cs:128-146, 331-339`; `dl-r3/MemberReflector.cs:44-52`). WPF `FindRoutedEventBackedProperty` builds one member per lookup from the routed event: the attachable lookup tries a static adder, then the CLR event, else synthesizes `WpfXamlMember(re, true)`; the instance lookup tries the CLR event, then a static adder, else `WpfXamlMember(re, false)` (`dl-wpf/WpfXamlType.cs:222-275`). MS-XAML-2017 allows at most one of `[is attachable]`, `[is event]`, `[is directive]` (§5.3.1.3) and one member per name (§5.3.1.2; `pdf/ms.txt:936-941`) | — | — | Dual flags as System.Xaml: `is_event` and `is_attached` both true for `AttachedEvent`. Each routed event member registers a same-name `Event` and `AttachedEvent` pair up front, a registration policy (Owner; see Deliberate differences) |
 | Loading events without a binding source | System.Xaml `EventConverter` needs `IRootObjectProvider`; legacy `XamlParser` reported `ParserNoEvents` ("Must compile XAML file that specifies events.") | Runtime loader reflects on root | Reflects on root | Error unless a handler table is given |
 | Event value | Handler name, as attribute or property element, or a markup extension that returns a delegate | Handler name | Handler name | Exactly one handler name (MS-XAML-2017 §7.4.14), as attribute or property element |
 
@@ -201,18 +201,31 @@ before any argument field is assigned:
 1. Enter `guard_nesting` of `add-dependency-object` (D7).
 2. Fail if the arguments have no routed event, if the sender is not an element, or if the sender's
    registry id differs from the event's (D2).
-3. Build the route: Direct is the sender; Bubble is the sender and then each `route_parent`; Tunnel
+3. Preflight registry membership: walk the elements the route will hold (the sender alone for
+   Direct, else the sender and each `route_parent`, up to the route limit of step 5) and fail if one
+   is not an element of the event's registry. The preflight stops at the limit without an error;
+   step 5 reports the tree loop. A failure in step 2 or 3 names the element and the event and leaves
+   the arguments unchanged, because no argument field has been written yet. WPF has no isolated
+   registries and no such check.
+4. Set `source` to the sender through the normal setter (when both fields are empty this also sets
+   `original_source`) before building the route, as `RaiseEventImpl` runs `args.Source = sender`
+   before `BuildRouteHelper` (`dl-wpf/UIElement.cs:2305-2310`).
+5. Build the route: Direct is the sender; Bubble is the sender and then each `route_parent`; Tunnel
    is the Bubble list reversed. `route_parent` of `add-dependency-object` returns the logical
    parent, or none at the root; routes that combine visual and logical ancestry are out of scope.
-   Each route element is checked to be an element of the event's registry while the route is built.
-   `BuildRouteHelper` checks `cElements++ > MAX_ELEMENTS_IN_ROUTE` (4,096) for each element, so a
-   route of 4,097 elements (depth 4,096 above the sender) is built and the 4,098th element fails with
-   the tree-loop error and WPF's `TreeLoop` message ("Potential cycle in tree found while building the
-   event route."), the same depth limit as the walks of `add-dependency-object`.
-4. A failure in steps 2 or 3 names the element and the event and leaves the arguments unchanged.
-   WPF sets `Source` before it builds the route, so on `TreeLoop` its arguments keep the sender as
-   `Source`; see Deliberate differences.
-5. Set `source` to the sender (when both fields are empty this also sets `original_source`).
+   `BuildRouteHelper` starts `cElements` at 0 and checks `cElements++ > MAX_ELEMENTS_IN_ROUTE`
+   (4,096) for each element (`dl-wpf/UIElement.cs:1685-1708, 4778`), so 4,097 elements (depth 4,096
+   above the sender) are allowed and the 4,098th triggers the tree-loop error with WPF's `TreeLoop`
+   message ("Potential cycle in tree found while building the event route."), the same depth limit
+   as the walks of `add-dependency-object`. A tree-loop failure (Owner, 2026-12-01, decision 7)
+   leaves the value that step 4 set in place, so the arguments end as WPF's do. Building the route
+   writes no argument field here. WPF can retarget `Source` while it builds the route:
+   `BuildRouteHelper` calls `AdjustEventSource` on each element (`dl-wpf/UIElement.cs:1710-1729`),
+   which `UIElement` leaves as a no-op (`dl-wpf/Generated_UIElement.cs:449`) and
+   `FrameworkElement` overrides to set `args.Source = this` when the current source is not its
+   logical descendant (`dl-wpf/FrameworkElement.cs:2816-2842`). With a single logical tree and no
+   templates there is no foreign subtree, so this change has no such adjustment (out of scope in
+   the proposal).
 6. For each element, copy its handler list now: class handlers of its type in registration order,
    then of each base type nearest first, then instance handlers in the order added. Each entry keeps
    its `handled_events_too` flag. Changes to the tree or to handlers after this step do not affect
@@ -236,7 +249,7 @@ error propagates to the caller of raise. `source` is not reset: it keeps the val
 handler raised, and `handled` keeps its value. This is WPF's behavior: in `UIElement.RaiseEventImpl`
 (`dl-wpf/UIElement.cs:2290-2333`) `args.Source = args.OriginalSource` is the last statement of the
 `try` block, and the `finally` block only writes trace events; `EventRoute.InvokeHandlersImpl` has
-no `catch`. The arguments stay usable, because the next raise sets `source` again (D5 step 5).
+no `catch`. The arguments stay usable, because the next raise sets `source` again (D5 step 4).
 
 ### D7. Nested raise limit (Call)
 
@@ -312,14 +325,24 @@ the adders it builds, and `HandlerTable` with its handle.
 - `XamlTypeDefinition::add_routed_event_member(name, routed_event : @events.RoutedEventInfo)`
   registers the member on a XAML type (Call: on the type definition, like the foundation's
   `add_event_member`). It builds
-  one `EventAdder` for the event and registers it through the foundation's hook twice:
-  `add_event_member(name, adder=a)` for the `Event` member and `add_event_member(name, adder=a,
-  attached=true)` for the `AttachedEvent` member, so `XamlMember::event_adder()` returns that adder
-  for both. It records the event with both members, which expose `routed_event() ->
+  one `EventAdder` for the event and registers it with one call of the foundation's
+  `add_paired_event_member(name, adder=a)`, which registers the `Event` and the `AttachedEvent`
+  member with that adder and records them as a pair (`XamlMember::paired_event()`), so
+  `XamlMember::event_adder()` returns that adder for both. Two separate `add_event_member` calls
+  would not be a pair, even with the same function, because MoonBit closures have no identity the
+  writer could compare. It records the event with both members, which expose `routed_event() ->
   @events.RoutedEventInfo?`; that is `None` for every other member, including event members
   registered directly with `add_event_member`. A type may register an event that another owner
   registered (for example one it was added to with `add_owner`); the member's declaring type is the
   registering XAML type.
+- Paired registration (Owner, 2026-12-01, decision 6): registering both kinds under one name is a
+  recorded policy of this change, needed so that both the instance and the attachable lookup find
+  the event without reflection. It is not System.Xaml or WPF behavior. WPF registers no XAML members
+  up front: `FindRoutedEventBackedProperty` finds the routed event at lookup time and builds one
+  member for that lookup, preferring a static adder or the CLR event and otherwise synthesizing
+  `new WpfXamlMember(re, isAttachable)` (`dl-wpf/WpfXamlType.cs:222-275`). The dual flags of the
+  `AttachedEvent` member do follow System.Xaml, whose known attachable event member is
+  `MemberType.Attachable` with an `isEvent: true` reflector (`wpfsrc/XamlMember.cs:128-146`).
 - Name spaces (review item 2F8 of the foundation): a routed event member occupies its type's
   instance name space, with properties and static members, as kind `Event`, and its attachable name
   space, with attached properties, as kind `AttachedEvent`. A duplicate within either space fails
@@ -329,8 +352,11 @@ the adders it builds, and `HandlerTable` with its handle.
   `FindRoutedEventBackedProperty`, `dl-wpf/WpfXamlType.cs:115-140, 222-280`; the reader rule is
   foundation item 2F21):
   - An event member registered on the element's type or a base type resolves unqualified as kind
-    `Event`, as WPF resolves any routed event registered on the type or a base type as an instance
-    member, with or without a CLR event.
+    `Event`. WPF finds any routed event registered on the type or a base type
+    (`EventManager.GetRoutedEventFromName` with base types, `dl-wpf/EventManager.cs:246-253`) and,
+    for the instance lookup, returns its CLR event member, else its static adder member, else a
+    synthesized non-attachable member, so a routed event resolves with or without a CLR event
+    (`dl-wpf/WpfXamlType.cs:222-227, 264-275`).
   - When the element's type is assignable to `Owner`, `Owner.Name` resolves the instance member of
     `Owner` first (property, then event), then its attachable member. `Click` and `Button.Click` on
     one `Button` therefore resolve to one member and are a duplicate member.
@@ -357,13 +383,27 @@ the adders it builds, and `HandlerTable` with its handle.
   member (`wpfx/XamlContext.cs:110-121`). With `SpecialButton` deriving from `Button`,
   `<Button SpecialButton.Click="OnOk"/>` gives the `AttachedEvent` member `Click` declared on
   `ButtonBase`; the writer spells it `ButtonBase.Click`, which on a `Button` resolves to the `Event`
-  member. Read, write and read again therefore give equal node streams except that such an
-  `AttachedEvent` member may come back as the `Event` member of the same routed event. Both kinds
-  share one adder, so either stream wires the same handler on the same element. System.Xaml meets
-  this case less often, because it finds an attachable event only through a static
-  `Add<Name>Handler` method of the owner (`wpfsrc/TypeReflector.cs:778-785, 957-973`); the paired
-  registration of every routed event member is this change's design. Keeping the written
-  qualifier as a spelling hint was rejected: no reference implementation keeps one.
+  member. This event-kind normalization is allowed only for an explicitly paired registration (one
+  `add_paired_event_member` call: one name, one owner, one adder), because then the normalized
+  stream wires the same handler on the same element through the same adder. System.Xaml's dotted
+  lookup tries the instance member before the attachable one (`GetInstanceOrAttachableProperty`,
+  `wpfx/XamlContext.cs:368-381`), so when `Owner`'s instance member of that name is not the paired
+  member (an instance property, or an `Event` member registered by a separate `add_event_member`
+  call with its own adder), the spelling would bind another member or adder, and the text writer
+  reports an error that names the member and the object's type. When the object also sets the
+  paired `Event` member, as in
+  `<Button Click="OnFirst" SpecialButton.Click="OnSecond"/>`, which reads as two distinct members
+  and loads with both handlers, the written spelling would read back as a second `Event` member
+  `Click`, and loading would reject it as a duplicate, as System.Xaml resolves the dotted name by
+  `CanAssignTo` (`wpfx/XamlContext.cs:112-121`) and its object writer rejects a member already in
+  the object's assigned set (`wpfsrc/XamlObjectWriter.cs:1515-1528`). The text writer then reports
+  an error that names the member (`ButtonBase.Click`) and the object's type instead of writing a
+  stream that no longer loads. `add-xaml-foundation` records this exception in its text writer's
+  round-trip contract. System.Xaml meets this case less often, because it finds an attachable
+  event only through a static `Add<Name>Handler` method of the owner
+  (`wpfsrc/TypeReflector.cs:778-785, 957-973`); the paired registration is this change's policy
+  (above). Keeping the written qualifier as a spelling hint was rejected: no reference
+  implementation keeps one.
 - Property elements (review item 2R5): a property element that resolves to an event member accepts
   one handler name and yields the same member and value nodes as the attribute, as System.Xaml turns
   the element's text into a `Value` node that `EventConverter` converts (the legacy
@@ -386,7 +426,7 @@ the adders it builds, and `HandlerTable` with its handle.
   that returns a delegate, which is out of scope (Owner, 2026-12-01).
 - Adder invocation (review items 2R2 and 3R3): an event member's adder is the foundation's
   `EventAdder`,
-  `(XamlType, @nodes.XamlObject, ReadOnlyArray[@nodes.XamlNode], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise`.
+  `(XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise`.
   At the member's end member the object writer always calls it once, with the target's XAML type,
   the target, the member's unchanged top-level value nodes (nested objects as their start node,
   never constructed), its span and `LoadSettings.event_handlers`; the writer checks nothing about the
@@ -456,8 +496,8 @@ the adders it builds, and `HandlerTable` with its handle.
 
 ## Deliberate differences
 
-Each difference from WPF is forced by MoonBit, except the last two, which follow System.Xaml and the
-runtime loaders where they differ from MS-XAML-2017:
+Each difference from WPF is forced by MoonBit. Some entries name a difference from Avalonia or
+MS-XAML-2017 instead of, or as well as, WPF:
 
 - **Handler removal by token.** MoonBit closures have no equality, so `RemoveHandler(event, handler)`
   cannot find a handler. `add_handler` returns a `HandlerToken` instead, like Avalonia
@@ -479,10 +519,10 @@ runtime loaders where they differ from MS-XAML-2017:
   without inheritance the check is on the owner type's element flag.
 - **Explicit registry with a global default.** Owner decision 4 of `add-dependency-object`; the
   default registry gives WPF's process-wide behavior. Registry identity is part of event identity,
-  and operations across registries fail, because isolated registries do not exist in WPF. To keep a
-  registry mismatch from leaving partial state, raising builds and checks the route before it sets
-  `source`; WPF sets `Source` first, so after a `TreeLoop` failure WPF's arguments hold the sender as
-  `Source` while these arguments are unchanged.
+  and operations across registries fail, because isolated registries do not exist in WPF. A
+  registry mismatch leaves the arguments unchanged, so raising preflights the route's registries
+  before it sets `source`. A tree-loop failure still ends with `source` set to the sender, as in
+  WPF, because `source` is set before the route is built (D5 steps 3 to 5).
 - **Class-handler teardown.** Reference counting: a class handler that captures its registry forms a
   cycle on some backends, so an isolated registry releases its class handlers with
   `release_class_handlers`. WPF class handlers live for the process and need no release step.
@@ -491,13 +531,19 @@ runtime loaders where they differ from MS-XAML-2017:
   WPF: event members load without a root `x:Class`, as System.Xaml `EventConverter` and MAUI
   `TryConnectEvent` load them, binding names through the handler table where they bind against the
   root object.
-- **Paired event members and dual flags** (review item 3R5). A difference from MS-XAML-2017, not
-  from System.Xaml: one routed event registers a same-name `Event` and `AttachedEvent` member, and
-  the `AttachedEvent` member has both `is_event` and `is_attached`, as a System.Xaml attachable event
-  is `Attachable` and `IsEvent` (`wpfsrc/XamlMember.cs:128-131, 143, 331-339`;
-  `dl-r3/MemberReflector.cs:44-52`). MS-XAML-2017 requires one member per name (§5.3.1.2) and at
-  most one of `[is attachable]`, `[is event]` and `[is directive]` (§5.3.1.3). A consequence is the
-  narrowed round trip through a derived owner (D10).
+- **Paired event members** (Owner, 2026-12-01, decision 6; review item 3R5). No reflection: the
+  schema context cannot build a member at lookup time from a routed event, as WPF
+  `FindRoutedEventBackedProperty` does (`dl-wpf/WpfXamlType.cs:222-275`), so one routed event
+  registers a same-name `Event` and `AttachedEvent` member up front, which both lookups find. This
+  automatic same-name pairing is a recorded registration policy of this change. The dual flags
+  follow System.Xaml: the `AttachedEvent` member has both `is_event` and `is_attached`, as a
+  System.Xaml known attachable event is `MemberType.Attachable` with an `isEvent: true` reflector
+  (`wpfsrc/XamlMember.cs:128-146, 331-339`; `dl-r3/MemberReflector.cs:44-52`). Both differ from
+  MS-XAML-2017, which requires one member per name (§5.3.1.2) and at most one of `[is attachable]`,
+  `[is event]` and `[is directive]` (§5.3.1.3). A consequence is the round trip through a derived
+  owner, which normalizes the member kind within the pair or reports an error (D10). The pair is
+  recorded by the foundation's `add_paired_event_member`, so the text writer normalizes only members
+  that share one adder by registration, never two separately registered members of one name.
 
 ## Risks / Trade-offs
 
@@ -515,7 +561,8 @@ runtime loaders where they differ from MS-XAML-2017:
 - [Copying handler lists on every raise costs allocations] → Accepted for WPF's snapshot semantics;
   a later change can cache class-handler lists per type, as WPF does, without changing behavior.
 - [The foundation's object writer API is being revised] → This change names `LoadSettings`,
-  `event_handlers`, `parse`, `load`, `EventAdder`, `add_event_member`, `XamlMember::event_adder()`
+  `event_handlers`, `parse`, `load`, `EventAdder`, `add_event_member`, `add_paired_event_member`,
+  `XamlMember::paired_event()`, `XamlMember::event_adder()`
   and the object writer as `add-xaml-foundation` defines them, and `XamlType::dependency_object` as
   `add-xaml-dependency-integration` defines it; task groups 4 and 5 adapt to any later renames.
 - [The handler table travels as an erased handle] → A handle of another key is not a handler table;
@@ -527,8 +574,8 @@ Depends on `add-dependency-object` (all task groups, including `DependencyObject
 identity accessors of review item 2D5, the shared `HandlerToken` of review item 3X3, its registry
 isolation rule and its reclamation check). Task groups 4 and 5 also depend on `add-xaml-foundation`
 through its group 9 (`parse`, `load` and `save`, review item 3X4), which closes its serialization
-milestone of groups 1 to 9: the event member kinds, `EventAdder`, `add_event_member` and
-`XamlMember::event_adder()`, `ObjectKey`, member name spaces and contextual resolution, base views,
+milestone of groups 1 to 9: the event member kinds, `EventAdder`, `add_event_member`,
+`add_paired_event_member`, `XamlMember::paired_event()` and `XamlMember::event_adder()`, `ObjectKey`, member name spaces and contextual resolution, base views,
 object writer and object reader, the missing-setter rule and `LoadSettings` with `event_handlers`.
 The `x:Class` mismatch test of task 5.1 also needs its task 12.1 (`root_object` and the `x:Class`
 check). Both groups also depend on `add-xaml-dependency-integration` (the `@dependency` import of

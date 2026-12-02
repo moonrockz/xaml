@@ -63,11 +63,11 @@ resolve along its base chain.
 
 ### Requirement: Typed indexer arguments in XAML
 
-The converter SHALL resolve a typed argument's type with the value's namespace scope and convert its
-trimmed text through the type's text-input lookup (parse function or type converter) with invariant
-rules and no conversion context, as WPF, then through `any_value_converter`: the context SHALL carry
-only `schema_context`. An undeclared prefix or unknown type SHALL be a load error; a missing or failed
-conversion SHALL be an argument-conversion load error.
+The converter SHALL resolve a typed argument's type prefix with the value's namespace scope and
+invoke the argument converter (parse function or type converter) with absent context on the trimmed
+text, as WPF, then `any_value_converter`. All path converters in a schema context SHALL share
+argument-type identities, which follow the resolved XAML type. An undeclared prefix or unknown type
+SHALL be a load error; a missing or failed conversion, an argument-conversion load error.
 
 #### Scenario: XAML language integer argument
 - **WHEN** `<Probe xmlns="urn:ui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Target="Items[(x:Int32)42]"/>` is loaded
@@ -75,7 +75,11 @@ conversion SHALL be an argument-conversion load error.
 
 #### Scenario: Argument converter context
 - **WHEN** `<Probe xmlns="urn:ui" xmlns:u="urn:ui" Target="Items[(u:Key)a]"/>` is loaded and the type `Key` in `urn:ui` has a type converter that records its `ServiceContext`
-- **THEN** the converter receives the text `a` and a context with `schema_context` only: resolving the prefix `u` through it finds nothing, and it has no type resolution, target object, target member, root object, name resolver or parents
+- **THEN** the converter's `convert_from` receives the text `a` and an absent context, on wasm, wasm-gc, js and native
+
+#### Scenario: Two property path types in one schema
+- **WHEN** a schema registers the property path type as `PropertyPath` in `urn:ui` and again as `Path` in `urn:other`, and `Items[(u:Key)a]` is loaded once through each, with `u` bound to `urn:ui`
+- **THEN** the two typed arguments have equal argument-type identities, and the two paths are equal
 
 #### Scenario: Argument conversion failure
 - **WHEN** `<Probe xmlns="urn:ui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Target="Items[(x:Int32)forty]"/>` is loaded
@@ -126,11 +130,11 @@ converter received. Loading SHALL not panic.
 
 ### Requirement: Property paths on save
 
-The converter SHALL print a path with re-escaping, as WPF `PropertyPathConverter.ConvertTo` does,
-writing each qualified segment under its member's declaring owner and the XAML type that
-`SchemaContext::xaml_type_for_owner(owner)` of the save schema returns. A typed argument
-SHALL save under its own XAML type with its retained text. Prefixes SHALL come from `lookup_prefix`,
-which declares a namespace that is not declared yet.
+The converter SHALL print a path with re-escaping, so the text reloads to an equal path (Owner
+round-trip rule), writing each qualified segment under its member's declaring owner and the XAML
+type that `SchemaContext::xaml_type_for_owner(owner)` of the save schema returns. A typed argument
+SHALL save under its own XAML type with its retained text, an empty one as one escaped space.
+Prefixes SHALL come from `lookup_prefix`, which declares a namespace not yet declared.
 
 #### Scenario: Saved attached property path
 - **WHEN** a `Probe` whose `Target` holds the path with one type-qualified segment for `Row` of `Grid` is saved, and `Grid` in `urn:ui` is the root namespace
@@ -163,6 +167,14 @@ which declares a namespace that is not declared yet.
 #### Scenario: Typed argument
 - **WHEN** a path loaded from `Target="Items[(x:Int32)42]"` is saved and the saved document declares the XAML language namespace with the prefix `x`
 - **THEN** the saved value is `Items[(x:Int32)42]`, parsing it gives an equal path, and the reloaded indexer argument has the value 42
+
+#### Scenario: Empty typed string
+- **WHEN** a path loaded from `Target="Items[(x:String)^ ]"` is saved and reloaded
+- **THEN** the saved value is `Items[(x:String)^ ]`, and the reloaded indexer argument is typed with `x:String` and the empty string
+
+#### Scenario: Typed argument through another path type
+- **WHEN** the schema registers the property path type as `PropertyPath` in `urn:ui` and as `Path` in `urn:other`, and a path loaded from `Items[(u:Key)a]` through `PropertyPath` is saved as the value of a member typed `Path`
+- **THEN** saving succeeds with `Items[(u:Key)a]`, where `u` is the prefix `lookup_prefix` gives `urn:ui`, and reloading gives an equal path
 
 ### Requirement: Paths that cannot be saved
 

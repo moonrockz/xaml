@@ -13,14 +13,18 @@ property of any type; `Panel`'s content property is the collection `Children`.
 ### Requirement: Write well-formed XAML
 
 The XAML text writer SHALL write a balanced node stream as a well-formed XAML document with no XML
-declaration. It SHALL write each namespace declaration on the object element it precedes, all
-declarations of one element in ascending ordinal prefix order, as `XamlXmlWriter` sorts them (Owner,
-2026-12-01). It SHALL escape text and attribute values, write `\t`, `\n` and `\r` in attribute values
+declaration. It SHALL write each namespace declaration on the object element it precedes, in
+ascending ordinal prefix order per element (Owner; `XamlXmlWriter` uses the invariant culture,
+difference 22). It SHALL escape text and attribute values, write `\t`, `\n` and `\r` in attributes
 and `\r` in text as character references, and use explicit work stacks.
 
 #### Scenario: Declarations sorted by prefix
 - **WHEN** the stream declares `x`, `""` and `local` in that order before the root start object `Button`
 - **THEN** the root element declares `xmlns`, `xmlns:local` and `xmlns:x` in that order
+
+#### Scenario: Mixed-case prefixes
+- **WHEN** the stream declares `a` for `urn:a` and `B` for `urn:b` in that order before the root start object `Button`
+- **THEN** the root element declares `xmlns:B` before `xmlns:a`, the ascending ordinal order
 
 #### Scenario: Escaped attribute value
 - **WHEN** the node stream of `Button` with member `Tag` = `"A & B"` is written
@@ -124,8 +128,8 @@ for the XAML language namespace, else `p`, numbered `1`, `2`, … past prefixes 
 - **THEN** the output writes `x:Name` with the 2009 declaration and declares no 2006 namespace
 
 #### Scenario: XAML language namespace only as the default
-- **WHEN** the stream declares only `""` for the 2006 XAML language namespace and `x` for `urn:other`, and start object `x:String` holds the directive `x:Uid` with `"a"` and `x:_Initialization` with `"b"`
-- **THEN** the output declares `p` for the 2006 XAML language namespace on that element and writes the directive as `p:Uid="a"`, and reading it gives the same node stream
+- **WHEN** the stream declares only `""` for the 2006 XAML language namespace, `x` for `urn:other` and `ui` for `urn:ui` before the root start object `Button`, whose member `Tag` holds start object `x:String` with the directive `x:Uid` `"a"` and `x:_Initialization` `"b"`
+- **THEN** the `String` element inherits the default declaration, the output declares `p` for the 2006 XAML language namespace on it, not on the element that declares `""`, and writes the directive as `p:Uid="a"`, and reading it gives the same node stream with the added declaration of `p`
 
 ### Requirement: Generic type names
 
@@ -293,11 +297,11 @@ white-space significant collection, without `xml:space="preserve"` in scope SHAL
 
 ### Requirement: Round trip
 
-For every balanced stream the text reader produced without errors and the writer accepts, unknown
-names included, writing it and reading the output with the same schema context SHALL give an equal
-stream, except for an added `xml:space` directive, added namespace declarations and the order of
-declarations on one element. A stream that sets one member twice on one object, or declares two
-prefixes for one URI on one element, SHALL fail writing. Positional expansion is not a round trip.
+For balanced reader streams the writer accepts, unknown names included, rereading the output SHALL
+give an equal stream, except for an added `xml:space`, added namespace declarations, declaration
+order on one element and an `AttachedEvent` member reread as its paired `Event` member ("Attached
+event spelling"). A member set twice or two prefixes for one URI on one element SHALL fail writing.
+Positional expansion is not a round trip.
 
 #### Scenario: Round trip of property elements, collections and markup extensions
 - **WHEN** a document with property elements, a collection, a generic type, a markup extension and `xml:space="preserve"` text is read, written and read again
@@ -307,9 +311,9 @@ prefixes for one URI on one element, SHALL fail writing. Positional expansion is
 - **WHEN** the reader's stream of `<Button Content="A"><Button.Content>B</Button.Content></Button>`, which holds two start members `Content` on the `Button`, is written
 - **THEN** the writer returns an error that names the member `Content` and no document
 
-#### Scenario: Generated directive prefix
-- **WHEN** the reader's stream of a `x:String` element under a root that declares the 2006 XAML language namespace only as `""` and `x` for `urn:other` holds the directive `x:Uid`, and it is written and read again
-- **THEN** the second node stream equals the first after ignoring the generated `xmlns:p` declaration
+#### Scenario: Generated directive prefix on a child
+- **WHEN** a hand-built stream declares `""` for the 2006 XAML language namespace, `x` for `urn:other` and `ui` for `urn:ui` before the root start object `Button`, whose member `Tag` holds start object `x:String` with the directive `x:Uid` `"a"` and `x:_Initialization` `"b"`, and the stream is written and the output read again
+- **THEN** the `String` element inherits the default declaration, the writer declares `p` for the 2006 XAML language namespace on it, because `x` is bound to `urn:other`, and writes `p:Uid="a"`, and the reread stream equals the hand-built one after ignoring the generated `xmlns:p` declaration
 
 #### Scenario: Declaration order is not compared
 - **WHEN** `<Button xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns="urn:ui"/>` is read, written and read again
@@ -322,6 +326,26 @@ prefixes for one URI on one element, SHALL fail writing. Positional expansion is
 #### Scenario: Added preservation
 - **WHEN** the stream of `<Button Content="  OK"/>` with no `xml:space` directive is written and the output read again
 - **THEN** the second node stream equals the first except for the `xml:space` directive with `"preserve"` on `Button`
+
+### Requirement: Attached event spelling
+
+The writer SHALL spell an `Attached(Owner, Name)` event member `Owner.Name`. On an element whose type
+is assignable to `Owner`, rereading resolves that spelling to `Owner`'s instance member first, as
+System.Xaml does. The writer SHALL allow that only when the instance member is the `Event` member
+paired with it ("Paired event members") and the object does not set it; when the spelling would bind
+another member or adder, or set a member twice, writing SHALL fail naming the member.
+
+#### Scenario: Paired attached event reread as the instance member
+- **WHEN** `ButtonBase` registers `add_paired_event_member("Click", adder=a)`, `Button` and `SpecialButton` derive from `ButtonBase`, and the reader's stream of `<Button SpecialButton.Click="OnOk"/>`, which holds `Attached(ButtonBase, Click)`, is written and the output read again
+- **THEN** the output writes `ButtonBase.Click="OnOk"`, and the reread stream equals the first except that it holds `Member(ButtonBase, Click)` in place of `Attached(ButtonBase, Click)`, both members having the adder `a`
+
+#### Scenario: Two independent adders
+- **WHEN** `ButtonBase` registers `add_event_member("Click", adder=a)` and `add_event_member("Click", adder=b, attached=true)` in two calls, `Button` and `SpecialButton` derive from `ButtonBase`, and the reader's stream of `<Button SpecialButton.Click="OnOk"/>`, which holds `Attached(ButtonBase, Click)`, is written
+- **THEN** the writer returns an error that names the member `Click`, because `ButtonBase.Click` on a `Button` would reread as the `Event` member with the adder `a`, which is not paired with it, and no document
+
+#### Scenario: Event respelling that would duplicate a member
+- **WHEN** `ButtonBase` registers `add_paired_event_member("Click", adder=a)`, `Button` and `SpecialButton` derive from `ButtonBase`, and the reader's stream of `<Button Click="OnFirst" SpecialButton.Click="OnSecond"/>`, which holds `Member(ButtonBase, Click)` and `Attached(ButtonBase, Click)`, is written
+- **THEN** the writer returns an error that names the member `Click`, because `ButtonBase.Click` on a `Button` rereads as the instance member already set, and no document
 
 ### Requirement: Namespace declaration conflicts
 
@@ -348,8 +372,8 @@ allowed.
 The writer SHALL write a type, member or directive that the schema context does not resolve by its
 name and namespace, as `XamlXmlWriter` writes every type and member (Owner, 2026-12-01): a start
 object as an element, `Member(owner, name)` as an attribute or a property element of its element,
-`Attached(owner, name)` as `Owner.name`, a directive with a non-empty prefix, and `x:_UnknownContent`
-as element content.
+`Attached(owner, name)` as `Owner.name`, a directive with a non-empty prefix, `UnknownDirective` as a
+prefixed attribute (an error for a non-text value) and `x:_UnknownContent` as element content.
 
 #### Scenario: Unknown type with an unknown member and content
 - **WHEN** the stream of `<Slider Value="3">a</Slider>` in `urn:ui` is written, `Slider` is not registered, and its nodes hold `Member(Slider, Value)` with `"3"` and `x:_UnknownContent` with `"a"`
@@ -358,6 +382,10 @@ as element content.
 #### Scenario: Unknown attached member
 - **WHEN** start object `Button` holds `Attached(Grid, Span)` with `"2"` and `Grid` registers no `Span`
 - **THEN** the output attribute is `Grid.Span="2"`
+
+#### Scenario: Directive in a disallowed location
+- **WHEN** the reader's stream of `<Page x:Members="a"/>` holds `UnknownDirective(http://schemas.microsoft.com/winfx/2006/xaml, Members)` with `"a"`, and it is written and read again
+- **THEN** the output attribute is `x:Members="a"`, and the second node stream equals the first
 
 ### Requirement: Unwritable streams
 

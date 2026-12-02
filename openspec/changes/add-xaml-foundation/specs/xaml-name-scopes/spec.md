@@ -135,8 +135,8 @@ lookup in the reference's saved scope chain and SHALL NOT fall back to an outer 
 - **THEN** the reference does not resolve to the `Button` in the sibling scope, and loading fails with the unresolved name `ok`
 
 #### Scenario: Inner name shadows an initialized outer name
-- **WHEN** `<Panel><Label x:Name="a"/><local:Card><Panel x:Name="a"><Button Tag="{x:Reference a}"/></Panel></local:Card></Panel>` is loaded, `Card` is a name scope, and the outer `Label` is initialized when the reference is read while the inner `Panel` is still on the writer stack
-- **THEN** the reference keeps a fix-up instead of taking the outer `Label`, and `Tag` receives the inner `Panel` after its initialization completes
+- **WHEN** `<Panel><Label x:Name="a"/><local:Card><Panel x:Name="a"><Button Tag="{x:Reference a}"/></Panel></local:Card></Panel>` is loaded, `Card` is a name scope, `Panel` registers initialization callbacks, and the outer `Label` is initialized when the reference is read while the inner `Panel` is still on the writer stack
+- **THEN** the reference keeps a fix-up instead of taking the outer `Label`, and at the end of the load `Tag` receives the inner `Panel` before the inner `Panel`'s deferred end callback runs, because the end of the load assigns direct fix-ups before it runs pending end callbacks, as `XamlObjectWriter.CompleteNameReferences` does
 
 ### Requirement: Forward references
 

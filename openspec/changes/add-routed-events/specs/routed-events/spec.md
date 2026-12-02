@@ -122,10 +122,10 @@ different registries. Each error SHALL name the owner type or element and the ev
 ### Requirement: Registry checks before a raise
 
 Raising SHALL enter the shared nesting guard, then check that the arguments have a routed event, that
-the sender is an element of the event's registry and that every route element is an element of that
-registry, before it sets `source` or `original_source`. A mismatch SHALL name the element and the
-event, SHALL leave the arguments unchanged and SHALL run no handler. Class handlers SHALL be read
-from the sender's registry.
+the sender is an element of the event's registry, and, in a preflight walk up to the route limit,
+that every element the route will hold is one too, before it sets `source` or `original_source`. A
+mismatch SHALL name the element and the event, SHALL leave the arguments unchanged and SHALL run no
+handler. Class handlers SHALL be read from the sender's registry.
 
 #### Scenario: Sender from another registry
 - **WHEN** arguments for R2's `Click` created with source `w2`, an element of R2, are raised on an element of R1
@@ -244,22 +244,28 @@ a raise SHALL NOT change which handlers that raise runs.
 
 ### Requirement: Route length limit
 
-Raising SHALL fail, before any handler runs, with the tree-loop error "Potential cycle in tree found
-while building the event route." when the route reaches a depth above 4,096 above the sender, that
-is more than 4,097 elements, as WPF's `BuildRouteHelper` checks `cElements++ > MAX_ELEMENTS_IN_ROUTE`.
-A route of 4,097 elements SHALL be raised normally.
+A route SHALL allow 4,097 elements, as WPF's `BuildRouteHelper` checks `cElements++ >
+MAX_ELEMENTS_IN_ROUTE` from 0. The 4,098th SHALL trigger the tree-loop error "Potential cycle in
+tree found while building the event route." before any handler runs. Raising SHALL set `source` to
+the sender through the normal setter after the registry preflight and before building the route, as
+WPF does, and a tree-loop failure SHALL leave that value in place. Building the route SHALL NOT change
+`source`.
 
 #### Scenario: Deep chain at the limit
 - **WHEN** a bubble event is raised on the deepest element of a chain of 4,097 elements
 - **THEN** the handler on the root runs
 
 #### Scenario: Deep chain over the limit
-- **WHEN** a bubble event is raised on the deepest element of a chain of 4,098 elements
-- **THEN** raising fails with the tree-loop error, no handler runs, and the new arguments' `source` and `original_source` are still empty
+- **WHEN** a bubble event is raised with new arguments on the deepest element of a chain of 4,098 elements
+- **THEN** raising fails with the tree-loop error, no handler runs, and the arguments' `source` and `original_source` both equal that deepest element
 
 #### Scenario: Parent cycle
-- **WHEN** the route parents starting at `button` form a cycle and `Click` is raised on `button`
-- **THEN** raising fails with a tree-loop error and no handler runs
+- **WHEN** the route parents starting at `button` form a cycle and `Click` is raised on `button` with arguments created with source `window`
+- **THEN** raising fails with a tree-loop error, no handler runs, `source` is `button` and `original_source` is still `window`
+
+#### Scenario: No source adjustment along the route
+- **WHEN** `Click` is raised on `button` with arguments created with source `other`, an element of the same registry outside the tree of `window`
+- **THEN** the handlers on `button`, `panel` and `window` all see `source` equal to `button`, as no route element retargets it
 
 ### Requirement: Handler order on one element
 

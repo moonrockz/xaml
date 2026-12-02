@@ -4,8 +4,9 @@
 
 See proposal.md for motivation. The owner's direction (2026-12-01) is to be compliant with
 `DependencyObject` and the XAML frameworks of .NET (WPF, MAUI, Avalonia) and not to invent behavior.
-WPF is the reference unless Avalonia and MAUI agree against it. Every remaining difference must be
-forced by MoonBit and is listed under "Deliberate differences".
+WPF is the reference unless Avalonia and MAUI agree against it. Differences follow MoonBit
+constraints, explicit Owner decisions, or agreement between MAUI and Avalonia; they are listed under
+"Deliberate differences" and "Owner differences from WPF".
 
 This change replaces the dependency-property parts of `add-xaml-foundation` (its D6, D7, D9 and the
 dependency halves of D1 and D2). Several of those decisions contradicted all three frameworks and are
@@ -24,7 +25,12 @@ files downloaded for those reviews: WPF `DependencyObject.cs` (`src/wpf_DO.cs`),
 for it, in `wpfsrc/DependencyObject.cs`, `dl-wpf/Gen_FrameworkElement.cs` (WPF's generated
 `FrameworkElement` logical-tree members), `dl-wpf/PresentationFramework_System_Windows_TreeWalkHelper.cs`,
 `dl-wpf/UIElementCollection.cs`, `dl-wpf/ContentControl.cs`, `dl-wpf/LogicalTreeHelper.cs`,
-`src/wpf_DO.cs`, `src/wpf_DP.cs` and MAUI `SetterSpecificity.cs` (`src/maui_SS.cs`).
+`src/wpf_DO.cs`, `src/wpf_DP.cs` and MAUI `SetterSpecificity.cs` (`src/maui_SS.cs`). The fourth
+delta check of the same day is cited as "4D1" to "4D7", with Owner decisions "4D-OD2" (no
+`detach: false` mode) and "4D-OD3" (guarded `clear`); its edits cite lines re-read for it in
+`dl-wpf/ContentControl.cs`, `dl-wpf/Gen_FrameworkElement.cs`, `dl-wpf/LogicalTreeHelper.cs`,
+`dl-wpf/UIElementCollection.cs`, `dl-wpf/PresentationFramework_System_Windows_TreeWalkHelper.cs` and
+`wpfsrc/DependencyObject.cs`.
 
 | Behavior | WPF | MAUI | Avalonia | This change |
 | --- | --- | --- | --- | --- |
@@ -45,9 +51,9 @@ for it, in `wpfsrc/DependencyObject.cs`, `dl-wpf/Gen_FrameworkElement.cs` (WPF's
 | Logical tree | `AddLogicalChild`, `LogicalTreeHelper.GetParent` | `Element.Parent`, `AddLogicalChild` | `ILogical.LogicalParent`, `LogicalChildren` | `add_logical_child`, `logical_parent` |
 | Collection add and insert | link and walk, then slot | slot, then link | slot, then link | slot, then link and walk (MAUI and Avalonia, 2D7) |
 | Collection replace | unlink old, assign slot, link new | remove slot, unlink old, insert, link new | collection change, then logical update | WPF (2D7) |
-| Collection clear | empty the slots, then unlink and walk each former element in index order (`dl-wpf/UIElementCollection.cs:244-273`) | not compared | not compared | WPF (Owner, 3D-OD2) |
-| Content transfer | after the commit, in the change callback: unlink old, detach incoming, link incoming, each with its own checks (`dl-wpf/ContentControl.cs:246-293`) | not compared | not compared | WPF (Owner, 3D-OD3) |
-| Content set to a parented element | `ContentControl` clears its old logical link; the source `Panel.Children` keeps it | reparents with a warning | `SetParent` throws | clear the old link only, as WPF (Owner, review D12, 2D6) |
+| Collection clear | empty the slots, then unlink and walk each former element in index order; a walk guard fails at the first unlink (`dl-wpf/UIElementCollection.cs:244-273`, `dl-wpf/Gen_FrameworkElement.cs:232-248`) | not compared | not compared | WPF (Owner, 3D-OD2, 4D-OD3) |
+| Content transfer | after the commit, in the change callback: unlink old; for ordinary logical content outside templates, WPF detaches incoming content from its current parent, then links it, each with its own checks (`dl-wpf/ContentControl.cs:246-293`; it returns early for `ContentIsNotLogical` and templated content, `:266-280`) | not compared | not compared | WPF, plus the registry check before the detach (Owner, 3D-OD3; 4D1) |
+| Content set to a parented element | `ContentControl` clears its old logical link, with no option to keep it; the source `Panel.Children` keeps it | reparents with a warning | `SetParent` throws | clear the old link only, always, as WPF (Owner, review D12, 2D6, 4D-OD2) |
 | Inheritance | `FrameworkPropertyMetadataOptions.Inherits` | `BindingContext` only | `inherits: true` | `inherits` metadata option |
 | Tree loop | walks fail past `MAX_ELEMENTS_IN_ROUTE` = 4,096 | none | none | same as WPF |
 
@@ -138,11 +144,12 @@ while tests and isolated hosts create their own registry with `PropertyRegistry:
   - `lookup_property(owner_type, name, registry?) -> PropertyInfo?` is the lookup of D5.
 - Call, registry isolation (review D13): owner ids are assigned per registry, so a value from one
   registry means nothing in another. A dependency object belongs to the registry of its owner type.
-  Every operation that combines registry values checks, before it mutates anything, that they share a
-  registry: a property used on an object (typed or erased), a base type, `add_owner`,
-  `override_metadata`, and a logical link made by a direct call, an `ElementCollection` or logical
-  content (for content, before the link stage, after the value is stored; D12, 3D-OD3). The error
-  names both values. `add-routed-events` applies the same rule to event identity,
+  Property operations and direct or collection links reject registry mismatches before mutation:
+  a property used on an object (typed or erased), a base type, `add_owner`, `override_metadata`, and
+  a logical link made by a direct call or an `ElementCollection`. Logical content checks the incoming
+  element's registry after storing the value and unlinking outgoing content, before detaching or
+  linking the incoming element, so a mismatch keeps the completed stages and leaves the incoming
+  element's parent intact (D12, 3D-OD3, 4D1). The error names both values. `add-routed-events` applies the same rule to event identity,
   `add_owner` of events, class-handler registration, instance-handler attachment and raising (every
   route element validated before any handler runs), and `add-property-paths` to qualified path access.
   WPF and Avalonia have one process-wide registry, so this check has no counterpart there; it follows
@@ -263,7 +270,7 @@ attached property. Rejected because a property's value would notify and take par
 - Metadata has a default value (required at registration, optional in an override, D5), a change
   callback, a coercion callback and extension options. MoonBit cannot subclass `PropertyMetadata`
   into `FrameworkPropertyMetadata`, so options are typed values in a list (Call): `inherits(Bool)` and
-  `logical_content(element_of, detach~)` now, and later options such as `AffectsMeasure` and
+  `logical_content(element_of)` now, and later options such as `AffectsMeasure` and
   `BindsTwoWayByDefault` as new option values. `inherits` lives in metadata, as WPF places it, so a
   type can override it.
 - `override_metadata(property, type, metadata)` follows WPF `PropertyMetadata.Merge` and Avalonia: an
@@ -452,7 +459,8 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
 - A logical parent and child belong to the same registry. A cross-registry link fails before the link
   is made, whether made directly, through an `ElementCollection` or through logical content (D2,
   review D13); a direct call or collection edit then changes nothing, and a content transfer keeps
-  the stored value and completed stages (D12, 3D-OD3).
+  the stored value and completed stages and checks the incoming element's registry before it
+  detaches it from a current parent (D12, 3D-OD3, 4D1).
 - Owner, 2026-12-01: tree cycles follow WPF exactly. `add_logical_child` and `insert_logical_child`
   make only WPF's two checks, in `FrameworkElement.ChangeLogicalParent`
   (`src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Generated/FrameworkElement.cs`):
@@ -495,11 +503,14 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   `RemoveLogicalChild`.
 - Order of a tree edit (review D10): the shared nesting guard is entered (D9, 2D12), then validation
   (element types, self-parenting, an existing parent, a walk in progress, the index, the registry); a
-  validation failure leaves the collection and the tree unchanged. Then the old inherited values of
+  pre-edit validation failure leaves state unchanged. Then the old inherited values of
   the affected subtrees are captured, the link is committed so that both sides agree, and only then
   do the inheritance walks and their notifications run. Collection slots follow the order of D12.
   An edit made of several stages (a collection `replace` or `clear`, a content transfer) runs each
-  stage's link change and walk before the next stage starts (D12).
+  stage's link change and walk before the next stage starts (D12). A collection `clear` and a content
+  transfer make the walk-in-progress check in each unlink or link stage, as WPF's
+  `RemoveLogicalChild` and `AddLogicalChild` do (`dl-wpf/Gen_FrameworkElement.cs:184-193, 232-241`),
+  so that check can fail after earlier stages have committed (4D-OD3).
 - Failure semantics (2D9, completing review D10; 3D1): a walk or callback failure returns the first
   error, stops the remaining stages and walks of that edit and keeps the stages already committed, as
   WPF's staged edits do: a `UIElementCollection` replace whose old-element walk throws leaves the old
@@ -518,10 +529,15 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
 
 - `ElementCollection` (WPF `UIElementCollection`, Avalonia `Controls`) is owned by a parent element
   and links or unlinks on add, insert, remove, remove at, replace and clear, in the order of D11. It
-  validates before it changes, so a validation failure leaves the collection and the tree unchanged.
-  A walk or callback failure keeps the stages already committed (D11, 3D1): a failed `replace` can
-  leave the old element in its slot without a parent link, and a failed `clear` leaves the
-  collection empty and the elements after the failing one still linked.
+  validates before it changes, so pre-edit validation failures leave state unchanged. `clear` checks
+  the logical walk guard after emptying slots; if it fails at the first unlink, all logical links
+  remain (4D-OD3), as WPF's `ClearInternal` calls `vc.Clear()` before `ClearLogicalParent(e)`
+  (`dl-wpf/UIElementCollection.cs:259-268`) and `RemoveLogicalChild` throws before unlinking
+  (`dl-wpf/Gen_FrameworkElement.cs:232-248`). The owner's `logical_children` list then still holds
+  the former elements while the collection is empty; that list is deliberate difference 9, since
+  WPF's `Panel` enumerates `this.Children` (`dl-wpfpanel/Panel.cs:143-155`, dotnet/wpf main). A walk or callback failure keeps the stages already committed (D11, 3D1): a failed
+  `replace` can leave the old element in its slot without a parent link, and a failed `clear` leaves
+  the collection empty and the elements after the failing one still linked.
 - Call (review D14): the collection rejects adding, inserting or replacing with an element that is
   already in another slot of it, with an error naming the element and that index, and an element
   with any other logical parent link with the `HasLogicalParent` message, as `Panel.Children` rejects
@@ -544,7 +560,11 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   `ChangeLogicalParent(null)` (`dl-wpf/Gen_FrameworkElement.cs:232-248`). After a walk error the
   collection is empty, the elements already unlinked have no parent, and the later elements keep
   their parent link without a slot (2D9). During the first element's walk callbacks, the later
-  elements still have their parent, as in WPF.
+  elements still have their parent, as in WPF. A `clear` called while a walk iterates the owner's
+  children follows WPF too (Owner, 4D-OD3): `ClearInternal` empties the slots before the first
+  `ClearLogicalParent`, and `RemoveLogicalChild` throws `CannotModifyLogicalChildrenDuringTreeWalk`
+  before it unlinks (`dl-wpf/UIElementCollection.cs:259-268`, `dl-wpf/Gen_FrameworkElement.cs:238-241`),
+  so the call fails at the first unlink with the slots empty and every logical link in place.
 - Unlinking by a collection follows 2D8: removing or replacing a slot unlinks its element only when
   the collection's owner is still its logical parent, so a slot left behind by a direct
   `remove_logical_child` or a content transfer (below) is removed without touching the element's
@@ -552,10 +572,12 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
 - The `logical_content` metadata option makes a property's element value a logical child, as
   `ContentControl.Content`. It takes a function from `T` to an optional dependency object (Call,
   because values are typed).
-- Owner, 2026-12-01 (review D12 option A, wording corrected by 2D6): `detach` defaults to true, as
-  WPF `ContentControl.OnContentChanged` (`dl-wpf/ContentControl.cs:259-293`), which detaches incoming
-  content from its previous parent through `LogicalTreeHelper.RemoveLogicalChild`
-  (`dl-wpf/LogicalTreeHelper.cs:384-399`), clearing that parent link only. A source
+- Owner, 2026-12-01 (review D12 option A, wording corrected by 2D6; 4D-OD2): logical content always
+  detaches incoming content from its current logical parent, as WPF `ContentControl.OnContentChanged`
+  (`dl-wpf/ContentControl.cs:259-293`), which tests `logicalParent != null` and removes the content
+  through `LogicalTreeHelper.RemoveLogicalChild` (`dl-wpf/LogicalTreeHelper.cs:384-399`), clearing
+  that parent link only. WPF has no option to keep the old link, so the option has no `detach`
+  argument (Owner, 4D-OD2, removing the `detach: false` mode of review D12). A source
   `ElementCollection` keeps its slot, and a source content property keeps its value, as WPF leaves
   `Panel.Children` and the old `Content`. A content property can unlink only the child it holds, and
   only while it is that child's parent (2D8).
@@ -566,21 +588,25 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   values, so a coercion result is what gets linked. When the effective content changes, the value
   is committed, then three stages run in WPF's order (`:259-293`), each a complete tree edit with its
   own checks and walk:
-  1. unlink the old content as `remove_logical_child` does: the walk-in-progress check on the
-     receiver, then the unlink only if the receiver is still its parent, then its subtree walk
-     (`dl-wpf/Gen_FrameworkElement.cs:232-248`);
-  2. with `detach`, if the incoming element has another logical parent, remove it from that parent
-     as `remove_logical_child` called on that parent does, with that parent's walk-in-progress check,
-     then walk its subtree;
+  1. if there is old content, unlink it as `remove_logical_child` does: the walk-in-progress check
+     on the receiver first, whether or not the receiver still parents the old content, then the
+     unlink only if the receiver is still its parent, then its subtree walk
+     (`dl-wpf/Gen_FrameworkElement.cs:232-248`: the guard at `:238-241` precedes the ownership test
+     at `:245`; 4D5);
+  2. if the incoming value is an element, check its registry against the receiver's (D2; 4D1), so
+     that a mismatch fails before any detach and leaves its current parent intact; then, if it has
+     any logical parent, including the receiver itself, remove it from that parent as
+     `remove_logical_child` called on that parent does, with that parent's walk-in-progress check,
+     then walk its subtree (`dl-wpf/ContentControl.cs:269-287` tests `logicalParent != null`; 4D5);
   3. link the incoming element as `add_logical_child` does, with its checks (a walk in progress over
      the receiver, `HasLogicalParent`, `CannotBeSelfParent`, the registry; a non-element is ignored),
      then walk its subtree (`dl-wpf/Gen_FrameworkElement.cs:184-207, 296-307`).
   Nothing is checked before the commit. A stage error returns the first error, skips the later
   stages and the rest of that notification, and keeps the value and the completed stages (2D9).
-  With `detach: false` stage 2 is skipped, so an incoming element that has another parent fails
-  stage 3 with the `HasLogicalParent` message after the value is stored. Call: the stages run first
-  in the notification, before the property's metadata change callbacks and object change handlers,
-  because in WPF they are the callback of the registering `ContentControl` metadata, which a derived
+  WPF has no registry check (deliberate difference 1); placing it before the detach keeps the
+  isolation rule of D2 that a cross-registry operation changes no link of the other registry. Call:
+  the stages run first in the notification, before the property's metadata change callbacks and
+  object change handlers, because in WPF they are the callback of the registering `ContentControl` metadata, which a derived
   override's callbacks follow (D6).
 
 ### D13. Property value inheritance (Owner research, algorithm Call)
@@ -680,8 +706,10 @@ that follow MAUI and Avalonia and the Owner differences O1 to O3 below.
    are per registry, operations that mix values of two registries fail (D2).
 2. **Nesting limit.** WPF's `DependencyObject` has a nested-operation check with a maximum of 153,
    but it is compiled out (`// #define NESTED_OPERATIONS_CHECK`, `src/wpf_DO.cs:4, 1240-1248,
-   3462`), so WPF nests without a limit until the stack runs out (3D3). A stack overflow cannot be
-   recovered from on wasm, so nested property mutations (validators, comparators and coercion
+   3462`), so WPF nests without a limit until the stack runs out (3D3), and .NET then terminates the
+   process by default: a `StackOverflowException` cannot be caught
+   ([StackOverflowException remarks](https://learn.microsoft.com/dotnet/api/system.stackoverflowexception#remarks); 4D7).
+   A stack overflow cannot be recovered from on wasm either, so nested property mutations (validators, comparators and coercion
    callbacks included), tree edits that run inheritance callbacks, and the routed event raises of
    `add-routed-events`, stop at `nesting_limit` (256, provisional) with an error.
 3. **Typed properties and erased values.** WPF stores `object` values; MoonBit has no `Any` type, so
@@ -706,7 +734,9 @@ that follow MAUI and Avalonia and the Owner differences O1 to O3 below.
    could call (D4 rejects a trait object), so the tree stores each element's logical children. After a
    direct `remove_logical_child` or a content transfer, an `ElementCollection` slot can therefore hold
    an element that its owner's `logical_children` no longer lists, where WPF would still enumerate it
-   (D11, D12, 2D6, 2D8, 2D17).
+   (D11, D12, 2D6, 2D8, 2D17). Conversely, after a `clear` whose walk guard fails at the first
+   unlink, `logical_children` still lists the former elements of an empty collection, where WPF's
+   `Panel.LogicalChildren` enumerates the empty `this.Children` (`dl-wpfpanel/Panel.cs:143-155`).
 
 Two further choices are not forced by MoonBit; they follow MAUI and Avalonia, which agree against WPF
 (2D17, 2D-R1):
@@ -729,9 +759,13 @@ them with the differences above.
 - **O1. Notification below an element that starts supplying.** In "Eligible intermediate element at
   its default", `Root` sets a local value equal to the default. WPF starts the walk, because the
   base value source changed (`wpfsrc/DependencyObject.cs:1519-1521`), and stops at `Middle`, whose
-  value did not change (`dl-wpf/PresentationFramework_System_Windows_TreeWalkHelper.cs:1050-1064`);
-  `Leaf` then reads 12 without a notification. Here `Middle` stores an inherited entry, the walk
-  continues, and `Leaf` reads 12 and notifies one change from 14 to 12.
+  value did not change (`dl-wpf/PresentationFramework_System_Windows_TreeWalkHelper.cs:1050-1064`).
+  The set can make `Root` a self-inheritance parent (`wpfsrc/DependencyObject.cs:3183-3190`), but
+  the pruned walk leaves `Leaf`'s inheritance-parent pointer as the last tree change set it
+  (`:2957-2978`). WPF sends no `Leaf` notification: `Leaf` reads 12 if its existing pointer reaches
+  `Root`, or keeps its default 14 if it has no inheritance parent (`:234-249`) (4D6). Here `Middle`
+  stores an inherited entry, the walk continues, and `Leaf` reads 12 and notifies one change from 14
+  to 12.
 - **O2. Attach across an element with inheritance disabled.** In that scenario `Leaf` reads 12 here
   and notifies nothing. In WPF its read depends on whether `Middle` is a self-inheritance parent:
   if it is not, `Leaf`'s inheritance parent becomes `Middle`'s inheritance parent and `Leaf` reads
@@ -850,3 +884,16 @@ The verification pass of 2026-12-01 for this change, with the Owner's answers of
 | 3D-OD2 `clear` one element at a time (Owner, A) | D12 | Element collection edit order ("Walk error during clear") | 6.2 |
 | 3D-OD3 content transfer in WPF order (Owner, A) | D12 | Logical content property; Logical content transfer order; Registry of linked elements | 5.2, 6.2 |
 | 3X3 identity APIs and handler tokens | D2, D10 | Identity accessors ("Erased keys as table keys"); Change handler tokens ("Minted tokens", "Token of another object") | 2.3, 3.4 |
+
+The fourth delta check of 2026-12-01 for this change, with the Owner's decisions of the same day.
+Findings 4D3 and 4D4 asked for Owner decisions, answered by 4D-OD2 and 4D-OD3.
+
+| Item | Decision | Requirements | Tasks |
+| --- | --- | --- | --- |
+| 4D1 registry checked before the content detach | D2, D11, D12 | Registry of linked elements ("Content from a parent in another registry"); Logical content transfer order | 5.2 |
+| 4D2 pruning needs value and supplying status unchanged | D13 | Equal inherited values do not notify; Re-evaluation on reparenting ("Equal intermediate element starts supplying on attach") | 6.1, 6.2 |
+| 4D-OD2 no `detach: false` mode (Owner) | D6, D12 | Logical content property | 4.1, 5.2 |
+| 4D-OD3 guarded `clear` follows WPF (Owner) | D11, D12 | Element collection edit order ("Failed clear during a walk") | 5.2, 6.2 |
+| 4D5 detach from any parent, guard before ownership | D12 | Logical content transfer order ("Incoming element already linked to the receiver", "Guarded receiver without its old content") | 6.2 |
+| 4D6 O1 WPF read of `Leaf` | Owner differences O1 | none | none |
+| 4D7 context and difference 2 wording | Context; difference 2 | none | none |

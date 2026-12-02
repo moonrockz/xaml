@@ -34,8 +34,8 @@ name the source itself. An indexer SHALL follow a segment with or without a `.` 
 A segment in parentheses SHALL name a member by owner type, as `(Owner.Member)` or
 `(prefix:Owner.Member)`, split at the last `.`. The parser SHALL resolve the owner, then the member
 along the owner's base chain: a dependency property, attached or not, first, then a plain property of
-an owner-type registration, nearest first. A parenthesized name without a `.` SHALL be an unqualified
-name made of the text between the parentheses, inner white space kept, as in WPF.
+an owner-type registration, nearest first. A parenthesized name without a `.` SHALL be the unqualified
+name between the parentheses verbatim, even when empty or white space, as in WPF.
 
 #### Scenario: Parenthesized simple name
 - **WHEN** `(Width)` is parsed
@@ -79,7 +79,7 @@ name made of the text between the parentheses, inner white space kept, as in WPF
 
 #### Scenario: Empty parenthesized name
 - **WHEN** `()` and `( )` are parsed
-- **THEN** each fails with an empty segment diagnostic that covers the parentheses
+- **THEN** the first path has one property segment with the empty name and the second one property segment named ` `, and neither is a diagnostic
 
 ### Requirement: Path identity and spelling
 
@@ -176,11 +176,11 @@ indexer segments or the two-sided trim of a typed value removes it.
 
 ### Requirement: Typed indexer arguments
 
-Only an unescaped `(` at the start of an argument SHALL open a type, ended by the first unescaped `)`.
-`(Type)value` with a nonempty `value` SHALL be typed when the resolver finds `Type`, and the parser
-SHALL trim `value` at both ends, escaped white space included, and convert it. Not found SHALL keep
-the text `(Type)value`. A resolver error and a conversion failure SHALL be diagnostics. A nonnumeric
-`(Name)` alone SHALL be literal text; `()` SHALL add nothing to the value text.
+Only an unescaped `(` starting an argument SHALL open a type, ended by the first unescaped `)`.
+`(Type)value` with nonempty `value` SHALL be typed when `Type` resolves, `value` trimmed at both ends
+(escaped white space included) and converted; else the text `(Type)value`. Resolver and conversion
+failures SHALL be diagnostics. A nonnumeric `(Name)` alone stays literal. `()` SHALL stay in single
+literal arguments Avalonia and MAUI both accept verbatim; otherwise the argument is WPF's value text.
 
 #### Scenario: Typed argument
 - **WHEN** `Items[(sys:Int32)42]` is parsed with a resolver that maps `sys:Int32` to an integer argument type
@@ -216,7 +216,15 @@ the text `(Type)value`. A resolver error and a conversion failure SHALL be diagn
 
 #### Scenario: Empty parentheses
 - **WHEN** `Items[()]` and `Items[()x]` are parsed
-- **THEN** the first indexer has one empty untyped argument and the second the untyped argument `x`, as in WPF, and the resolver is not asked for a type
+- **THEN** the first indexer has the untyped argument `()` and the second the untyped argument `()x`, as Avalonia and MAUI read them, and the resolver is not asked for a type
+
+#### Scenario: Empty parentheses before white space
+- **WHEN** `Items[() x]` is parsed
+- **THEN** the indexer has the untyped argument ` x`, WPF's value text, because Avalonia rejects the argument and MAUI keeps `() x`, and the resolver is not asked for a type
+
+#### Scenario: Empty typed value
+- **WHEN** `Lookup[(sys:String)^ ]` is parsed with a resolver that maps `sys:String` to a string argument type
+- **THEN** the argument is typed with the empty retained text, and its converter receives the empty text, because the escaped space makes the value text nonempty and the two-sided trim removes it
 
 ### Requirement: Syntax diagnostics
 
@@ -273,11 +281,11 @@ before the prefix is split off.
 
 ### Requirement: Printing round trip
 
-Printing SHALL give text that parses, with a resolver that resolves the same names, to an equal path.
-`print` SHALL keep spellings; `print_with` SHALL take each declaring owner's and argument type's text
-from a namer. Printing SHALL escape indexer characters the parser would interpret, edge white space
-included, and SHALL print a sole empty argument as `[ ]`. A plain segment SHALL be bare whenever the
-bare form reparses as the same plain segment, and parenthesized only when needed.
+Printing SHALL give text that parses, with a resolver for the same names, to an equal path. `print`
+SHALL keep spellings; `print_with` SHALL take owner and argument type texts from a namer. Printing
+SHALL escape indexer characters the parser would interpret, edge white space included, print a sole
+empty argument as `[ ]` and an empty typed value with one escaped space after the type prefix. A
+plain segment SHALL be bare unless only parentheses keep it the same segment.
 
 #### Scenario: Escaped argument printed
 - **WHEN** the path parsed from `Lookup[a^,b]` is printed
@@ -301,7 +309,15 @@ bare form reparses as the same plain segment, and parenthesized only when needed
 
 #### Scenario: Empty arguments printed
 - **WHEN** the paths parsed from `Items[ ]`, `Items[()]` and `Items[,]` are printed
-- **THEN** the texts are `Items[ ]`, `Items[ ]` and `Items[,]`, and each parses to an equal path
+- **THEN** the texts are `Items[ ]`, `Items[^(^)]` and `Items[,]`, and each parses to an equal path
+
+#### Scenario: Empty typed value printed
+- **WHEN** the path parsed from `Lookup[(sys:String)^ ]` is printed
+- **THEN** the text is `Lookup[(sys:String)^ ]`, not `Lookup[(sys:String)]`, and parsing it gives an equal path with a typed argument
+
+#### Scenario: Empty parenthesized names printed
+- **WHEN** the paths parsed from `()` and `( ).Width` are printed
+- **THEN** the texts are `()` and `( ).Width`, and each parses to an equal path
 
 #### Scenario: Typed argument with escaped spaces printed
 - **WHEN** the path parsed from `Lookup[(sys:String)^ key^ ]` is printed
@@ -627,7 +643,7 @@ On a notification for segment k, the observer SHALL re-read its receivers from t
 delivering, compare them by receiver identity, and rebuild from the first changed receiver, else
 from segment k, re-reading that member even after a failed read. A subscription SHALL be reused only
 while it watches the same receiver identity; others SHALL be removed and their notifications
-ignored. At entry to each callback the result SHALL equal a fresh `get`.
+ignored. The callback result SHALL follow the Observed result matches evaluation requirement.
 
 #### Scenario: Intermediate change
 - **WHEN** `Child.Width` is observed, the `Border`'s `Child` is replaced by a `Panel` with `Width` = 30, and then the old `Panel`'s `Width` changes
@@ -675,15 +691,19 @@ segment index and reason.
 
 ### Requirement: Observed result matches evaluation
 
-At entry to each callback, the delivered result SHALL be equal, by the observer's equality rule, to
-a fresh evaluation of the path on the same source. For a path with no unwatched segment, once every
-relevant notification of a change has reached the observer, the last delivered result SHALL also
-equal a fresh evaluation. A notification skipped because an earlier handler raised is outside this
-guarantee.
+With stable reads, at entry to each callback the delivered result SHALL equal, by the observer's
+equality rule, a fresh evaluation. For a path with no unwatched segment, once every path-affecting
+change is reported, receiver replacement included, the last delivered result SHALL equal a fresh
+evaluation. A silent replacement, or a notification skipped because a handler raised, can leave the
+observer stale until another notification reaches it.
 
 #### Scenario: Random changes
-- **WHEN** random sequences of changes to intermediate values, leaf values and indexer collections are applied to an observed, fully watched path, some of them from inside the callback or from change callbacks of intermediate properties
-- **THEN** at entry to each callback, and after each change has finished, the last delivered result equals a fresh `get`, on wasm, wasm-gc, js and native
+- **WHEN** random sequences of changes to intermediate values, leaf values and indexer collections are applied to an observed, fully watched path whose getters give stable reads, some of them from inside the callback or from change callbacks of intermediate properties, and every change that affects the path is reported
+- **THEN** at entry to each callback, and after each reported change has finished, the last delivered result equals a fresh `get`, on wasm, wasm-gc, js and native
+
+#### Scenario: Silent receiver replacement
+- **WHEN** `Child.Width` is observed on a `Border` whose dependency property `Child`, with an equality that compares panels by `Width`, holds panel A with `Width` = 10; `Child` is set to the distinct panel B with `Width` = 10, which does not notify; B's `Width` then changes to 40; and A's `Width` then changes to 70
+- **THEN** the replacement and B's change deliver nothing, and A's change makes the observer re-read `Child`, re-target to B and deliver 40
 
 #### Scenario: Notification skipped by a raising handler
 - **WHEN** `Child.Width` is observed with `Width` = 10, a change handler added to the `Panel` before the observer subscribed raises when `Width` becomes 20, and `Width` is set to 20 and then to 25

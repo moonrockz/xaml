@@ -43,9 +43,9 @@ no XAML serializer.
 | XAML member to dependency property | CLR wrapper or `Get`/`Set` accessors calling `SetValue`; `WpfMemberInvoker` | `BindableProperty` found by naming convention | `AvaloniaProperty` found by the compiler | Registered mapping with two conversions (D2) |
 | Attached properties in XAML | Static `GetX`/`SetX`; target type from the accessor parameter; set on the receiving object | Static `GetX`/`SetX` on the receiving object | Registered attached property set on the receiving object | Registered attached member with an optional target type, set through the receiving object's link (D7) |
 | Which values are saved | `[DefaultValue]` and `ShouldSerialize<Name>(DependencyObject)` first; otherwise `ShouldSerializeProperty` → `ContainsValue`: local or current value | No serializer | No serializer | The mapping's should-serialize check: `read_local_value` present and any user check agrees; no foundation default (D5) |
-| Saved value | `ReadLocalValue`; expressions as markup extensions or current value | — | — | `read_local_value`; no expressions yet (D5) |
-| Read-only collections | Content visibility, `ShouldSerialize` and a nonempty effective value; writes `ReadLocalValue`, else the default (`ElementMarkupObject`) | — | — | Nonempty effective value and the dependency-property check; writes `read_local_value` (D5) |
-| Attached values saved | `APCustomTypeDescriptor` over `GetLocalValueEnumerator`, leaving out direct and internal properties (`DependencyPropertyKind`), whatever the receiver's type | — | — | `local_values` restricted to mapped attached members, merged into the attached member store, one entry per property, whatever the receiver's type (D6) |
+| Saved value | `ReadLocalValue`; expressions as markup extensions or current value | — | — | Instance mappings: the save reader's `read_local_value`; attached mappings: the merged attached-store entry from `local_values`; no expressions yet (D5, D6) |
+| Read-only collections | Loading appends to `GetValue`; saving needs content visibility, `ShouldSerialize` and a nonempty effective value, and writes `ReadLocalValue`, else the default (`ElementMarkupObject`) | — | — | Loading appends to `get_value`; saving needs a nonempty effective value and the dependency-property check, and writes `read_local_value` (D5) |
+| Attached values saved | `APCustomTypeDescriptor` with its default `Valid \| SetValues` filter: attached properties that can attach or that the object `ContainsValue`, kept by `ShouldSerializeValue`; named `OwnerType.Name` + `.` + `Name`, whatever the receiver's type | — | — | `local_values` restricted to mapped attached members whose registering owner has a mapping, merged into the attached member store, one entry per property, whatever the receiver's type (D6) |
 
 ## Goals / Non-Goals
 
@@ -88,9 +88,9 @@ foundation default (D5). Text is converted to `XamlValue` first by the member's 
 - `schema` provides ready-made conversion pairs for the XAML language primitives over the shared
   value keys (task 2.5), so a member of type `x:Int32` mapped to `DependencyProperty[Int]` needs no
   hand-written conversion.
-- An attached mapping (D7) also declares `value_type`, a getter that reads `read_local_value` through
-  the receiving object's link, an optional `target_type` and, when its declaring type declares no
-  link, an optional dependency owner type (D6).
+- An attached mapping (D7) also declares `value_type`, a getter that reads `get_value` through the
+  receiving object's link (D5; saving reads `local_values`, D6), an optional `target_type` and, when its declaring type declares no
+  link, the dependency owner type, which such a declaring type must supply (D6).
 
 Alternative: dependency properties store `XamlValue`. Rejected because object handles compare by
 identity unless each type supplies an equality, and because the dependency system must be usable
@@ -198,17 +198,26 @@ and Avalonia accept `{x:Null}` for object-typed properties, so null is represent
   mapped to a read-only scalar dependency property has no setter, as a WPF read-only property has no
   public CLR setter, so setting it is the foundation's "member without a setter" error, which names the
   target type, the member and the range; `set_with_key` is never used.
-- Getters: every mapping's getter, writable or a read-only collection or dictionary, returns
-  `read_local_value` when it is present, else `get_value`, so a get object reaches an existing
-  collection. WPF's `WpfMemberInvoker.GetValue` reads `GetValue(dp)` (`dl-wpf/WpfMemberInvoker.cs:44-62`);
-  the local value is preferred here because it is the value `XamlWriter.Save` writes
-  (`wpfsrc/ElementMarkupObject.cs:777-819`). The two differ only when coercion replaces the value.
-- Read-only collections and dictionaries (Call, following System.Xaml): loading appends items to the
-  existing per-instance collection or dictionary that the getter returns, through the foundation's
-  get-object rules (`GetObject`, then `x:_Items`); assigning a replacement is the "member without a
-  setter" error. `add-dependency-object` has no per-instance default factory, so a type that owns
-  such a collection sets it in its constructor through the read-only key; a metadata default would
-  be one instance shared by every object.
+- Getters and save readers (Owner 2026-12-01, decision 4): every mapping's getter, writable or a
+  read-only collection or dictionary, returns `get_value`. System.Xaml's object writer reads a get
+  object's instance with `Runtime.GetValue` (`wpfsrc/XamlObjectWriter.cs:296-308`), WPF's schema
+  members use `WpfMemberInvoker` (`wpfsrc/WpfXamlMember.cs:240-243`), and its `GetValue` reads
+  `GetValue(dp)` (`dl-wpf/WpfMemberInvoker.cs:44-62`). Instance mappings use the foundation's
+  `save_reader?` (its task 2.10) with a save reader that returns `read_local_value`; the object reader
+  (its task 8.3) writes that value instead of the getter's, as `XamlWriter.Save` writes
+  `ReadLocalValue` (`wpfsrc/ElementMarkupObject.cs:777-819`). The two differ only when coercion
+  replaces the value. Attached mappings register no save reader: they save the merged attached-store
+  entry (D6), whose value already comes from `local_values`, and the foundation writes an
+  attached-store entry's value while its default comparison reads the getter, as System.Xaml does
+  (`wpfsrc/XamlObjectReader.cs:927, 1893`; `add-xaml-foundation` "Save readers").
+- Read-only collections and dictionaries (Owner 2026-12-01, decision 4, following WPF): loading
+  appends items to the existing per-instance collection or dictionary that the getter returns, the
+  effective value, through the foundation's get-object rules (`GetObject`, then `x:_Items`);
+  assigning a replacement is the "member without a setter" error. When coercion makes the effective
+  value another collection, the items go to that collection and the local one is unchanged.
+  `add-dependency-object` has no per-instance default factory, so a type that owns such a collection
+  sets it in its constructor through the read-only key; a metadata default would be one instance
+  shared by every object.
 - Diagnostics: a failed `(XamlValue) -> T` conversion and a `set_value` failure are load errors that
   name the member, the input value, its source range and the reason (the conversion error or the
   property system's message). The input value is the `XamlValue` after any text conversion, so a
@@ -236,8 +245,8 @@ and Avalonia accept `{x:Null}` for object-typed properties, so null is represent
   (`wpfsrc/ElementMarkupObject.cs:95-123`) and writes `ReadLocalValue`, falling back to the default
   when it is unset (`:777-819`); `WpfMemberInvoker.ShouldSerializeValue` returns false when
   `ShouldSerializeProperty` is false (`dl-wpf/WpfMemberInvoker.cs:103-114`). Here the saved container
-  is the getter's value, `read_local_value`; the default fallback is never reached, because the
-  check requires a local value.
+  is the save reader's value, `read_local_value`, while the emptiness test reads the effective value;
+  the default fallback is never reached, because the check requires a local value.
 - Out of scope: the `[DefaultValue]` comparison and a `ShouldSerialize<Name>(DependencyObject)` method
   that decides alone, which WPF runs before the dependency-property test. Also deferred:
   `ElementMarkupObject.ShouldSerialize` calls `ShouldSerializeX` overloads that take the
@@ -247,13 +256,18 @@ and Avalonia accept `{x:Null}` for object-typed properties, so null is represent
 
 ### D6. Attached dependency properties on save (Call, following WPF; Owner 2026-12-01 for receivers outside `target_type`)
 
-With the `SetValues` filter, WPF `APCustomTypeDescriptor.GetProperties` walks
-`GetLocalValueEnumerator` and leaves out direct and internal properties (`DependencyPropertyKind`,
-`wpfsrc/APCustomTypeDescriptor.cs:102-118`). D6 follows `GetLocalValueEnumerator` restricted to
-mapped attached members: a property with no XAML attached member has no name to write (deliberate
-difference 1). A linked XAML type gets the foundation's attached member store
-(`IAttachedPropertyStore` counterpart), which walks `local_values` and lists the remaining entries
-with the converted value.
+The legacy writer lists properties with `TypeDescriptor.GetProperties(_instance)` and no filter
+attribute (`wpfsrc/ElementMarkupObject.cs:95`), so `APCustomTypeDescriptor.GetProperties` uses its
+default filter `Valid | SetValues` (`wpfsrc/APCustomTypeDescriptor.cs:69`) and takes its general
+path, not the `SetValues`-only shortcut over `GetLocalValueEnumerator` (`:102-119`): an attached
+property is included when it can attach to the object or the object `ContainsValue` it (`:129-154`),
+and a non-attached one when it is set and neither direct nor internal (`:156-162`). The writer keeps
+a property only when `ShouldSerializeValue` agrees (`wpfsrc/ElementMarkupObject.cs:280`), which
+requires `ShouldSerializeProperty` (`wpfsrc/DependencyObjectPropertyDescriptor.cs:139-142`, D5). D6
+walks `local_values` restricted to mapped attached members: a property with no XAML attached member
+has no name to write (deliberate difference 1). A linked XAML type gets the foundation's attached
+member store (`IAttachedPropertyStore` counterpart), which walks `local_values` and lists the
+remaining entries with the converted value.
 
 - A direct instance mapping on the target type suppresses every attached alias of the same property,
   even when the direct member itself is omitted (for example by a should-serialize veto). The direct
@@ -261,26 +275,34 @@ with the converted value.
   type's registered store cannot restore an alias that the direct member omitted.
 - Each remaining property is listed once, under its canonical attached member. An attached mapping
   records the dependency owner type it declares for: the declaring XAML type's declared link
-  (`declared_dependency_owner()`) when it has one, else an owner type given explicitly at
-  registration; an explicit owner on a declaring type that declares a link is a `build()` error that
-  names the type and the member. The canonical member is the first registered mapping of the
-  property whose recorded owner equals `PropertyInfo::owner_type()` by `OwnerType` equality; without
-  one, the first mapping registered for the property. WPF names an attached property
+  (`declared_dependency_owner()`) when it has one, else an owner type that the registration must give
+  explicitly. An explicit owner on a declaring type that declares a link, and a missing one on a
+  declaring type that declares none, are `build()` errors that name the type and the member. The
+  canonical member is the first registered mapping of the property whose recorded owner equals
+  `PropertyInfo::owner_type()` by `OwnerType` equality. WPF names an attached property
   `OwnerType.Name` + `.` + `Name` (`wpfsrc/DependencyObjectPropertyDescriptor.cs:51-56`), and an
   `add_owner` alias shares the property's identity, so without the recorded owner the saver could
   not tell which declaring type registered it.
+- Owner 2026-12-01 (decision 5): a property with no mapping that records its registering owner has
+  no canonical member and is omitted as unmapped, even when an `add_owner` alias is mapped; no alias
+  stands in for the owner's name (deliberate difference 1).
 - Read-only scalar attached properties are skipped, as on direct members (D5).
 - Owner 2026-12-01 (3I-OD1 A, following WPF): a value set on a receiver outside the mapping's
-  `target_type` (possible through `set_value` in code) is written. With the `SetValues` filter, WPF
-  includes every locally set property that is neither direct nor internal and consults
-  `CanAttachProperty` only for other filters (`wpfsrc/APCustomTypeDescriptor.cs:102-118`, `:143-147`).
-  Loading the output then fails at the attached member's target check (D7), so save-then-load is not
-  guaranteed for such values (D8).
+  `target_type` (possible through `set_value` in code) is written. Under the legacy writer's default
+  filter, an attached property that cannot attach to the object is still included when the object
+  `ContainsValue` it (`wpfsrc/APCustomTypeDescriptor.cs:143-154`). Loading the output then fails at
+  this change's target check (D7), so save-then-load is not guaranteed for such values (D8). WPF's
+  own loader has no such check on this path: `WpfMemberInvoker.SetValue` calls `SetValue` for a
+  member with a dependency property (`dl-wpf/WpfMemberInvoker.cs:20-29`).
 - Entries are deduplicated by registry and property identity (`PropertyInfo` `Eq` and `Hash`). They
   are merged with the attached member store that the type already registers, if any; on a collision
   with an entry of that store for the same member, the dependency-property value wins. The
   foundation writes each merged entry that resolves to an eligible attached member, applying its
   default value and should-serialize rules (`add-xaml-foundation` "Attached members on save").
+- An entry that only the registered store lists for a mapped attached property, with no local value
+  of that property on the receiver, reaches the mapping's should-serialize check, which requires
+  `read_local_value` (D5), and is left out, as WPF writes a dependency property only when
+  `ShouldSerializeProperty` holds (`wpfsrc/DependencyObjectPropertyDescriptor.cs:139-142`).
 
 ### D7. Attached mappings resolve through the receiving object (Call, following all three)
 
@@ -288,7 +310,8 @@ WPF registers attached properties on static owners such as `TextOptions`, System
 takes an attached member's target type from the accessor's parameter, and MAUI and Avalonia set
 `Grid.Row` on the receiving child. So an attached mapping declares `value_type`, a getter and an
 optional `target_type`, and its declaring type needs no link; a declaring type without a declared
-link may give the owner type that D6 records. `build()` fails when `target_type`
+link must give the owner type that D6 records, and `build()` fails without it, naming the type and
+the member. `build()` also fails when `target_type`
 names a type that is not registered in the schema context, naming the member and the type, and when a
 linked `target_type`'s owner type and the property come from different registries, naming the type,
 the member and both registry ids (D3). Without
@@ -307,8 +330,11 @@ the property's equality, each dependency-property assignment that `save` writes 
 `read_local_value`. Graph equality holds only when constructors, setters and property-changed
 callbacks keep the serialized assignments until the end of loading; a callback that clears or
 replaces another serialized property depends on member order and is outside the guarantee. Text
-members are emitted by ordinal name (`add-xaml-foundation` "Member order"), so a changed callback of
-`Minimum` that clears `Maximum` undoes the earlier `Maximum` assignment. A saved current value is
+members are emitted by ordinal name (`add-xaml-foundation` "Member order"). The test fixture is a
+synthetic type `RangeProbe` whose `Minimum` has the metadata default 0 and a changed callback that
+clears the local `Maximum`: code sets `Minimum` to 2 and then `Maximum` to 10, so both are local
+before saving; the saved text writes `Maximum` before `Minimum`, and on reload changing `Minimum`
+from 0 to 2 undoes the earlier `Maximum` assignment. A saved current value is
 applied with `set_value`, so it reloads as a local value. An attached value on a receiver outside
 its member's `target_type` is saved (D6) but fails to load, so it is outside the guarantee.
 Properties that `save` leaves out (read-only scalars set through their key, inherited and default
@@ -320,7 +346,10 @@ Each is forced by MoonBit:
 
 1. Registered mappings and conversions instead of CLR wrappers and reflection (D2, D3), including
    the optional target type that an attached mapping declares instead of the accessor's parameter
-   type (D7), and the restriction of saved attached properties to mapped members (D6).
+   type (D7), and the restriction of saved attached properties to mapped members (D6). WPF writes
+   every attached property under its registering owner's CLR name (D6); here a property whose
+   registering owner has no mapping has no name to write and is omitted, with no alias fallback
+   (Owner 2026-12-01, decision 5).
 2. `AnyValue` with value keys instead of `object` (D4).
 3. A registered should-serialize check that can only veto stands in for the virtual
    `DependencyObject.ShouldSerializeProperty` and for the `ShouldSerializeX` overloads that take the
@@ -340,7 +369,8 @@ extension, else its current value) applies.
   `LocalValueEnumerator` copies entries; saving is not a hot path.
 - [Concurrent drafts of `add-xaml-foundation` and `add-dependency-object`] → This design uses the
   names those drafts define (`TypeConverter`, `ObjectKey`, attached member store, should-serialize
-  check, base view, get-object rules, `SchemaContext`, `SchemaContextBuilder`, `get_value`,
+  check, base view, get-object rules, `save_reader?`, `SchemaContext`,
+  `SchemaContextBuilder`, `get_value`,
   `read_local_value`, `local_values`, `RegistryId`, `DependencyObject::registry_id()`,
   `PropertyInfo`); its tasks adapt to later renames.
 - [Inherited links depend on the foundation's object keys and base views] → Tasks 1.2 and 2.1 test a
@@ -356,5 +386,7 @@ longer contains them.
 
 ## Change dependencies
 
-Depends on `add-xaml-foundation` and `add-dependency-object`. `add-routed-events` and
+Depends on `add-xaml-foundation` and `add-dependency-object`. From `add-xaml-foundation` tasks 3.1
+and 3.2 use the foundation's `save_reader?` (task 2.10) and object-reader support (task 8.3), so
+instance mappings write `read_local_value` while the getter returns `get_value` (D5). `add-routed-events` and
 `add-property-paths` depend on this change for their XAML parts.

@@ -12,10 +12,15 @@ Unless a scenario says otherwise, the root element of each fixture declares `xml
 
 ### Requirement: Type converter registration
 
-A member, an attached member or a type SHALL be able to register a type converter that exposes
-capability checks and conversions in both directions: whether it converts from a source type and the
-conversion, and whether it converts to a destination (text or a markup extension) and the conversion.
-Each operation SHALL receive the service context. Saving SHALL use the output operations.
+A member, an attached member or a type SHALL be able to register a type converter with capability
+checks and conversions in both directions: from a source type, and to a destination (text or a
+markup extension). Loading and saving SHALL pass the service context to each operation and saving
+SHALL use the output operations. `convert_from` and the capability checks SHALL accept an absent
+context, as WPF's `PropertyPath` passes none for typed indexer arguments (`add-property-paths`).
+
+#### Scenario: Conversion without a context
+- **WHEN** `x:Int32`'s built-in converter is called with `convert_from` and no context on the text `"7"`, and a registered converter that needs `resolve_prefix` and raises when its context is absent is called the same way
+- **THEN** the first gives the Int32 value 7, and the second fails with a conversion error that names its type and carries the converter's message
 
 #### Scenario: Converter in both directions
 - **WHEN** `Thickness` registers a converter that converts from text `"1,2,3,4"` and to text, and a `Thickness` value of 1, 2, 3 and 4 is converted to text

@@ -174,19 +174,23 @@ nodes, its span and `LoadSettings.event_handlers`; `add-routed-events` supplies 
 
 ### Requirement: Event values
 
-The object writer SHALL pass an event member's value node unchanged to the member's `EventAdder` and
-SHALL state nothing about handler-name syntax (Owner, 2026-12-01). It SHALL NOT convert, trim,
-construct or evaluate an event member's content: at the end member it passes the member's top-level
-nodes in order, a nested object as its `StartObject` or `GetObject` node with its subtree skipped, and
-no node for an empty member. Handler-name rules belong to `add-routed-events`.
+The object writer SHALL pass an event member's nodes unchanged to its `EventAdder` and SHALL NOT
+convert, trim, construct or evaluate them (Owner, 2026-12-01): at the end member it calls the adder
+once with the top-level nodes in order, each with its own span, a nested object as its `StartObject`
+or `GetObject` node with its subtree skipped, and no node for an empty member. Event members are
+exempt from the value cardinality check. Handler-name rules belong to `add-routed-events`.
 
 #### Scenario: Value node passed unchanged
 - **WHEN** a test registers an `Event` member `Tapped` on `Button` with a recording adder, and `<Button Tapped=" On Tap "/>` is loaded
-- **THEN** the adder receives the one value node `" On Tap "`, untrimmed, and the foundation reports no error
+- **THEN** the adder receives the one value node `" On Tap "`, untrimmed, with the span of the attribute value, and the foundation reports no error
 
 #### Scenario: Markup extension in an event member
 - **WHEN** the same `Button` is loaded from `<Button Tapped="{local:Echo hi}"/>` and `EchoExtension` records each call of its constructor and provide-value callback
-- **THEN** the adder receives the one `StartObject` node of `EchoExtension`, and neither the constructor nor the provide-value callback runs
+- **THEN** the adder receives the one `StartObject` node of `EchoExtension` with the span of that start node, and neither the constructor nor the provide-value callback runs
+
+#### Scenario: Two value nodes in an event member
+- **WHEN** a node stream with spans sets the `Tapped` member of a `Button` to the values `"A"` and `"B"` and is passed to `load`
+- **THEN** the writer reports no cardinality error and calls the adder once with both value nodes, each paired with its own span, and the start member's span
 
 ### Requirement: Collections
 
@@ -399,7 +403,7 @@ absolute URI, SHALL be an error at the directive's range.
 
 The object writer SHALL report what the reader emits without a diagnostic, as System.Xaml
 `XamlObjectWriter` does (Owner, 2026-12-01): an unknown type at its start object, an unknown member or
-directive and `x:_UnknownContent` at their start member, and a second assignment of one member as a
+directive, every `UnknownDirective` and `x:_UnknownContent` at their start member, and a second assignment of one member as a
 duplicate. Each error SHALL name the type or member with its namespace URI, and carry the node's
 source span when one exists.
 

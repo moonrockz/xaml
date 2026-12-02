@@ -18,7 +18,9 @@ and property value inheritance.
   WPF and Avalonia. The registry holds owner types (with an element flag), dependency properties and
   extension tables that the routed events and property path packages fill later. Each registry has a
   `RegistryId` that records can hold without holding the registry, and every operation that mixes
-  values of two registries fails before it changes anything.
+  values of two registries fails. Property operations and direct or collection links reject registry
+  mismatches before mutation. Logical content checks the incoming element's registry after storing
+  the value and unlinking outgoing content, before detaching or linking the incoming element.
 - Typed `DependencyProperty[T]` with the property's equality (two NaNs equal, as WPF's
   `Object.Equals`), `ValueKey[T]` with shared keys for the primitive types, the erased `AnyValue`, and
   `PropertyInfo` with `equal_values`.
@@ -40,10 +42,11 @@ and property value inheritance.
   host cycle on reference-counted backends, and object extension slots for per-object data of other
   packages (routed event handler lists).
 - Property metadata with a default value, change and coercion callbacks and typed extension options.
-  This change adds two options: `inherits(Bool)` and logical content, which by default detaches an
-  incoming element from its previous parent by clearing that link only, as WPF `ContentControl`, so a
-  source collection keeps its slot (Owner). The transfer runs after the value is stored, in WPF
-  `ContentControl` order, each stage with its own checks (Owner).
+  This change adds two options: `inherits(Bool)` and logical content, which always detaches an
+  incoming element from its current parent by clearing that link only, as WPF `ContentControl`, so a
+  source collection keeps its slot; there is no mode that keeps the old link, as WPF has none
+  (Owner). The transfer runs after the value is stored, in WPF `ContentControl` order, each stage
+  with its own checks (Owner).
 - Value operations, typed and erased with the same rules: `get_value`, `set_value`,
   `set_current_value`, `clear_value`, `read_local_value`, `local_values` and `coerce_value`. The base
   value comes from the local, inherited and default layers, a current value applies over it as WPF's

@@ -102,15 +102,35 @@ member registration".
 ### Requirement: Event member registration
 
 `moonrockz/xaml/schema` SHALL define `EventAdder = (XamlType, @nodes.XamlObject,
-ReadOnlyArray[@nodes.XamlNode], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise`, with
-foundation types only: target type, target, the member's value nodes, its span and the erased
-`LoadSettings.event_handlers` handle, passed unchanged. `add_event_member(name, adder~, attached? =
-false)` SHALL register an `Event` member, or with `attached` an `AttachedEvent`;
-`XamlMember::event_adder()` SHALL return it.
+ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit
+raise`: target type, target, the value nodes each with its span, the start member's span and the
+erased `LoadSettings.event_handlers` handle. `add_event_member(name, adder~, attached? = false)`
+SHALL register an `Event` member, or with `attached` an `AttachedEvent`; `event_adder()` SHALL
+return the adder.
 
 #### Scenario: Event member with an adder
 - **WHEN** `Button` registers `add_event_member("Tapped", adder=a)` and `UIElement` registers `add_event_member("Hovered", adder=b, attached=true)`
 - **THEN** `Tapped` has kind `Event` and `Hovered` kind `AttachedEvent`, each `event_adder()` returns its adder, and neither member has a setter or getter
+
+### Requirement: Paired event members
+
+`add_paired_event_member(name, adder~)` SHALL register, in one call, an `Event` and an
+`AttachedEvent` member of that name on one owner with that one adder, and record them as a pair;
+`XamlMember::paired_event()` SHALL return the other member of a pair and `None` for every other
+member. Separate `add_event_member` calls SHALL never form a pair, even with one adder, because
+functions have no identity to compare. Each member SHALL still occupy its own name space.
+
+#### Scenario: Paired registration
+- **WHEN** `ButtonBase` registers `add_paired_event_member("Click", adder=a)`
+- **THEN** the instance member `Click` has kind `Event` and the attachable member `Click` kind `AttachedEvent`, both `event_adder()` return `a`, and each member's `paired_event()` returns the other
+
+#### Scenario: Separate registrations are not paired
+- **WHEN** `ButtonBase` registers `add_event_member("Click", adder=a)` and `add_event_member("Click", adder=a, attached=true)`
+- **THEN** both members exist with the adder `a`, and `paired_event()` of each returns `None`
+
+#### Scenario: Paired member beside an attached property
+- **WHEN** `ButtonBase` registers the attached property `Click` and `add_paired_event_member("Click", adder=a)`
+- **THEN** `build()` fails and the error names `ButtonBase` and `Click`
 
 ### Requirement: Inherited type behavior
 
@@ -140,11 +160,11 @@ Clearing a designation SHALL leave the member available by name.
 
 ### Requirement: Base views for separately keyed types
 
-A derived type with its own object key SHALL register a base view, an adapter from its handle to its
-base type's key, or SHALL share the base key. Base views SHALL compose along the base chain. Inherited
-setters, getters and callbacks SHALL run on the original derived instance through that view, keeping
-object identity, `x:Reference` included. An inherited event adder SHALL receive the original runtime
-XAML type and handle as a pair; key-specific operations adapt it to a base key.
+A derived type with its own object key that inherits an operation registered with a base key
+(setter, getter, save reader, add operation, enumerator, store or callback) SHALL register a base
+view, an adapter from its handle to that key, or share the base key. Views SHALL compose along the
+base chain, and inherited operations SHALL run on the original instance through them, keeping
+identity. Inherited event adders SHALL need no view: they receive the runtime type and handle.
 
 #### Scenario: Inherited setter on a separately keyed type
 - **WHEN** `Control` registers the setter of `Tag` with its key, `Button` derives from it with its own key and a base view, and `Tag` is set on a `Button`
@@ -155,12 +175,12 @@ XAML type and handle as a pair; key-specific operations adapt it to a base key.
 - **THEN** the `Control` setter runs on that `Button` instance through the two composed views
 
 #### Scenario: Inherited event adder on a separately keyed type
-- **WHEN** `UIElement` registers the event member `Tapped` with a recording adder, `Button` derives from it with its own key and a base view, and `Tapped` is loaded on a `Button`
-- **THEN** the adder receives the `Button` XAML type and the `Button` handle wrapped with the key of `Button`, not a base-key handle
+- **WHEN** `UIElement` registers only the event member `Tapped` with a recording adder, and `Button` derives from it with its own key and no base view
+- **THEN** `build()` succeeds, looking up `Tapped` on `Button` gives the inherited member with that adder, and loading `Tapped` on a `Button` (task 6.2) calls the adder with the `Button` XAML type and the `Button` handle wrapped with the key of `Button`, not a base-key handle
 
 ### Requirement: Missing base views
 
-`build()` SHALL fail when an inherited member, collection or dictionary add operation or callback cannot
+`build()` SHALL fail when an inherited member operation, collection or dictionary add operation or callback cannot
 reach its declaring type's key from a derived type's key, and the error SHALL name the derived type, the
 base type and the inherited member or callback. Event adders take the unadapted pair and need no view.
 
@@ -502,6 +522,22 @@ through; a text default SHALL be converted at `build()` with a schema-only servi
 #### Scenario: Null default
 - **WHEN** `Tag` has the value type `x:Object` and registers the default value `Null`
 - **THEN** `build()` succeeds and the default of `Tag` is `Null`
+
+### Requirement: Save readers
+
+`add_member` and `add_attached_member` SHALL accept `save_reader? : (@nodes.XamlObject) ->
+@nodes.XamlValue? raise` beside `getter?`, and `XamlMember::save_reader()` SHALL return it, with `None`
+from the function meaning unset. A save reader SHALL be inherited with its member. A member that
+registers a save reader and no getter SHALL fail `build()`, because eligibility on save needs the
+getter.
+
+#### Scenario: Member with a save reader
+- **WHEN** `Slider` registers `add_member("Value", getter=g, save_reader=r)`
+- **THEN** `XamlMember::getter()` of `Value` returns `g` and `XamlMember::save_reader()` returns `r`, and a member registered without the option has no save reader
+
+#### Scenario: Save reader without a getter
+- **WHEN** `Slider` registers `add_member("Value", setter=s, save_reader=r)` without a getter
+- **THEN** `build()` fails with an error that names `Slider` and `Value`
 
 ### Requirement: Serialization visibility and member dependencies
 

@@ -119,15 +119,27 @@ SHALL fail with an error that names the XAML type and the value.
 
 ### Requirement: Object conversions to AnyValue
 
-`x:Decimal`, `x:TimeSpan` and `x:Uri` SHALL accept only their handles, under their `schema` keys.
-`x:Object` SHALL convert a primitive with its conversion; a handle with its runtime type's converter
-unless that is the dispatcher, else to its dependency object under the shared `DependencyObject` key
-when linked (failing, naming the type, if the link gives none), else to the handle under the
-`XamlObject` key of `schema`. Explicit null SHALL convert to the distinct null key. Lists SHALL fail.
+`x:Decimal`, `x:TimeSpan` and `x:Uri` SHALL accept only their handles, under their `schema` keys,
+and fail otherwise naming the type and value. `x:Object` SHALL convert a primitive with its
+conversion; a handle with its runtime type's converter unless that is the dispatcher, else to its
+dependency object under the shared `DependencyObject` key when linked (failing, naming the type, if
+the link gives none), else under the `XamlObject` key. Null SHALL use the null key. Lists SHALL fail.
 
 #### Scenario: Decimal as an erased value
 - **WHEN** the `x:Decimal` handle of 1.50 is converted with the `any_value_converter` of `x:Decimal`
 - **THEN** the result unwraps with the `XamlDecimal` key of `schema` to a value equal to 1.5
+
+#### Scenario: TimeSpan and Uri as erased values
+- **WHEN** the `x:TimeSpan` handle of 00:01:30 is converted with the `any_value_converter` of `x:TimeSpan`, and the `x:Uri` handle of `http://example.com/a` with that of `x:Uri`
+- **THEN** the results unwrap with the `XamlTimeSpan` and `XamlUri` keys of `schema` to values equal to the originals
+
+#### Scenario: Handle of the wrong type
+- **WHEN** a `XamlUri` handle is converted with the `any_value_converter` of `x:Decimal`, a `XamlDecimal` handle with that of `x:TimeSpan`, and a `XamlTimeSpan` handle with that of `x:Uri`
+- **THEN** each conversion fails with an error that names the target XAML type and the value
+
+#### Scenario: List rejected
+- **WHEN** a list value holding one `Int(1)` is converted with the `any_value_converter` of `x:Object`
+- **THEN** the conversion fails with an error that names `x:Object` and the value
 
 #### Scenario: Inherited dispatch
 - **WHEN** `Brush` registers an `AnyValue` converter, `SolidBrush` derives from it and registers none, and a `SolidBrush` handle is converted with the `any_value_converter` of `x:Object`
@@ -206,7 +218,7 @@ another registry SHALL be load errors naming target type, member, value and sour
 - **THEN** reading `Row` from the `Button` dependency object returns 1
 
 #### Scenario: Owner with no instance link
-- **WHEN** the static owner `TextOptions` has no dependency link, `TextOptions.TextFormattingMode` maps to an attached dependency property, and `<Button TextOptions.TextFormattingMode="Display"/>` is loaded
+- **WHEN** the static owner `TextOptions` has no dependency link, `TextOptions.TextFormattingMode` maps to an attached dependency property with the explicit owner type `TextOptions`, and `<Button TextOptions.TextFormattingMode="Display"/>` is loaded
 - **THEN** reading `TextFormattingMode` from the `Button` dependency object returns `Display`
 
 #### Scenario: Derived target with a distinct key
@@ -241,11 +253,11 @@ and both registry ids. A receiver known only at load SHALL still be checked when
 
 ### Requirement: Canonical attached member
 
-An attached mapping SHALL record the dependency owner type it declares for: the declaring XAML type's
-declared link when it has one, else an owner type given explicitly at registration. Giving one when
-the declaring type declares a link SHALL fail `build()`, naming the type and the member. The
-canonical attached member of a property SHALL be the first registered mapping whose recorded owner
-equals `PropertyInfo::owner_type()`; without one, the first mapping registered for the property.
+An attached mapping SHALL record its dependency owner type: the declaring type's declared link, else
+one given explicitly. An explicit owner on a declaring type with a declared link, or none on one
+without, SHALL fail `build()`, naming the type and the member. The canonical attached member SHALL be
+the first registered mapping whose recorded owner equals `PropertyInfo::owner_type()`; a property
+without one SHALL be omitted from save as unmapped, with no alias fallback.
 
 #### Scenario: Linkless original owner registered after its alias
 - **WHEN** the property `TextFormattingMode` of the owner type `TextOptions` is added to the owner type `Typography` with `add_owner`, the attached member `Typography.TextFormattingMode` (recording `Typography`) is registered first, `TextOptions.TextFormattingMode` is registered second on the linkless `TextOptions` with the explicit owner type `TextOptions`, and a `Button` has a local value for the property
@@ -255,9 +267,13 @@ equals `PropertyInfo::owner_type()`; without one, the first mapping registered f
 - **WHEN** `Grid` declares a link to the owner type `Grid` and its attached member `Grid.Row` is registered with the explicit owner type `Panel`
 - **THEN** `build()` fails with an error that names `Grid` and `Grid.Row`
 
+#### Scenario: Linkless declaring type without an owner
+- **WHEN** `TextOptions` declares no link and its attached member `TextOptions.TextFormattingMode` is registered without an explicit owner type
+- **THEN** `build()` fails with an error that names `TextOptions` and `TextOptions.TextFormattingMode`
+
 #### Scenario: No recorded owner matches
-- **WHEN** neither of two attached members registered for one property records the property's owner type
-- **THEN** the first one registered is the canonical member
+- **WHEN** the property `TextFormattingMode` of `TextOptions` is added to `Typography` with `add_owner`, only `Typography.TextFormattingMode` (recording `Typography`) is mapped, and a `Button` with a local value for the property is saved
+- **THEN** saving succeeds and the saved `Button` has neither `Typography.TextFormattingMode` nor `TextOptions.TextFormattingMode`
 
 ### Requirement: Values rejected by a dependency property
 
@@ -276,10 +292,10 @@ the member, the input value, its source range and the reason.
 ### Requirement: Read-only dependency properties on load
 
 A member mapped to a read-only scalar dependency property SHALL have no setter. A member mapped to a
-read-only collection or dictionary SHALL read the existing per-instance instance through its getter
-(`read_local_value` when present, else `get_value`), and loading SHALL append to it through the
-foundation's get-object rules. Assigning a value to either SHALL fail with an error that names the
-target type, the member and the source range.
+read-only collection or dictionary SHALL read the existing per-instance instance through its getter,
+the effective value (`get_value`), and loading SHALL append to it through the foundation's
+get-object rules. Assigning a value to either SHALL fail with an error that names the target type,
+the member and the source range.
 
 #### Scenario: Read-only scalar property
 - **WHEN** `<Panel ActualWidth="5"/>` is loaded and `ActualWidth` maps to a read-only dependency property
@@ -293,6 +309,10 @@ target type, the member and the source range.
 - **WHEN** `Resources` maps to a read-only dictionary dependency property that the `Panel` constructor sets through its key to a new empty dictionary, and `<Panel><Panel.Resources><Item x:Key="a"/></Panel.Resources></Panel>` is loaded
 - **THEN** `get_value(Resources)` is the dictionary the constructor set, holding one `Item` under the key `"a"`
 
+#### Scenario: Items appended to the coerced effective collection
+- **WHEN** the `Panel` constructor sets `Items` through its key to a collection holding `Item` `a`, coercion makes the effective value another collection holding `b`, and `<Panel><Panel.Items><Item/></Panel.Items></Panel>` is loaded
+- **THEN** the loaded `Item` is appended to the effective collection, which holds `b` and the new `Item`, and the local collection from `read_local_value(Items)` still holds only `a`
+
 #### Scenario: Replacing a read-only collection
 - **WHEN** `<Panel Items="{x:Null}"/>` is loaded and `Items` maps to a read-only collection dependency property
 - **THEN** loading fails with an error that names `Panel`, `Items` and the source range of the attribute
@@ -300,9 +320,10 @@ target type, the member and the source range.
 ### Requirement: Dependency-property members on save
 
 A dependency-property mapping SHALL register no foundation default. Its should-serialize check SHALL
-be true exactly when `read_local_value` (a local or current value, explicit null included) is present
-and any registered user check agrees, so a local value equal to the default is written. Every
-mapping's getter SHALL return `read_local_value` when present, else `get_value`.
+be true exactly when `read_local_value` (local or current value, explicit null included) is present
+and any user check agrees, so a local value equal to the default is written. Every mapping's getter
+SHALL return `get_value`. Instance mappings SHALL use `save_reader?` returning `read_local_value`, the
+value written. Attached mappings SHALL save the merged attached-store entry.
 
 #### Scenario: Only local values
 - **WHEN** a `Button` has `Width` set locally to 10, `Height` at its default and `FontSize` inherited from its parent, and is saved
@@ -332,6 +353,10 @@ mapping's getter SHALL return `read_local_value` when present, else `get_value`.
 - **WHEN** `FontSize` has no local value on a `Button` and inherits 20 from its parent
 - **THEN** the getter of the `FontSize` member returns 20, and the saved `Button` has no `FontSize`
 
+#### Scenario: Coerced value saved as the local value
+- **WHEN** `Width` is set locally to 10 and its coercion makes the effective value 5, and the `Button` is saved
+- **THEN** the getter of the `Width` member returns 5, and the saved `Button` has `Width="10"`
+
 ### Requirement: Attached dependency properties on save
 
 A linked type's attached member store SHALL list mapped attached properties with a local value from
@@ -355,6 +380,10 @@ scalar properties SHALL NOT be listed. A value on a receiver outside `target_typ
 #### Scenario: Collision with the registered store
 - **WHEN** `Button`'s registered attached member store lists `Grid.Row` with 3 and its `Grid.Row` dependency property is set locally to 1
 - **THEN** the saved `Button` has `Grid.Row="1"` once
+
+#### Scenario: Store-only entry for a mapped attached property
+- **WHEN** `Button`'s registered attached member store lists the mapped attached property `Grid.Row` with 3, and the `Button` has no local or current value of the `Grid.Row` dependency property
+- **THEN** the merged store lists the entry with 3, the mapping's should-serialize check is false because `read_local_value` is absent, and the saved `Button` has no `Grid.Row`
 
 #### Scenario: Added owner written once
 - **WHEN** `Control.FontSize` is added as an owner of the attached property `TextElement.FontSize`, both are mapped to XAML attached members, and a `Span` has a local value for it
@@ -385,8 +414,8 @@ scalar properties SHALL NOT be listed. A value on a receiver outside `target_typ
 A member mapped to a read-only scalar dependency property SHALL NOT be written, even with a local
 value set through its key. A read-only collection or dictionary SHALL carry content visibility and
 SHALL be skipped when its effective value (`get_value`) has no items or it fails the
-dependency-property check of the save requirement. Otherwise the saved container SHALL be the local
-value (`read_local_value`), as WPF `ElementMarkupObject` writes `ReadLocalValue`.
+dependency-property check of the save requirement. Otherwise the saved container SHALL be the save
+reader's local value (`read_local_value`), as WPF `ElementMarkupObject` writes `ReadLocalValue`.
 
 #### Scenario: Keyed read-only scalar left out
 - **WHEN** a `Panel` whose read-only `ActualWidth` was set to 5 through its key is saved
@@ -437,5 +466,5 @@ from construction and loading. Attached values on receivers outside `target_type
 - **THEN** the saved text has no `ActualWidth` and the parsed `Panel` has `read_local_value(ActualWidth)` unset
 
 #### Scenario: Order-sensitive callback outside the guarantee
-- **WHEN** the changed callback of `Minimum` clears `Maximum`, and a `Slider` with local values `Maximum` 10 and `Minimum` 2 is saved, which writes the text members in ordinal order as `<Slider Maximum="10" Minimum="2"/>`, and parsed
-- **THEN** the parsed `Slider` has `read_local_value(Maximum)` unset, because the callback undid the earlier serialized assignment, so graph equality does not hold
+- **WHEN** the synthetic test type `RangeProbe` gives `Minimum` the metadata default 0 and a changed callback that clears the local `Maximum`, code sets `Minimum` to 2 and then `Maximum` to 10 so that both local values are present, and the `RangeProbe` is saved and parsed
+- **THEN** the saved text is `<RangeProbe Maximum="10" Minimum="2"/>` (ordinal order of text members), and the parsed `RangeProbe` has `read_local_value(Minimum)` 2 and `read_local_value(Maximum)` unset, because changing `Minimum` from 0 to 2 undid the earlier serialized assignment, so graph equality does not hold

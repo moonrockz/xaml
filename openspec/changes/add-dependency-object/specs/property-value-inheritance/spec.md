@@ -87,7 +87,9 @@ did not change. Failures follow "Order of tree edits"; `FlowDirection` re-coerci
 ### Requirement: Equal inherited values do not notify
 
 An element whose inherited value is replaced by an equal value, by the property's equality, SHALL
-NOT notify, and the walk SHALL NOT descend below it.
+NOT notify. A walk SHALL stop invalidating the property below an eligible element only when both its
+effective value and its supplying status are unchanged; an element that starts or stops supplying
+an equal value SHALL pass the walk on to its descendants.
 
 #### Scenario: Equal inherited value
 - **WHEN** `Root` has local `FontSize` 20 and child `A`, which has child `A1`, and `Root` sets a local `FontSize` of 20 again
@@ -151,6 +153,10 @@ effective value and supplying status ends it on that branch; a changed coerced v
 #### Scenario: Attach walk continues below a local value
 - **WHEN** `A`, with no parent and local `FontSize` 14, has child `A1`, which has child `A2`, and `A` is added to `Root6`, whose `FontSize` is 20 and whose inheritable attached `TextElement.Foreground` (default `"Black"`) is `"Red"`
 - **THEN** no element changes `FontSize`, and `A`, `A1` and `A2` each notify one change of `Foreground` to `"Red"`, in that order
+
+#### Scenario: Equal intermediate element starts supplying on attach
+- **WHEN** `Button` overrides `FontSize` with default 14, `Middle`, a `Panel` with nothing stored and no parent, has child `Leaf`, a `Button`, and `Middle` is added to `Root8`, which has local `FontSize` 12
+- **THEN** `Middle` reads 12 and notifies nothing, and `Leaf` reads 12 and notifies one change from 14 to 12, because `Middle` starts supplying a stored inherited entry with an equal value
 
 #### Scenario: Coerced value as a new source on attach
 - **WHEN** `A`'s type coerces `FontSize` above 16 to 16, `A` has child `A1`, and `A` with no parent is added to `Root7`, whose `FontSize` is 20

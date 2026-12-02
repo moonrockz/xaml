@@ -38,7 +38,8 @@ model instead of each inventing its own.
   observation do not cross registries.
 - Add observation: subscribe to every segment up to the first failing or absent producer, commit
   before delivering the initial result, deliver inside the shared nesting guard, validate the cached
-  receivers before each delivery so that every delivered result equals a fresh `get`, re-read and
+  receivers before each delivery so that, with stable reads, every delivered result equals a fresh
+  `get`, re-read and
   re-target on change, notify only when the result differs from the last delivered result, list
   unwatched segments, and dispose every subscription, also when the initial callback raises.
   Evaluation and re-targeting are iterative.

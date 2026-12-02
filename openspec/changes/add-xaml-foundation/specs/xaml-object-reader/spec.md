@@ -32,11 +32,11 @@ object with its members. It SHALL follow the graph with an explicit work stack, 
 
 ### Requirement: Namespace declarations on save
 
-The object reader SHALL declare every namespace the stream uses before the root object, in descending
-ordinal prefix order, as `XamlObjectReader` does: the empty prefix for the root type's
-namespace, except `x` for a root in the XAML language namespace; `x` for that namespace; the preferred
-prefix; for a CLR-style namespace without a scope `local`, with one the lowercased initials of its
-segments, `p` if that is `x` or `xml`, `local` if empty; else `p`. Taken prefixes get a number.
+The object reader SHALL declare every namespace the stream uses before the root, in descending ordinal
+prefix order (`XamlObjectReader` uses the invariant culture; difference 22): `""` for the root type's
+namespace, but `x` for a root in the XAML language namespace; `x` for that namespace; the preferred
+prefix; for a CLR-style namespace without a scope `local`, with one its segments' lowercased
+initials, `p` if that is `x` or `xml`, `local` if empty; else `p`. Taken prefixes get a number.
 
 #### Scenario: Prefixes for used namespaces
 - **WHEN** a `Panel` in `urn:ui` holds a `Gauge` in `urn:gauges`, which has no preferred prefix, and a `Tag` of `{x:Null}`
@@ -45,6 +45,10 @@ segments, `p` if that is `x` or `xml`, `local` if empty; else `p`. Taken prefixe
 #### Scenario: Prefix for a CLR-style namespace
 - **WHEN** a `Panel` holds a `Dial` registered in `clr-namespace:Company.Controls;assembly=lib` and a `Knob` registered in `clr-namespace:Company.Common;assembly=lib`, neither with a preferred prefix
 - **THEN** the stream declares `cc` for the `Company.Controls` URI and `cc1` for the `Company.Common` URI, in descending prefix order with the other declarations
+
+#### Scenario: Mixed-case prefixes
+- **WHEN** a `Panel` in `urn:ui` holds a `Gauge` in `urn:gauges` with the preferred prefix `a` and a `Dial` in `urn:dials` with the preferred prefix `B`
+- **THEN** the stream declares `a`, `B` and `""` in that order, the descending ordinal order
 
 ### Requirement: Members written
 
@@ -258,6 +262,38 @@ member.
 - **WHEN** the should-serialize check of `Background` raises
 - **THEN** reading fails with an error that names `Panel` and `Background` and states that the check failed
 
+### Requirement: Save readers
+
+A registered save reader SHALL supply the value compared with the default and written; `None` SHALL
+leave the member out. The getter SHALL stay the source for get objects when loading and for the
+emptiness test of getter-only containers. Without a save reader, an instance member SHALL read the
+getter, and an attached-store entry SHALL write the store's value and compare the getter's value
+with the default. A raising save reader SHALL be an error naming the type and the member.
+
+#### Scenario: Save reader value written
+- **WHEN** `Slider` registers `Value` with a getter that returns `"5"` and a save reader that returns `"7"`, and a `Slider` is read
+- **THEN** the `Slider` object has the member `Value` with the text `"7"`
+
+#### Scenario: Unset save reader value
+- **WHEN** the save reader of `Value` returns `None` and the getter returns `"5"`
+- **THEN** the `Slider` object has no member `Value`
+
+#### Scenario: Container emptiness from the getter
+- **WHEN** the read-only collection `Items` of `List` registers a getter that returns a collection holding one `Label` and a save reader that returns another collection holding one `Button`
+- **THEN** the member `Items` is written as a get object holding the `Button`, because the getter's collection is not empty
+
+#### Scenario: Getter used for loading
+- **WHEN** a document holding `<List><Label/></List>` is loaded with the same registration
+- **THEN** the `Label` is added to the collection that the getter returns, and the save reader is not called
+
+#### Scenario: Save reader fails
+- **WHEN** the save reader of `Value` raises
+- **THEN** reading fails with an error that names `Slider` and `Value`
+
+#### Scenario: Attached store value and getter differ
+- **WHEN** `Grid.Row` registers the default 0, a getter and a setter and no save reader, the store of one `Button` lists `Grid.Row` 1 while the getter returns 2 for it, and the store of another `Button` lists `Grid.Row` 1 while the getter returns 0 for it
+- **THEN** the first `Button` has the member `Grid.Row` with the text `"1"`, the store's value, and the second has no member `Grid.Row`, because the getter's value equals the default
+
 ### Requirement: Explicit content visibility
 
 After eligibility, the default value and the should-serialize check decide as in "Default values".
@@ -432,11 +468,11 @@ key registers a hash, by hash, falling back to a linear search per key without o
 
 ### Requirement: Attached members on save
 
-A type SHALL be able to register an attached member store that lists the attached members set on an
-object with their values, as .NET `IAttachedPropertyStore` does. The object reader SHALL write each
-entry that resolves to a registered attached member that is eligible (not an `AttachedEvent`, not
-hidden), applying its default value and should-serialize rules, as `XamlObjectReader` skips event
-members (`CanPropertyXamlRoundtrip`).
+A type SHALL be able to register an attached member store listing the attached members set on an
+object with their values, as .NET `IAttachedPropertyStore` does. For each entry that resolves to a
+registered attached member, the object reader SHALL apply the eligibility rule of "Members written"
+first, as `XamlObjectReader` applies `CanPropertyXamlRoundtrip`, then skip hidden members, then apply
+the default value and should-serialize rules.
 
 #### Scenario: Attached member written
 - **WHEN** a `Button` in a `Grid` has `Grid.Row` 1 in its store
@@ -445,6 +481,10 @@ members (`CanPropertyXamlRoundtrip`).
 #### Scenario: Attached event in the store
 - **WHEN** the store of a `Button` lists `Grid.Row` 1 and `Gestures.Tap`, a registered `AttachedEvent`, with a handler value
 - **THEN** the `Button` object has the member `Grid.Row` and no member `Gestures.Tap`, and reading succeeds
+
+#### Scenario: Attached values that the rules leave out
+- **WHEN** the store of a `Button` lists `Grid.Row` 0, where `Grid.Row` registers the default 0, `Grid.Column` 2, whose should-serialize check answers false, and `Grid.Cache` 1, which has a getter and no setter
+- **THEN** the `Button` object has none of `Grid.Row`, `Grid.Column` and `Grid.Cache`, and reading succeeds
 
 #### Scenario: Unknown attached member
 - **WHEN** the store of a `Button` lists `Grid.Span` and `Grid` registers no attached member `Span`

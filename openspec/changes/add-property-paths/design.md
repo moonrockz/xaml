@@ -6,8 +6,9 @@ See proposal.md for motivation. This change takes over the property path parts o
 `add-xaml-foundation` (its D10, its `property-paths` spec and its "Property path values"
 requirement) and corrects them against WPF, Avalonia and MAUI as the owner directed on 2026-12-01.
 The first review of 2026-12-01 (findings P1 to P10, and the path part of D13) is folded in, and so is
-the second review (items 2P1 to 2P13) and the verification round (items 3P1 to 3P8, 3P-OD1 and the
-path part of 3X4), all listed under "Review items" at the end.
+the second review (items 2P1 to 2P13), the verification round (items 3P1 to 3P8, 3P-OD1 and the
+path part of 3X4) and the round-4 delta check (items 4P1 to 4P7), all listed under "Review items" at
+the end.
 
 It builds on three changes that are being drafted at the same time:
 
@@ -26,8 +27,8 @@ It builds on three changes that are being drafted at the same time:
   dependency object belongs to the registry of its owner type, and links, events and qualified path
   access do not cross registries (its registry-isolation rule).
 - `add-xaml-foundation`: registered type converters (`TypeConverter`, both directions, in the style of
-  System.ComponentModel `TypeConverter` as System.Xaml uses it) that receive the `ServiceContext` (its
-  D14: `resolve_prefix`, `resolve_type`, `schema_context`, target object and member, root object; on
+  System.ComponentModel `TypeConverter` as System.Xaml uses it, whose `convert_from` allows an absent
+  context, its D19) that receive the `ServiceContext` (its D14: `resolve_prefix`, `resolve_type`, `schema_context`, target object and member, root object; on
   save `schema_context`, `lookup_prefix` and `name_provider`), the text-input lookup of a XAML type
   (its parse function or its type converter), the registration of a type's `ObjectKey` with base
   views for separately keyed derived types (its review item 2F3), the object writer and the object
@@ -73,7 +74,10 @@ Sources: dotnet/wpf `PathParser.cs` and `PropertyPath.cs` (`ResolvePropertyName`
 read for the verification round: dotnet/wpf `PathParser.cs`, `PropertyPathWorker.cs` and
 `Storyboard.cs` (main), `PropertyPath.cs`; AvaloniaUI/Avalonia `BindingExpressionGrammar.cs`,
 `ArgumentListParser.cs` and `ReflectionIndexerNode.cs` (master); dotnet/maui `BindingExpression.cs`
-(main). Citations without a line range come from the first review.
+(main). For the round-4 delta check, dotnet/wpf `DependencyObject.cs`, `PropertyPathConverter.cs` and
+`BindingExpression.cs` (PresentationFramework `System/Windows/Data`, main) and AvaloniaUI/Avalonia
+`AvaloniaPropertyRegistry.cs` (master) were read at the ranges cited. Citations without a line range
+come from the first review.
 
 ## Goals / Non-Goals
 
@@ -118,8 +122,12 @@ segment only `.`, `[`, white space or the end may follow (WPF's drill-in state r
 as a path syntax error). `(Name)` without a dot is an unqualified name: WPF trims the whole segment
 text and then strips the parentheses without trimming again (`PathParser.cs:198`,
 `PropertyPath.cs:564-583`), so `(Width)` is `Width` and `( Width )` is the name ` Width ` with its
-spaces, which no registered member matches. Our rule: `()` and a parenthesized name of white space
-only, such as `( )`, are empty segment diagnostics.
+spaces, which no registered member matches. Owner decision 8 (2026-12-01): `()` and `( )` keep the
+inner name verbatim, the empty name and the name ` `, and are not diagnostics. WPF's `PathParser`
+makes the nonempty text `()` a property segment (`PathParser.cs:198-202`) and `ResolvePropertyName`
+assigns the stripped text as the name (`PropertyPath.cs:579-583`); MAUI keeps the trimmed whole
+segment as the name (`BindingExpression.cs:241-245`, `:265-268`). No registered member matches either
+name, so evaluation reports an unknown member.
 
 Indexer arguments are read in three stages (`PathParser.cs:209-360`, `PropertyPath.cs:696-768`):
 
@@ -131,15 +139,20 @@ Indexer arguments are read in three stages (`PathParser.cs:209-360`, `PropertyPa
    last character of the value text is unescaped white space, the whole trailing white-space run is
    trimmed, escaped white space included, so `Lookup[key^  ]` has the argument `key`; when the last
    character is escaped, nothing is trimmed, so `Lookup[^ key^ ]` has ` key `.
-2. Selection. Without a prefix, or with the empty prefix `()`, the argument is the value text as it
-   is, so `[()]` is one empty argument and `[()x]` is `x`. With a nonempty prefix and an empty value
-   text, the argument is a path parameter or the literal text `(Name)` (P6). With both nonempty, typed conversion applies when the
-   type resolves; otherwise the argument is the text `(Type)value`.
+2. Selection. Without a prefix, the argument is the value text as it is. Preserve `()` in single
+   literal arguments that both Avalonia and MAUI accept verbatim, such as `[()]` and `[()x]`
+   (owner rule, below). Otherwise use WPF's value text: `[() x]` is the argument ` x`, because
+   WPF keeps white space after the prefix (`PathParser.cs:291-314`) and an empty prefix selects the
+   value text (`PropertyPath.cs:701-705`). With a nonempty prefix and an empty value text, the argument
+   is a path parameter or the literal text `(Name)` (P6). With both nonempty, typed conversion
+   applies when the type resolves; otherwise the argument is the text `(Type)value`.
 3. Conversion. The value text is trimmed at both ends, escaped white space included, and then
    converted, so `[(sys:String)^ key^ ]` yields `key` (`PropertyPath.cs:746`). The trimmed text is the
-   typed argument's retained text.
+   typed argument's retained text. It may be empty: in `[(sys:String)^ ]` the value text is one
+   escaped space, so it is nonempty and selects typed conversion, and the trim leaves the empty text,
+   which WPF's string branch returns as the value (`PropertyPath.cs:740-746`, `:773-774`).
 
-An argument may be empty: `[ ]`, `[()]` and each argument of `[,]` are empty arguments, as in WPF.
+An argument may be empty: `[ ]` and each argument of `[,]` are empty arguments, as in WPF.
 
 Bracket nesting inside an argument follows `PathParser` exactly: an unescaped `[` at the indexer's
 own level opens one nested pair; inside that pair every character, including `[`, `,` and white
@@ -149,10 +162,17 @@ argument `a[[1]`, closes the indexer at the next `]`, and then fails with a path
 the `,`. An earlier draft balanced brackets to any depth; that would accept paths WPF reads
 differently, so it was dropped.
 
-Three inputs follow Avalonia and MAUI, which agree against WPF (owner rule): an empty segment
+Four inputs follow Avalonia and MAUI, which agree against WPF (owner rule): an empty segment
 (`A..B`), a trailing `.` (`A.`) and an indexer with nothing between its brackets (`A[]`) are
 diagnostics. WPF accepts the first two (the leading dots of a name are kept for XLinq,
-`PathParser.cs:172-174`) and passes `[]` as one empty argument. `A[ ]` follows WPF and is one empty
+`PathParser.cs:172-174`) and passes `[]` as one empty argument. An empty type prefix stays in the
+argument text only in a single literal argument that both accept verbatim: Avalonia reads an
+argument up to a `,`, `]` or white space (`ArgumentListParser.cs:18`) and MAUI passes the text
+between the brackets (`BindingExpression.cs:249-261`), so both read `[()]` as `()` and `[()x]` as
+`()x`, where WPF's empty prefix leaves only the value text (`PropertyPath.cs:701-705`). They do not
+agree on `[() x]`: Avalonia stops the argument at the space and then requires `,` or `]`
+(`ArgumentListParser.cs:16-43`), while MAUI slices `() x` verbatim (`BindingExpression.cs:249-261`),
+so it follows WPF and is the argument ` x`. `A[ ]` follows WPF and is one empty
 argument: Avalonia rejects it (`ArgumentListParser.cs:16-22`), but MAUI passes the space as the
 argument (`BindingExpression.cs:256-261`), so the two do not agree against WPF.
 
@@ -190,15 +210,17 @@ difference 7).
 Printing writes `.` for the source path, joins segments with `.` (indexers attach without one), and
 escapes `^`, `,`, `[`, `]`, `(`, `)` and every leading and trailing white-space character inside
 arguments with `^`, so the last character of a printed nonempty argument is never unescaped white
-space. An indexer whose only argument is empty prints as `[ ]`, because `[]` is a diagnostic (P3). A typed
-argument prints its type and its retained text. The printer emits a plain name bare whenever the
+space. An indexer whose only argument is empty prints as `[ ]`, because `[]` is a diagnostic (P3); the
+text argument `()` prints as `^(^)`. A typed argument prints its type and its retained text; an empty
+retained text prints as one escaped space, `(sys:String)^ `, because `(sys:String)` alone would reparse
+as the literal text `(sys:String)` (P6). The printer emits a plain name bare whenever the
 bare form reparses as the same plain segment, and parenthesizes it only when needed. `PathParser`
 counts parenthesis levels and does not stop at `.`, `/`, `[` or `]` inside them
 (`PathParser.cs:167-198`), and `ResolvePropertyName` splits only a segment that starts with `(` and
 ends with `)` (`PropertyPath.cs:564-583`, `:892-895`). So `A(B.C)` prints bare as `A(B.C)`, because
 `(A(B.C))` would be read as a type-qualified segment; `(A[B])` prints as `(A[B])`, not `A[B]`;
-`(Width)` prints as `Width`; and `( Width )` prints as `( Width )`, because the bare form is
-trimmed. `print()` writes qualified segments and typed arguments with their written spellings, for diagnostics; `print_with(namer)` asks a `PathNamer` for the text of each
+`(Width)` prints as `Width`; `( Width )` prints as `( Width )`, because the bare form is trimmed;
+and the names of `()` and `( )` print as `()` and `( )`, because their bare forms are empty. `print()` writes qualified segments and typed arguments with their written spellings, for diagnostics; `print_with(namer)` asks a `PathNamer` for the text of each
 declaring owner type and argument type, which the XAML converter uses on save (P18). Parse after
 print is the identity on paths for every accepted input.
 
@@ -234,7 +256,9 @@ the last `.` as separator; so does this parser.
 As WPF does when it builds a path for XAML, a typed argument's type is resolved and its trimmed value
 text converted when the path is parsed (the stages of P3, `PropertyPath.cs:696-768`):
 
-- An empty prefix takes the value text as it is: `[()]` is one empty argument (`:701-705`).
+- An empty prefix stays in a single literal argument that both Avalonia and MAUI accept verbatim, so
+  `[()]` is the text `()`; otherwise the argument is WPF's value text (`:701-705`), so `[() x]` is
+  ` x`. The resolver is not asked (P3).
 - `(Name)` with a nonnumeric name and an empty suffix is the literal text `(Name)`, as WPF does "to
   preserve compatibility" (`:732-738`). `(n)` with an integer `n` is a path parameter and is
   rejected (P7).
@@ -336,9 +360,11 @@ segment 0 with the reason "absent value" otherwise.
   dependency object (a dependency property name or a qualified segment) reports that the object is
   absent there.
 - A qualified dependency segment reads its `PropertyInfo` from any dependency object of the
-  property's registry, as all three frameworks allow any dependency property on any dependency
-  object. A dependency object from another registry is a segment failure (registry isolation,
-  `add-dependency-object`).
+  property's registry. This follows WPF's dependency-property model, where
+  `DependencyObject.GetValue` takes any dependency property (`DependencyObject.cs:156-171`); Avalonia
+  differs for direct properties, which must be registered on the receiver type
+  (`AvaloniaPropertyRegistry.cs:263-267`). A dependency object from another registry is a segment
+  failure (registry isolation, `add-dependency-object`).
 - A qualified plain segment, and an unqualified name that resolved to an owner-type plain property,
   applies only to a receiver in the same registry whose owner type is the declaring owner or derives
   from it; another receiver is a segment failure, as a CLR `PropertyInfo` from WPF's
@@ -431,8 +457,10 @@ and subscribes the new ones, up to the first failing or absent producer. The val
 because notifications can arrive out of order: when a change callback of `Border.Child` changes the
 old child's `Width`, the observer hears the old child's leaf before it hears `Child`, and without
 validation it would deliver the old child's value. WPF's `PropertyPathWorker.IsPathCurrent` walks the
-path the same way and compares each cached item, to detect such "event leapfrogging"
-(`PropertyPathWorker.cs:959-996`).
+path the same way and compares each cached item, to deduce such "event leapfrogging"
+(`PropertyPathWorker.cs:959-996`). WPF runs that check to detect a stale receiver before it writes to
+the source, and only for selector properties and `ComboBox.Text` (`BindingExpression.ShouldIgnoreUpdate`,
+`BindingExpression.cs:2205-2268`); this observer runs it before every delivery.
 
 Each subscription carries a generation number; a notification from an older generation is ignored,
 because `add-dependency-object` calls handlers over a copy of the handler list and a removed handler
@@ -440,12 +468,20 @@ can still run once. The observer commits its new state before it calls the callb
 made inside the callback is handled immediately as a nested change, matching the dependency-object
 notification order.
 
-Invariants: at entry to each callback, the delivered result equals, under P14, a fresh `get`. For a
-path with no unwatched segment (P15), the settled-result guarantee applies once every relevant
-notification has reached the observer: the last delivered result then equals a fresh `get`. A
-notification skipped because an earlier handler or callback raised (`add-dependency-object` skips
-the rest of that notification, its D9) is outside it: the committed value can differ from the last
-delivered result until a later notification reaches the observer.
+Invariants: fresh-read equivalence assumes stable reads, that is, getters that return the same value
+when read twice without a change in between (WPF exempts XLinq properties that it knows to be
+"non-idempotent" from its check, `PropertyPathWorker.cs:998-1009`). Under that assumption, at entry
+to each callback, the delivered result equals, under P14, a fresh `get`. For a path with no unwatched
+segment (P15), the settled guarantee applies after every path-affecting change is reported,
+including receiver replacement: the last delivered result then equals a fresh `get`. A silent
+replacement can leave the observer stale until another notification reaches it. `add-dependency-object`
+commits a new value and does not notify when the property's equality calls the old and new values
+equal (its D9), so replacing `Child` by a panel that a custom equality of `Child` calls equal to the
+old one leaves the observer subscribed to the old panel; a later change of the new panel's `Width` is
+not heard, and the next notification that reaches the observer re-reads the receivers and re-targets.
+A notification skipped because an earlier handler or callback raised (`add-dependency-object` skips
+the rest of that notification, its D9) is likewise outside the guarantee: the committed value can
+differ from the last delivered result until a later notification reaches the observer.
 
 Reclamation: an observer and its sources reference each other through handlers until disposed.
 Tests verify on native and linear wasm that a disposed observer and its former sources are
@@ -492,8 +528,10 @@ Owner decision 1 places the converter in `moonrockz/xaml/schema`. WPF puts
   which reads the value back and compares values with path equality (P4). The converter passes the
   registry to `@path.parse`, so an owner type from another registry is a load error. The host
   registers the type under its own namespace, as WPF's type lives in the presentation namespace,
-  which this module does not own. Each property path type definition creates one `ArgumentScope`
-  per schema context for the argument types its converter resolves there.
+  which this module does not own. All path converters share the resolved argument registration's
+  identity, including across namespace aliases: the schema package keeps one `ArgumentScope` per
+  schema context, created on first use and held by that schema context, and every property path type
+  definition converting in that context uses it.
 - Loading: the converter builds a `PathResolver` from the `ServiceContext` of `add-xaml-foundation`
   (its D14). An owner prefix goes through `resolve_prefix` (System.Xaml `IXamlNamespaceResolver`); an
   unknown-prefix error is reported only when a prefix is written, and an unprefixed name with no
@@ -503,22 +541,22 @@ Owner decision 1 places the converter in `moonrockz/xaml/schema`. WPF puts
   (`add-xaml-dependency-integration`).
 - Typed arguments during load: argument types resolve with the namespace scope of the value. An
   undeclared prefix or an unknown type is a resolver error, as System.Xaml's `XamlContext` and
-  `ObjectWriterContext` throw for both. The argument type's identity is the converter's
-  `ArgumentScope` for the load's schema context and the resolved `XamlType`'s name. The converter
-  creates one `ArgumentScope` per schema context it converts in, found by the identity of the
-  `schema_context` value, so equal identities mean the same schema context and the same `XamlType`,
-  that is, the same text-to-value registration. The path holds that name, not a type value:
+  `ObjectWriterContext` throw for both. The argument type's identity is the shared `ArgumentScope` of
+  the load's schema context and the resolved `XamlType`'s identity, which does not depend on the
+  prefix, the namespace alias the document used (`add-xaml-foundation` D11, D17) or the property path
+  type definition. Equal identities mean the same schema context and the same `XamlType`, that is,
+  the same text-to-value registration. The path holds that name, not a type value:
   where WPF resolves a `System.Type`, the foundation's type values (`TypeValue` in
   `urn:moonrockz:xaml`, `type_value_type`, its D8) are not used, because the argument needs the
   type's text-input conversion, not a value of the type-value type. The trimmed text converts
   through the type's text-input lookup (its parse function or its type converter) with invariant
   rules and no conversion context (Owner decision 3P-OD1, option A, as WPF's `GetTypedParamValue`
-  passes a null context and the invariant culture, `PropertyPath.cs:770-783`): the converter receives
-  a `ServiceContext` with only `schema_context`, which every foundation conversion carries (its D14),
-  and no namespace declarations, type resolution, target object, target member, root object, name
-  resolver, parents or base URI. The prefix of the argument's type still resolves with the value's
-  namespace scope. The result then goes through `XamlType::any_value_converter`. A missing
-  conversion or a failure in either step is an argument-conversion error.
+  passes a null context and the invariant culture, `PropertyPath.cs:770-783`). The type prefix
+  resolves with the value's (outer) namespace scope. Invoke the argument converter with absent context: a type
+  converter's `convert_from` receives no `ServiceContext` (`add-xaml-foundation` D19 allows an absent
+  context for this use), and a parse function receives only the text. The result then goes through
+  `XamlType::any_value_converter`. A missing conversion or a failure in either step is an
+  argument-conversion error.
 - A parse failure becomes a load error that carries the path diagnostic. It names the member when
   there is one, otherwise the initialized type (a root or object element `<PropertyPath>` whose text
   initializes it), with the value and its source range. The outer range locates the value in the XML
@@ -532,10 +570,11 @@ Owner decision 1 places the converter in `moonrockz/xaml/schema`. WPF puts
   `SchemaContext::xaml_type_for_owner(owner)` of `add-xaml-dependency-integration` on the save
   schema: the first XAML type in registration order whose `declared_dependency_owner()` is that owner
   (types that only inherit the link are not candidates). A typed argument saves under its own XAML type
-  identity with its retained text. It is printed only when the save schema resolves the same
-  text-to-value registration, compared by registration identity, not by type name: its identity's
-  scope must be the converter's scope for the save schema context, so the save schema is the
-  schema the argument was converted in, and its name must name a XAML type there. The prefix comes from `lookup_prefix` for the type's namespace, which declares the
+  identity with its retained text, an empty retained text as one escaped space (P4). It is printed
+  only when the save schema resolves the same text-to-value registration, compared by registration
+  identity, not by type name: its identity's scope must be the shared scope of the save schema
+  context, so the save schema is the schema the argument was converted in, whichever property path
+  type definition converted it, and its name must name a XAML type there. The prefix comes from `lookup_prefix` for the type's namespace, which declares the
   namespace in the saved document when it is not declared yet, so a namespace that appears only
   inside path text is declared. WPF's `PropertyPathConverter.ConvertTo` does the same for the
   parameters that `NormalizePath` made from type-qualified segments, through
@@ -545,8 +584,11 @@ Owner decision 1 places the converter in `moonrockz/xaml/schema`. WPF puts
   parsed with the converter's registry.
 - A segment or argument that cannot round-trip is a save error naming the member and the owner or
   argument: an owner for which `xaml_type_for_owner` returns none, a generic XAML type (P5), or an
-  argument type whose scope is not the converter's scope for the save schema context or whose name
-  names no XAML type there.
+  argument type whose scope is not the shared scope of the save schema context or whose name names
+  no XAML type there.
+- Re-escaping on save comes from the Owner's round-trip requirement (P4), not from WPF: WPF's
+  `PropertyPathConverter.ConvertTo` appends names and parameter strings as they are
+  (`PropertyPathConverter.cs:246-277`).
 
 ### P19. One default indexer per type (Owner)
 
@@ -597,8 +639,9 @@ Each is forced by MoonBit or by an owner decision and is listed in the module RE
    1 of `add-dependency-object`.
 
 Behavior that follows Avalonia and MAUI over WPF (P3: empty segments, trailing `.` and `[]` are
-diagnostics) is not a difference under the owner rule but is documented next to the list; `[ ]`
-follows WPF. Out of scope, not differences: generic owner and argument types (P5), and the casts `(Type)`
+diagnostics, and an empty type prefix stays in single literal arguments both accept verbatim, such as
+`[()]`) is not a difference under the owner rule but is documented next to the list; `[ ]` and
+`[() x]` follow WPF. Out of scope, not differences: generic owner and argument types (P5), and the casts `(Type)`
 and `((Type)Property)` of Avalonia binding paths.
 
 ## Risks / Trade-offs
@@ -613,9 +656,10 @@ and `((Type)Property)` of Avalonia binding paths.
   other through handlers until disposed; the leak is documented with the dependency-object
   tree-cycle risk.
 - [WPF compatibility quirks in typed arguments, trimming and bracket nesting (P3, P6)] → follows WPF
-  exactly; the README shows that a standalone resolver's not-found leaves the text untouched, that
-  `Lookup[key^  ]` trims the escaped space, that `[(sys:String)^ key^ ]` yields `key`, that
-  `( Width )` keeps its spaces, and that `X[a[[1]],b]` is a syntax error.
+  except where Avalonia and MAUI agree against it (P3); the README shows that a standalone
+  resolver's not-found leaves the text untouched, that `Lookup[key^  ]` trims the escaped space,
+  that `[(sys:String)^ key^ ]` yields `key`, that `[()]` is the text `()`, that `( Width )` keeps its
+  spaces, that `()` is the empty name, and that `X[a[[1]],b]` is a syntax error.
 - [Registered setters that mutate before raising] → the contract is documented (P9); the path
   package cannot enforce it, and its own checks run before any setter.
 - [Concurrent drafts of `add-dependency-object`, `add-xaml-foundation` and
@@ -636,7 +680,8 @@ Groups 1 to 3 depend on `add-dependency-object`, including its registry-isolatio
 `DependencyObject::registry()`, `PropertyInfo::owner_type`, `OwnerType::base_type`, `host()` and
 `guard_nesting`; group 3 (observation) also needs its task 3.4 (change notification,
 `add_change_handler` and `remove_change_handler` with `HandlerToken`, `guard_nesting`). Group 4 also
-depends on `add-xaml-foundation` (`TypeConverter` registration, the text-input lookup, `ObjectKey`
+depends on `add-xaml-foundation` (`TypeConverter` registration with a `convert_from` that allows an absent
+context, its D19, the text-input lookup, `ObjectKey`
 registration, `ServiceContext` on load and on save with `schema_context` and `lookup_prefix`, object
 writer and object reader, and the root `load` and `save` of its task group 9, which group 4's tests
 use) and on
@@ -685,3 +730,15 @@ The verification round of 2026-12-01 for this change:
 | 3P8 four-target coverage | none | none | all scenario tasks |
 | 3P-OD1 no context for argument conversion (Owner, A) | P6, P18 | Typed indexer arguments in XAML | 4.3 |
 | 3X4 task dependency gates | Change dependencies | none | prerequisites |
+
+The round-4 delta check of 2026-12-01 for this change:
+
+| Item | Decisions | Requirements | Tasks |
+| --- | --- | --- | --- |
+| 4P1 argument converter invoked with absent context | P18, Change dependencies | Typed indexer arguments in XAML | 4.3 |
+| 4P2 empty typed values print with one escaped space | P3, P4, P18 | Typed indexer arguments; Printing round trip; Property paths on save | 1.3, 1.5, 4.4 |
+| 4P3 silent receiver replacement and stable reads | P13 | Observed result matches evaluation | 3.2, 3.4 |
+| 4P4 `()` and `( )` keep the inner name (Owner decision 8) | P3, P4 | Type-qualified segments; Printing round trip | 1.3, 1.4, 1.5 |
+| 4P5 empty type prefix inside indexers follows Avalonia and MAUI | P3, P4, P6 | Typed indexer arguments; Printing round trip | 1.3, 1.5, 1.7 |
+| 4P6 one argument scope per schema context, shared by all path types | P18 | Typed indexer arguments in XAML; Property paths on save | 4.2, 4.4 |
+| 4P7 attributions for P10, P13 and save re-escaping | Context, P10, P13, P18 | Property paths on save | none |

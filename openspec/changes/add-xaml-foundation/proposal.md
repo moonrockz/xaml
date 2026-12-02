@@ -38,16 +38,18 @@ other change.
 - Add type converters and value serializers in the style of System.ComponentModel `TypeConverter`
   and System.Xaml `ValueSerializer`: registered on members (attached members included) and types,
   both directions (`ConvertFrom`/`ConvertTo`, `ConvertFromString`/`ConvertToString`), with the service
-  context and the invariant culture, and built-in converters for the language primitives, enumerations
+  context (optional for `convert_from`, as WPF property paths pass none) and the invariant culture, and built-in converters for the language primitives, enumerations
   (with flags) and nullable values.
 - Add save registrations: default values and should-serialize checks (`DefaultValueAttribute`,
   `ShouldSerialize` methods), constructor-argument members (`ConstructorArgumentAttribute`) and
   instance descriptors that name a constructor or factory method with its arguments
-  (`InstanceDescriptor`).
+  (`InstanceDescriptor`), and an optional save reader per member that supplies the saved value in
+  place of the getter (for `add-xaml-dependency-integration`).
 - Add a XAML text reader in the style of `XamlXmlReader`: every XAML syntax form except `x:XData`,
   generic type names, white-space normalization and `xml:space`, a `max_depth` setting (512 by
   default, as System.Xaml), and diagnostics with source ranges for malformed XML, markup
-  compatibility and syntax. As in System.Xaml, unknown types, members and directives, duplicate
+  compatibility and syntax. As in System.Xaml, unknown types, members and directives, directive
+  attributes in locations their directive does not allow (as `UnknownDirective` nodes), duplicate
   members and content without a target reach the node stream, and the object writer reports them
   (Owner, 2026-12-01).
 - Add markup compatibility in the reader in the WPF/System.Xaml profile of `XmlCompatibilityReader`:
@@ -57,7 +59,8 @@ other change.
   WPF-compatible reading, preserve hints validated, editing preservation out of scope.
 - Add a XAML text writer in the style of `XamlXmlWriter` that defines prefixes as System.Xaml does,
   rejects a second prefix for one URI on one element as it does, writes each element's namespace
-  declarations in ascending prefix order as it does (Owner, 2026-12-01), writes unknown names back,
+  declarations in ascending prefix order as it does, by ordinal comparison (Owner, 2026-12-01),
+  writes unknown names back,
   accepts string and null payloads, escapes values, chooses attribute and curly syntax only where
   rereading preserves the stream, and writes `xml:space="preserve"` where text needs it.
 - Add markup extensions: the syntax with nesting (128 levels by default, as System.Xaml), quoting
@@ -86,7 +89,8 @@ other change.
   key, `ObjectFactory`, `ValueConverter` (replaced by `TypeConverter`) and `MarkupContext` (replaced
   by `ServiceContext`) change (task group 2), and so do `XamlValue` (a UTF-16 `Char`, NaN equality,
   stack-safe traits), `ObjectKey` (an optional hash, base views, registration per type),
-  `XamlMemberKind` (`Event` and `AttachedEvent`), `type_type` (renamed `type_value_type`), the node
+  `XamlMemberKind` (`Event` and `AttachedEvent`), `XamlMemberName` (`UnknownDirective`), `type_type`
+  (renamed `type_value_type`), the node
   stream validator (cardinality and duplicate members) and `transfer` (spans through
   `set_source_span`, closing errors).
 

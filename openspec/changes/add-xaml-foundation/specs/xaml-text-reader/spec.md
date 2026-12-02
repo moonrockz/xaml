@@ -207,8 +207,8 @@ and CDATA sections SHALL join the surrounding text.
 
 A directive element whose directive does not allow elements SHALL be an error diagnostic naming the
 directive at the element (Owner, 2026-12-01; System.Xaml accepts it, MAUI and Avalonia read it as an
-object element). A directive attribute whose directive does not allow attributes SHALL be an error
-diagnostic at the attribute (Call); System.Xaml emits an unknown directive that loading reports. The
+object element). A directive attribute whose directive does not allow attributes SHALL be emitted as
+an `UnknownDirective` member with no read diagnostic, which loading reports, as in System.Xaml. The
 `x:XData` element SHALL be diagnosed at its element name as unsupported.
 
 #### Scenario: Name directive as an element
@@ -216,8 +216,8 @@ diagnostic at the attribute (Call); System.Xaml emits an unknown directive that 
 - **THEN** the reader reports an error diagnostic that names `x:Name` and covers the element
 
 #### Scenario: Element-only directive as an attribute
-- **WHEN** `<Page x:Members="a"/>` is read, and `x:Members` allows only elements
-- **THEN** the reader reports an error diagnostic that names `x:Members` and covers the attribute
+- **WHEN** `<Page x:Members="a"/>` is read and then loaded, and `x:Members` allows only elements
+- **THEN** reading emits start member `UnknownDirective(http://schemas.microsoft.com/winfx/2006/xaml, Members)` with the value `"a"` and no diagnostic, and loading fails with an unknown-member error that names `x:Members` and covers the attribute
 
 #### Scenario: Data island
 - **WHEN** `<Button><Button.Tag><x:XData><data/></x:XData></Button.Tag></Button>` is read

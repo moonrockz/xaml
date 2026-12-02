@@ -54,9 +54,13 @@ Selene framework) and the XML parsers compared in D5.
 
 **Goals:**
 
-- A node stream that round trips: text reader then text writer preserves the node stream and member
-  order, except for an added `xml:space` directive, added namespace declarations and the order of
-  declarations on one element (3F1, 3F-OD4).
+- A node stream that round trips: for balanced reader streams the writer accepts, text reader then
+  text writer preserves the node stream and member order, except for an added `xml:space` directive,
+  added namespace declarations and the order of declarations on one element (3F1, 3F-OD4). Positional
+  expansion is a save transformation, not a round trip (D23). An `AttachedEvent` member whose written
+  spelling rereads as the `Event` member paired with it (one registration, one adder) changes kind;
+  writing fails when the spelling would bind another member or adder or set a member twice (D11,
+  `add-routed-events`).
 - The XAML language features that shape the public model (namespaces, generics, markup
   compatibility, white space, markup extensions, service context, name scopes, construction,
   dictionary keys, `x:Static`, `x:Array`, `x:Reference`, initialization order) are in this change, so
@@ -115,8 +119,8 @@ did not confirm; it does not decide anything here.
 | Primitive types | `XamlLanguage` primitives incl. `x:Decimal`, `x:TimeSpan`, `x:Uri` | `x:Boolean` to `x:TimeSpan`, plus `x:DateTime` | XamlX primitives | `XamlLanguage` set (D12) | Owner (brief) |
 | `x:Uri` text | `TypeUriConverter`: `new Uri(text, UriKind.RelativeOrAbsolute)` | Not verified | Not verified | The same acceptance, specified by a test corpus run against .NET; original text kept (D12) | Owner (2026-12-01, 2F-OD3) |
 | Directive elements in a disallowed location | Accepted: `XamlScanner` reads a directive element without checking `AllowedLocation` (`XamlScanner.cs:293-301`) | Read as an object element: a child without `.` that is not `x:Arguments` or a template goes to `ReadNode` (`maui_XamlParser.cs:76-137`) | Read as an object element through `ParseNewInstance` (`xamlx_parser.cs:248-281`) | Read diagnostic (D8) | Owner (2026-12-01, 3F-OD3) |
-| Directive attributes in a disallowed location | Emitted as `new XamlDirective(ns, name)`, a directive with no schema entry that loading reports (`XamlContext.cs:185-199`) | Not verified | Not verified | Read diagnostic, because node names cannot mark a known directive name as unknown (D8, difference 22) | Call (3F5) |
-| Namespace declaration order | `XamlXmlWriter` sorts each element's prefixes ascending (`XamlXmlWriter.cs:533, 761-776`); `XamlObjectReader` sorts root declarations descending (`XamlObjectReader.cs:2552-2573`); both compare with the invariant en-US culture | None | None | Text writer ascending, object reader descending, by ordinal comparison (D11, D20, difference 23) | Owner (2026-12-01, 3F-OD4, 3F6) |
+| Directive attributes in a disallowed location | Emitted as `new XamlDirective(ns, name)`, a directive with no schema entry (`XamlContext.cs:185-199`), which `XamlObjectWriter` rejects as unknown (`XamlObjectWriter.cs:594-596`) | Not verified | Not verified | Emitted as an `UnknownDirective` node with its namespace and name; loading reports it (D8, D17) | Call (3F5) |
+| Namespace declaration order | `XamlXmlWriter` sorts each element's prefixes ascending (`XamlXmlWriter.cs:533, 761-776`); `XamlObjectReader` sorts root declarations descending (`XamlObjectReader.cs:2552-2573`); both compare with `TypeConverterHelper.InvariantEnglishUS`, which is `CultureInfo.InvariantCulture` (`TypeConverterHelper.cs:32`) | None | None | Text writer ascending, object reader descending, by ordinal comparison (D11, D20, difference 22) | Owner (2026-12-01, 3F-OD4, 3F6; ordinal comparison decided in the fourth review) |
 | `x:Key` element | XAML 2009 | Not verified | Not verified | Accepted (reader spec) | Owner (brief) |
 | Implicit keys | `DictionaryKeyPropertyAttribute` (`Style.TargetType`) | Implicit styles keyed by target type | Not verified | `x:Key` alias member (D16) | Owner (brief) |
 | Initialization order | Bottom-up; `UsableDuringInitializationAttribute` top-down | Top-down tree building | Not verified | System.Xaml order with the flag (D16) | Owner (brief) |
@@ -165,22 +169,29 @@ Member kinds (2F4, Call): `XamlMemberKind` is `Property | Attached | Directive |
 AttachedEvent`. `is_attached` is true for `Attached` and `AttachedEvent`; `is_event` is true for both
 event kinds. An event member has an adder in place of a setter. This change ships first and depends
 on no other change, so the hook uses foundation types only: `moonrockz/xaml/schema` defines
-`EventAdder = (XamlType, @nodes.XamlObject, ReadOnlyArray[@nodes.XamlNode], @nodes.SourceSpan?,
-@nodes.XamlObject?) -> Unit raise` (target type, target, the member's value nodes, the span of its
-start member, and the erased `LoadSettings.event_handlers` handle, passed unchanged),
-`XamlTypeDefinition::add_event_member(name, adder~, attached? = false)` and
+`EventAdder = (XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)],
+@nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise` (target type, target, the member's top-level
+value nodes each with its own span, the span of its start member, and the erased
+`LoadSettings.event_handlers` handle, passed unchanged),
+`XamlTypeDefinition::add_event_member(name, adder~, attached? = false)`,
+`XamlTypeDefinition::add_paired_event_member(name, adder~)`, which registers both kinds of one name
+with one adder in one call and records them as a pair (Call; the text writer's event-kind
+normalization in D11 applies only within a pair), `XamlMember::paired_event()` and
 `XamlMember::event_adder()`. Event values (Owner, 2026-12-01): the object writer passes an event
 member's value node unchanged to the member's `EventAdder` and states nothing about handler-name
 syntax. It does not convert, trim, construct or evaluate an event member's content; at the end member
-it passes the member's top-level nodes in order, a `Value` node as it is and a nested object as its
-`StartObject` or `GetObject` node, whose subtree it skips, and no node for an empty member. An
+it passes the member's top-level nodes in order, each with the span the reader gave it, a `Value`
+node as it is and a nested object as its `StartObject` or `GetObject` node, whose subtree it skips,
+and no node for an empty member, in one adder call however many nodes the member holds. Event
+members are exempt from the object writer's value cardinality check, so the adder diagnoses extra
+values (Call). An
 inherited adder receives the original runtime XAML type and handle as a pair, never a base-key
 handle; adaptation to a base key happens inside key-specific operations, so event adders need no base
 view (3X2).
 Handler-name rules (one name, the MS-XAML-2017 §7.4.14 grammar, no markup extension) are owned by
 `add-routed-events`, whose adders apply them. `add-routed-events` wraps its `HandlerTable` in an `ObjectKey`
 handle placed in `event_handlers`, unwraps it in the adders it builds, and supplies
-`add_routed_event_member` on top of `add_event_member`; `schema` here does not import `@events`.
+`add_routed_event_member` on top of `add_paired_event_member`; `schema` here does not import `@events`.
 Call: the erased handle replaces a typed `handler_table` field, which would make the foundation
 depend on `add-routed-events`. `XamlMember::member_name` matches every kind
 explicitly and gives `Directive` only for directives, so event kinds encode as `Member` and
@@ -293,8 +304,11 @@ Consequences:
   search per key when no hash exists (D24).
 - Base views (F10): `ObjectKey::unwrap` returns `None` for another key, so inherited setters,
   getters and callbacks registered with a base key cannot run on a derived object wrapped with its
-  own key. A derived type with its own key registers a base view, an adapter from its handle to each
-  base key's representation, or shares the base key. Because a type with instance operations
+  own key. A derived type with its own key that inherits an operation registered with a base key
+  (setter, getter, add operation, enumerator, store or callback) registers a base view, an adapter
+  from its handle to each such base key's representation, or shares the base key. Inherited event
+  adders take the unadapted (type, handle) pair (D3) and need no view, so a derived type whose only
+  inherited operations are event adders builds without one. Because a type with instance operations
   registers its `ObjectKey` (D3, 2F3), base views compose along the base chain and `build()` can find
   a missing one: it fails naming the derived type, the base type and the inherited member or callback
   whose key cannot be reached. Identity is preserved, `x:Reference` included. Assignability then
@@ -309,8 +323,12 @@ Consequences:
 - Node payloads (2F19): `NamespaceDeclaration` carries `prefix` (`""` for the default) and
   `namespace_uri`; `StartObject` a `XamlTypeName`; `StartMember` a `XamlMemberName`.
 - Node stream members name their owner: `Member(owner, name)` names the declaring type,
-  `Attached(owner, name)` the owner type, and `Directive(namespace, name)` the namespace. Nodes carry
-  names, not schema entries, so `nodes` does not depend on `schema`. Source positions stay out of
+  `Attached(owner, name)` the owner type, and `Directive(namespace, name)` the namespace.
+  `UnknownDirective(namespace, name)` (Call, 3F5) stands for System.Xaml's `new XamlDirective(ns,
+  name)`, a directive with no schema entry (`XamlContext.cs:185-199`): it names a directive that the
+  reader found in a location its directive does not allow and never resolves to the registered
+  directive of that name. Nodes carry names, not schema entries, so `nodes` does not depend on
+  `schema`. Source positions stay out of
   nodes (D4), so node streams compare equal across a round trip.
 - `NodeStreamValidator` applies the balance rules for every writer: exactly one root start object, a
   member only inside an object, a nested object or value only inside a member, closing nodes that
@@ -326,7 +344,10 @@ Consequences:
   object or get object; only collection directives hold several items. A member is assigned at most
   once per object (System.Xaml `XamlDuplicateMemberException`). The validator in schema-free `nodes`
   cannot resolve members, so schema-backed writers check cardinality and duplicates on the resolved
-  member, and `NodeListWriter` checks duplicate member names only.
+  member, and `NodeListWriter` checks duplicate member names only. Event members (`Event`,
+  `AttachedEvent`) are exempt from the value cardinality check: the object writer passes all their
+  top-level nodes to one adder call (D3), whose owner diagnoses extra values; the duplicate-member
+  check still applies to them.
 - Failures (F21): a failing writer reports the offending node, its span when one exists, else its
   zero-based index, and returns no result; assignments and callbacks already run may remain
   observable.
@@ -370,12 +391,16 @@ Consequences:
   (`maui_XamlParser.cs:76-137`), and XamlX sends it to `ParseNewInstance` (`xamlx_parser.cs:248-281`).
   Neither has a location check; both look for a type `Name` in the XAML namespace, and we infer that
   both then fail on type lookup (not run). By the tie-break the reader reports a directive element in
-  a location its directive does not allow, decided in task 3.2. Attributes: System.Xaml replaces a
-  directive attribute whose `AllowedLocation` lacks `Attribute` with `new XamlDirective(ns, name)`, a
-  directive with no schema entry that loading reports (`XamlContext.cs:185-199`). Node names carry no
-  schema entry (D8), so a `Directive(namespace, name)` node with a registered name always resolves to
-  the registered directive and loading could not report it; the reader therefore reports it as a
-  diagnostic at the attribute (Call, deliberate difference 22).
+  a location its directive does not allow, decided in task 3.2. Attributes (Call, 3F5, as System.Xaml):
+  System.Xaml replaces a directive attribute whose `AllowedLocation` lacks `Attribute` with `new
+  XamlDirective(ns, name)`, a directive with no schema entry (`XamlContext.cs:185-199`), and
+  `XamlObjectWriter.WriteStartMember` rejects it because `property.IsUnknown` holds ("Cannot set
+  unknown member", `XamlObjectWriter.cs:594-596`). The reader emits such an attribute as an
+  `UnknownDirective(namespace, name)` member with no read diagnostic, and the object writer reports
+  it at its start member as an unknown member. A `Directive` node would resolve to the registered
+  directive, so the separate node kind carries the distinction. The text writer writes an
+  `UnknownDirective` as a prefixed attribute, which rereads as the same node, and reports an error
+  when its value cannot be written as attribute text.
 - `x:Code`, `xml:base`, `x:Member` and `x:Property` (2F6): Owner, 2026-12-01 (3F-OD1): `x:Code` is
   read as an attribute or an element, as in System.Xaml, where `XamlLanguage.Code` allows attributes
   (`XamlLanguage.cs:132-133, 441-444`) and `XamlScanner` reads a directive element without checking
@@ -469,7 +494,9 @@ Consequences:
   (3F-OD4): every declaration of one element, explicit or generated, is written in ascending prefix
   order, as `XamlXmlWriter.WriteDeferredNamespaces` writes `frame.GetSortedPrefixMap()`
   (`XamlXmlWriter.cs:533, 761-776`), so the round trip compares the declarations on one element as a
-  set. Every emitted name resolves against its actual scope.
+  set. Prefixes compare by ordinal UTF-16 order, where `XamlXmlWriter` compares in the invariant
+  culture (`XamlXmlWriter.cs:773-776`, `TypeConverterHelper.cs:32`; Owner, 2026-12-01, difference
+  22), so `B` sorts before `a`. Every emitted name resolves against its actual scope.
 - Writer namespace conflicts (2F46; Owner, 2026-12-01: as `XamlXmlWriter`): each object element has
   one prefix-to-URI map and one URI-to-prefix map, as `XamlXmlWriter.Frame.AssignNamespacePrefix`
   keeps them (`XamlXmlWriter.cs:739-754`). A second declaration of a prefix on one element is an error
@@ -487,6 +514,22 @@ Consequences:
   does a stream that assigns one member twice on one object, which the reader emits (D17) and the
   text writer rejects, as `XamlXmlWriter` throws `XamlXmlWriterDuplicateMember`
   (`XamlXmlWriter.cs:509-518`) (3F1).
+  Event-kind normalization (Call, from the `add-routed-events` review): an `Attached(Owner, Name)`
+  event member is written `Owner.Name`, and on an element whose type is assignable to `Owner` the
+  reader resolves that spelling to `Owner`'s instance member first: `GetDottedProperty` calls
+  `GetInstanceOrAttachableProperty`, which tries `GetXamlProperty` (`xamlType.GetMember`) and only
+  then the attachable member (`wpfx/XamlContext.cs:42-49, 112-121, 368-381`). Normalization is
+  allowed only for an explicitly paired registration: `add_paired_event_member(name, adder~)`
+  registers the `Event` and the `AttachedEvent` member of one name on one owner with one adder in one
+  call and records the pair (`XamlMember::paired_event()`). Two separate `add_event_member` calls
+  never pair, even when they pass the same function, because MoonBit closures have no identity to
+  compare. When the instance member found is the paired `Event` member and the object does not set
+  it, the change of kind is outside the equal-stream guarantee: the same adder receives the same
+  value on the same object. In every other case writing fails with an error that names the member:
+  the spelling would bind an instance property, an unpaired event member or another adder, or the
+  object also holds the member that the spelling would reread as, so that rereading would set it
+  twice and loading would fail as `XamlObjectWriter` does (`XamlObjectWriter.cs:1515-1528`). No
+  other spelling is tried.
   Unknown types and members are written by name, as `XamlXmlWriter` writes every type and member from
   its name and namespaces (`XamlXmlWriter.cs:811-878`). `GetObject` on a non-container, cardinality
   violations of resolved members, invalid NCNames and lone surrogates (checked as UTF-16 units) are
@@ -676,6 +719,10 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   `GetFixupToken` returns null once `NameResolutionComplete` is set). Direct tokens whose names are still
   unregistered fail the load with one error that lists each name with the range of its reference
   (`UnresolvedForwardReferences`). Pending assignments live in a work list, not in recursion.
+  `CompleteNameReferences` runs three steps in order (`XamlObjectWriter.cs:2305-2359`): "Resolve any
+  pending simple fixups", then "Run any remaining reparses", then "Run all pending ProvideValues and
+  EndInits". So a direct reference to an object whose end was delayed by its own descendants'
+  fix-ups is assigned before that object's delayed end callback runs.
 
 ### D16. Object writer construction order and root instance (Owner direction, Call mechanism)
 
@@ -800,7 +847,8 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   type, name)`; an unresolved `Owner.Name` is `Member(Owner, Name)` when the element's type is
   assignable to `Owner` or `Owner` names its generic type, else `Attached(Owner, Name)`
   (`XamlContext.cs:123-138`); a non-dotted attribute in another namespace that names no directive is
-  `Directive(namespace, name)` (`XamlContext.cs:203-214`). Content without a target is
+  `Directive(namespace, name)` (`XamlContext.cs:203-214`); a directive attribute in a location its
+  directive does not allow is `UnknownDirective(namespace, name)` (D8). Content without a target is
   `x:_UnknownContent` (`XamlPullParser.cs:920-931`). The object writer reports an unknown type at its
   start object ("Cannot create unknown type '{0}'.", `XamlObjectWriter.cs:338-342`,
   `Strings.resx:261`), `x:_UnknownContent` at its start member (`TypeHasNoContentProperty`,
@@ -929,9 +977,15 @@ Owner, 2026-12-01: first-class type converters compliant with System.ComponentMo
 System.Xaml, WPF, MAUI and Avalonia use it. This replaces the implemented `ValueConverter`.
 
 - `TypeConverter` is a record of four functions: `can_convert_from(context?, source type)`,
-  `convert_from(context, value)`, `can_convert_to(context?, destination)` and
+  `convert_from(context?, value)`, `can_convert_to(context?, destination)` and
   `convert_to(context, value, destination)`, where the destination is text or a markup extension
-  (System.Xaml asks `CanConvertTo(typeof(string))` and `CanConvertTo(typeof(MarkupExtension))`). There
+  (System.Xaml asks `CanConvertTo(typeof(string))` and `CanConvertTo(typeof(MarkupExtension))`).
+  Loading and saving always pass a context. `convert_from` also accepts an absent context, which
+  `add-property-paths` uses for typed indexer arguments, as WPF's `PropertyPath` converts them with
+  `tc.ConvertFromString(null, CultureInfo.InvariantCulture, param)` (`PropertyPath.cs:777-781`); the
+  built-in converters other than the `TypeValue` converter need no context, and a converter that
+  needs a service raises, which
+  surfaces as a conversion error. There
   is no culture argument: System.Xaml always passes `TypeConverterHelper.InvariantEnglishUS`, which is
   `CultureInfo.InvariantCulture` (`ClrObjectRuntime.CreateObjectWithTypeConverter`,
   `XamlObjectReader.ConvertToValue`), so converters are invariant by contract (Call).
@@ -1009,7 +1063,8 @@ pull-reader trait, with no line information.
   without a scope; with a scope, the lowercased initials of its segments (`cc` for
   `Company.Controls`), `p` if that is `x` or `xml`, `local` if empty; collisions add a number. Root
   declarations are written in descending prefix order, as `GetSortedNamespaceNodes` sorts with
-  `CompareByValue`, "reverse alphabetical order of prefixes" (`XamlObjectReader.cs:2546-2573`, 3F6);
+  `CompareByValue`, "reverse alphabetical order of prefixes" (`XamlObjectReader.cs:2546-2573`, 3F6),
+  but by ordinal comparison where `CompareByValue` uses the invariant culture (difference 22);
   `x` is kept for a root in the XAML language namespace. This is checked in task 8.1.
 - Members written (`GetXamlSerializableProperties`, `CanPropertyXamlRoundtrip`): readable and writable
   members, and read-only members whose type is a collection or dictionary (written as a get object,
@@ -1052,8 +1107,10 @@ pull-reader trait, with no line information.
 - Attached members come from the registered attached member store (System.Xaml
   `AttachablePropertyServices` and `IAttachedPropertyStore`); an entry that does not resolve is
   `ObjectReaderAttachedPropertyNotFound` (2F62, `XamlObjectReader.cs:1881-1886`). An entry is written
-  only when its member is eligible: `CanPropertyXamlRoundtrip` excludes events
-  (`XamlObjectReader.cs:1888, 2321-2325`), so `AttachedEvent` entries are skipped, and
+  only when its member passes the ordinary eligibility rule of "Members written" first:
+  `CanPropertyXamlRoundtrip` requires a non-event member that is read-visible and either
+  write-visible or of a type usable as read-only (`XamlObjectReader.cs:1888, 2321-2325`), so
+  `AttachedEvent` entries and getter-only entries of other types are skipped. Then
   `ForAttachedProperty` skips hidden members and applies `ShouldWriteProperty`
   (`XamlObjectReader.cs:356-364`), so default values and should-serialize checks apply (3X1). Type- and
   member-level `XamlDeferringLoader.Save` is out of scope.
@@ -1069,6 +1126,22 @@ and absent. The setting is consulted only when neither the default nor the check
 (`XamlObjectReader.cs:918-951`), so a check that answers false leaves a read-only container out with
 or without the setting (3X1). Empty getter-only containers are omitted; written nulls are `x:Null`. A check that raises
 is `ShouldSerializeFailed`. Default values compare with `XamlValue` equality.
+
+Save readers (Call, requested by `add-xaml-dependency-integration`, Owner decision 4 there): a member
+or attached member may register `save_reader? : (@nodes.XamlObject) -> @nodes.XamlValue? raise`
+beside `getter?`, read back with `XamlMember::save_reader()`. When present, the object reader takes
+the value it compares with the default and writes from the save reader, and `None` (unset) leaves the
+member out. The getter stays the one that loading uses for get objects and that the emptiness test of
+a getter-only container reads. Without a save reader, saving reads the getter as before for an
+instance member. For an attached-store entry without a save reader it follows System.Xaml, whose
+two reads differ: `XamlObjectReader` emits the store's value, passing `ap.Value` to
+`MemberMarkupInfo.ForAttachedProperty` (`src/XamlObjectReader.cs:1893`, children built from that
+value at `:371`), while `ShouldWriteProperty` compares the default with
+`context.Runtime.GetValue(source, property)`, the getter (`:364, 918-929`). Eligibility
+("Members written") still requires the getter, so a save reader without a getter fails `build()`. System.Xaml has one getter for both; the option exists
+so that a dependency-property mapping can load through the effective value and save the local value,
+as WPF's `ElementMarkupObject` writes `DO.ReadLocalValue(DP)` (`ElementMarkupObject.cs:777-819`). A
+save reader that raises is a save error naming the type and the member.
 `add-xaml-dependency-integration` registers no foundation default for dependency-property mappings, so
 its should-serialize check decides for them.
 
@@ -1175,7 +1248,9 @@ element), which now follow System.Xaml (D17, D11, D8); relabelled the former 20 
 difference 20. The list is renumbered. The third review (2026-12-01) removed that `x:Code` difference
 (Owner, 3F-OD1: `x:Code` is ignored at load, as System.Xaml) and gave its number to the text writer's
 `close()` (3F-OD2), and added 22 (a Call) and 23 (forced by MoonBit, numbered last so that
-references stay valid).
+references stay valid). The fourth review (2026-12-01) removed that 22: a directive attribute in a
+disallowed location now reaches the node stream as an `UnknownDirective` node that loading reports,
+as in System.Xaml (D8). The ordinal prefix order became 22.
 
 1. Registrations replace reflection and .NET attributes: types, members, constructors, factory
    methods, static members, aliases and flags are registered explicitly (D3).
@@ -1213,7 +1288,8 @@ references stay valid).
 14. CLR array-rank suffixes in type names are an error, because MoonBit has no CLR array types and
     `x:Array` covers the XAML use (D11, Owner, 2026-12-01, F23).
 
-These differences are not forced by MoonBit:
+Differences 15–21 are Owner decisions, not forced by MoonBit; 22, numbered last so that references
+stay valid, is forced by MoonBit:
 
 15. In element syntax the writer keeps the `Extension` suffix only when the short name would resolve
     to another type (D13), to keep the round trip that AGENTS.md requires. System.Xaml always drops it
@@ -1238,15 +1314,13 @@ These differences are not forced by MoonBit:
 21. `x:Uri` input classes that .NET `Uri(text, UriKind.RelativeOrAbsolute)` accepts or rejects and the
     implementation does not reproduce are listed here once the task 2.4 corpus has run (D12, Owner,
     2026-12-01, 2F-OD3). None is recorded yet.
-22. A directive attribute whose directive does not allow attributes (for example `x:Members="a"`) is
-    a read diagnostic at the attribute. System.Xaml emits it as a directive with no schema entry that
-    loading reports (`XamlContext.cs:185-199`); node names here carry no schema entry, so a node with
-    a registered directive name cannot stand for an unknown directive (D8, Call, 3F5).
-23. Namespace declarations are sorted by ordinal prefix comparison: ascending on each element in the
-    text writer, descending on the root in the object reader. System.Xaml sorts the same ways but
-    compares prefixes with the invariant en-US culture (`XamlXmlWriter.cs:773-776`,
-    `XamlObjectReader.cs:2569-2573`), so prefixes that differ only in case or punctuation can sort
-    differently. MoonBit has no culture-aware comparison (D11, D20, 3F-OD4, 3F6).
+22. Namespace declarations are sorted by ordinal prefix comparison: ascending on each element in the
+    text writer, descending on the root in the object reader, so `B` sorts before `a`. System.Xaml
+    sorts the same ways but compares prefixes with `TypeConverterHelper.InvariantEnglishUS`, which is
+    `CultureInfo.InvariantCulture` (`XamlXmlWriter.cs:773-776`, `XamlObjectReader.cs:2569-2573`,
+    `TypeConverterHelper.cs:32`), so prefixes that differ in case or punctuation can sort
+    differently. Owner, 2026-12-01 (fourth review): recorded as forced by MoonBit, which has no
+    culture-aware collation; prefixes are NCNames, in practice ASCII (D11, D20, 3F-OD4, 3F6).
 
 Decided by the tie-break rule, not differences: no East Asian line-break rule and kept carriage
 returns (MAUI and Avalonia, D17), no numeric entries in enumeration lists (MAUI and Avalonia, D19),
@@ -1340,7 +1414,9 @@ the third review (2026-12-01) the owner decided that `x:Code` is ignored at load
 the load error), that the text writer's `close()` commits a pending value (3F-OD2, difference 20),
 that directive elements in disallowed locations are read diagnostics decided in task 3.2 (3F-OD3),
 that the text writer sorts each element's declarations ascending (3F-OD4), and that a known ordinary
-type in braces is read as a start object (3F-OD5, replacing 2F39).
+type in braces is read as a start object (3F-OD5, replacing 2F39). After the fourth review
+(2026-12-01) the owner decided that the object reader's descending prefix order uses ordinal
+comparison, recorded with the text writer's as difference 22, forced by MoonBit.
 
 The reverse lookup from a dependency owner type to its XAML type (`XamlType::declared_dependency_owner`,
 `xaml_type_for_owner`) belongs to `add-xaml-dependency-integration`: this change knows no dependency

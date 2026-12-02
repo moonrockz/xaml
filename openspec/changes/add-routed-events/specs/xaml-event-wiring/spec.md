@@ -20,10 +20,11 @@ handler table" means with `LoadSettings.event_handlers` set to that table's `to_
 ### Requirement: Routed event members
 
 `add_routed_event_member(name, event)` on a XAML type definition SHALL register an `Event` and an
-`AttachedEvent` member of that name through the foundation's `add_event_member`, both with one
-`EventAdder` built for the event. Both SHALL give the event through `routed_event()`, which SHALL
-give none for other members, including those registered directly with `add_event_member`.
-`is_event` SHALL be true for both kinds and `is_attached` for `AttachedEvent`.
+`AttachedEvent` member of that name as a pair through one call of the foundation's
+`add_paired_event_member`, with one `EventAdder` built for the event. Both SHALL give the event
+through `routed_event()`, which SHALL give none for other members, including those registered
+directly with `add_event_member`. `is_event` SHALL be true for both kinds and `is_attached` for
+`AttachedEvent`.
 
 #### Scenario: Event member lookup
 - **WHEN** `ButtonBase` registers the routed event member `Click` and `Click` is looked up on `Button`
@@ -35,7 +36,7 @@ give none for other members, including those registered directly with `add_event
 
 #### Scenario: One adder for both member kinds
 - **WHEN** `ButtonBase` registers the routed event member `Click`
-- **THEN** the `Event` member `Click` and the `AttachedEvent` member `Click` each have an `event_adder()`, and calling either with the five arguments of `EventAdder` (the `Button` XAML type, a `Button` object, the node array holding the one value node `"OnOk"`, a span and the handle of a handler table that holds `OnOk`) attaches `OnOk` to that button for `ButtonBase.Click`
+- **THEN** the `Event` member `Click` and the `AttachedEvent` member `Click` are a pair, each one's `paired_event()` giving the other, each has an `event_adder()`, and calling either with the five arguments of `EventAdder` (the `Button` XAML type, a `Button` object, the node array holding the one value node `"OnOk"`, a span and the handle of a handler table that holds `OnOk`) attaches `OnOk` to that button for `ButtonBase.Click`
 
 #### Scenario: Event member without a routed event
 - **WHEN** `Button` registers `add_event_member("Tapped", adder=a)` directly
@@ -93,11 +94,10 @@ that names the type and the member when another member of the same space has tha
 ### Requirement: Node encoding of event members
 
 The node stream SHALL encode an `Event` member as a `Member` node member and an `AttachedEvent`
-member as an `Attached` one, never a `Directive`. The text writer SHALL write them like other
-members. Reading, writing and reading again SHALL give equal node streams, except that an
-`AttachedEvent` member set on an element whose type is assignable to the member's declaring type MAY
-be read again as the `Event` member of the same routed event. Loading either stream SHALL wire the
-same handlers.
+member as an `Attached` one, never a `Directive`, and the text writer SHALL write them like other
+members. A text round trip SHALL give equal node streams, except that an `AttachedEvent` member MAY
+come back as its paired `Event` member, which shares its adder. A spelling that would reread as an
+unpaired member, another adder or a member already set SHALL be a write error.
 
 #### Scenario: Event member nodes
 - **WHEN** `<StackPanel Button.Click="OnAny"><Button Click="OnOk"/></StackPanel>` is read
@@ -110,6 +110,14 @@ same handlers.
 #### Scenario: Attached event spelled through a derived owner
 - **WHEN** `<Button SpecialButton.Click="OnOk"/>` is read, written with the text writer and read again, and each node stream is loaded with `OnOk` in the handler table and `Click` is raised on the loaded button
 - **THEN** the first read gives the `AttachedEvent` member `Click` declared on `ButtonBase`, the writer spells it `ButtonBase.Click`, the second read gives the `Event` member `Click` of `ButtonBase`, and for each stream the adder is called once with the `Button` type and `OnOk` runs once with sender equal to the button
+
+#### Scenario: Derived-owner spelling that would duplicate a member
+- **WHEN** `<Button Click="OnFirst" SpecialButton.Click="OnSecond"/>` is read, the node stream is loaded with both handlers in the table and `Click` is raised on the loaded button, and the same node stream is written with the text writer
+- **THEN** the read gives the `Event` member `Click` and the `AttachedEvent` member `Click` declared on `ButtonBase`, loading succeeds and raising runs `OnFirst` and then `OnSecond`, and writing fails with an error that names `ButtonBase.Click` and `Button` instead of writing a second `Click` member that would read back as a duplicate
+
+#### Scenario: Two independent adders
+- **WHEN** a schema in which `ButtonBase` registers no routed event member `Click` but two separate members, `add_event_member("Click", adder=a)` and `add_event_member("Click", adder=b, attached=true)`, reads `<Button SpecialButton.Click="OnOk"/>` and the node stream is written with the text writer
+- **THEN** the read gives the `AttachedEvent` member `Click` with the adder `b`, and writing fails with an error that names `ButtonBase.Click` and `Button`, because the spelling would reread as the unpaired `Event` member with the adder `a`
 
 #### Scenario: Loading event nodes
 - **WHEN** the node stream of that document is passed to `load` with `OnAny` and `OnOk` in the handler table, and `Click` is raised on the button
