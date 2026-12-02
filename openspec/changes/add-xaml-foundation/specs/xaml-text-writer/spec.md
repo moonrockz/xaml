@@ -92,16 +92,21 @@ SHALL be a property element.
 
 Where only an attribute rereads as the same nodes, the writer SHALL use one, and SHALL write all members
 before it on the object as attributes too, content members and collection directives with one text value
-included. A directive allowed only as an attribute SHALL be one even when an earlier member cannot be. For
-another member the writer SHALL then use element form where it can.
+included. There it SHALL write an object of any type in braces that reread as the same nodes. A directive
+allowed only as an attribute SHALL be one even when an earlier member cannot be. For another member the
+writer SHALL then use element form where it can.
 
 #### Scenario: Directive after initialization text
 - **WHEN** the reader's stream of `<x:String x:Uid="a">b</x:String>`, which holds `x:_Initialization` and then `x:Uid`, is written
 - **THEN** the output is `<x:String x:Uid="a">b</x:String>`, because `x:Uid` is allowed only as an attribute
 
 #### Scenario: Object in an attribute-only directive
-- **WHEN** start object `Button` holds `x:Uid` with a `Label` object
-- **THEN** the writer returns an error that names `x:Uid` and no document
+- **WHEN** start object `Button` holds `x:Uid` with a `Panel` object that holds a get object in `Children`
+- **THEN** the writer returns an error that names `x:Uid` and no document, because braces cannot hold a get object
+
+#### Scenario: Object that is no extension in an attribute-only directive
+- **WHEN** start object `Button` holds `x:Uid` with a `Label` object without members
+- **THEN** the output is `<Button x:Uid="{Label}"/>`, because the reader accepts any type in braces
 
 #### Scenario: Content extension with a positional parameter
 - **WHEN** `EchoExtension` has only a one-parameter constructor and the stream of `<Button Content="{local:Echo a}"/>` is written
@@ -394,8 +399,12 @@ and an end tag, and SHALL fail for it when the reader gives an object without me
 - **THEN** the writer returns an error that names the second value node and no document
 
 #### Scenario: Empty text after an element
-- **WHEN** start object `Panel` holds a `Label` in `Child` and then `Tag` with `""`
+- **WHEN** start object `Panel` holds a get object with a `Label` in `Children` and then `Tag` with `""`
 - **THEN** the writer returns an error that names the value node, because `<Panel.Tag></Panel.Tag>` rereads as a member without a value
+
+#### Scenario: Empty text after an object that braces can hold
+- **WHEN** start object `Panel` holds a `Label` in `Child` and then `Tag` with `""`
+- **THEN** the output is `<Panel Child="{Label}" Tag=""/>`, and reading it gives the same node stream
 
 #### Scenario: Empty initialization text
 - **WHEN** `local:Point` has a type converter and no zero-parameter constructor, and start object `local:Point` holds `x:_Initialization` `""`
@@ -555,8 +564,8 @@ allowed.
 The writer SHALL write a type, member or directive that the schema context does not resolve by its
 name and namespace, as `XamlXmlWriter` writes every type and member (Owner, 2026-12-01): a start
 object as an element, `Member(owner, name)` as an attribute or a property element of its element,
-`Attached(owner, name)` as `Owner.name`, a directive with a non-empty prefix, `UnknownDirective` as a
-prefixed attribute (an error for a non-text value) and `x:_UnknownContent` as element content.
+`Attached(owner, name)` as `Owner.name`, a directive as a known one, `UnknownDirective` as an attribute
+(in `RoundTrip` an error for a value that cannot be one) and `x:_UnknownContent` as element content.
 
 #### Scenario: Unknown type with an unknown member and content
 - **WHEN** the stream of `<Slider Value="3">a</Slider>` in `urn:ui` is written, `Slider` is not registered, and its nodes hold `Member(Slider, Value)` with `"3"` and `x:_UnknownContent` with `"a"`

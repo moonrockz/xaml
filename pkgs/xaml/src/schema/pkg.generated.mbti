@@ -282,6 +282,7 @@ pub fn SchemaContext::member_type_converter(Self, XamlMember) -> TypeConverter?
 pub fn SchemaContext::member_value_serializer(Self, XamlMember) -> ValueSerializer?
 pub fn SchemaContext::preferred_prefix(Self, String) -> String?
 pub fn SchemaContext::resolve_attached_member(Self, String, String) -> XamlMember?
+pub fn SchemaContext::resolve_member(Self, @nodes.XamlMemberName) -> XamlMember?
 pub fn SchemaContext::resolve_type(Self, @nodes.XamlTypeName) -> XamlType raise TypeResolutionError
 pub fn SchemaContext::select_constructor(Self, XamlType, ArrayView[@nodes.XamlValue], factory_method? : String) -> ConstructorMatch raise ArgumentsError
 pub fn SchemaContext::types_in(Self, String) -> Array[XamlType]

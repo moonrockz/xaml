@@ -108,14 +108,22 @@ pub fn SchemaContext::member_rule(
   self : SchemaContext,
   name : @nodes.XamlMemberName,
 ) -> @nodes.MemberRule {
-  let resolved = match name {
+  match self.resolve_member(name) {
+    Some(m) => { identity: m.member_name(), values: m.value_cardinality(), }
+    None => { identity: name, values: Several, }
+  }
+}
+
+///|
+/// The member that `name` names, or `None` when it resolves to nothing.
+pub fn SchemaContext::resolve_member(
+  self : SchemaContext,
+  name : @nodes.XamlMemberName,
+) -> XamlMember? {
+  match name {
     Member(owner~, name~) => self.get_type(owner).bind(t => t.find_member(name))
     Attached(owner~, name~) => self.attached_member(owner, name)
     Directive(namespace_uri~, name~) => self.directive(namespace_uri, name)
     UnknownDirective(..) => None
-  }
-  match resolved {
-    Some(m) => { identity: m.member_name(), values: m.value_cardinality(), }
-    None => { identity: name, values: Several, }
   }
 }

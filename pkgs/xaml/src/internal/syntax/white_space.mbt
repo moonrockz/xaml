@@ -131,6 +131,35 @@ fn holds_significant_space(
 }
 
 ///|
+/// Whether white space between the elements in an element of this type can be content. An unknown type
+/// always gives true.
+pub fn NamedType::holds_space(
+  self : NamedType,
+  context : @schema.SchemaContext,
+) -> Bool {
+  guard self.definition is Some(definition) else { return true }
+  definition.is_whitespace_significant_collection() ||
+  (
+    definition.content_member() is Some(target) &&
+    holds_significant_space(context, target)
+  )
+}
+
+///|
+/// Whether white space between the elements in the property element of this member can be content.
+pub fn NamedMember::holds_space(
+  self : NamedMember,
+  context : @schema.SchemaContext,
+) -> Bool {
+  match self.definition {
+    Some(definition) =>
+      !definition.is_collection_directive() &&
+      holds_significant_space(context, definition)
+    None => true
+  }
+}
+
+///|
 /// System.Xaml `XamlText.IsWhitespaceChar`.
 fn is_space_unit(unit : UInt16) -> Bool {
   unit is (' ' | '\t' | '\n' | '\r')

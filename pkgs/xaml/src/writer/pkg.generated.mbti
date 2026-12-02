@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/xaml/writer"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/xaml/nodes",
+  "moonrockz/xaml/schema",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum WriterMode {
+  RoundTrip
+  SystemXaml
+}
+
+pub struct XamlTextWriter {
+  // private fields
+}
+pub fn XamlTextWriter::new(@schema.SchemaContext, mode? : WriterMode, indent? : Bool) -> Self
+pub fn XamlTextWriter::text(Self) -> String?
+pub impl @nodes.XamlWriter for XamlTextWriter
+
+// Type aliases
+
+// Traits

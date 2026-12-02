@@ -286,10 +286,13 @@ Consequences:
   a DOCTYPE as a diagnostic.
 - `xml:space`, white-space normalization and markup compatibility are XAML-level concerns handled in
   `reader` (D17), not in the parser.
-- The text writer may use the parser's checked `Writer` for escaping and name validation; task 5.1
-  decides this, and `moonrockz/xaml/writer` imports `Milky2018/xml` only if it does (2F49). The text
-  writer spec requires character references for `\t`, `\n` and `\r` in attributes and `\r` in text
-  without fixing their spelling, because the parser's escaping writes `&#13;` (`escape.mbt:27`).
+- The text writer does not use the parser's `Writer`, and `moonrockz/xaml/writer` does not import
+  `Milky2018/xml` (task 5.1, 2F49). An event of that `Writer` is a whole
+  start tag, but a declaration can be needed after the name of the element is chosen. Its errors carry no
+  node index, which the XAML writer has to report. It also escapes quotation marks in text. What the XAML
+  writer needs instead is small: one escaping function, and a check of characters and surrogates at the
+  node that holds them. The text writer spec requires character references for `\t`, `\n` and `\r` in
+  attributes and `\r` in text without fixing their spelling. The writer uses `&#x9;`, `&#xA;` and `&#xD;`.
 - The 100 000-level nesting test (task 3.7) runs through the parser. A failure is reported upstream
   and recorded here before task group 3 closes.
 - Upgrades change the pin deliberately and rerun the reader tests on all four targets.
@@ -1348,9 +1351,14 @@ that `AGENTS.md` requires decides (difference 27):
     `<Button Content="OK" Width="3"/>` as `XamlXmlWriter` writes it, with `OK` as element text.
 - Member order: rereading gives construction directives, other directives, the `x:Name` alias and then
   other attributes. A member that would move is a property element.
-- Curly text also takes a content member and a generic extension when the attribute is needed for
-  positional parameters, because the reader accepts both. `XamlXmlWriter` expands the parameters there,
-  which needs a zero-parameter constructor.
+- Curly text also takes a content member, a generic extension and an object of any other type when the
+  attribute is needed, because the reader accepts all of them. `XamlXmlWriter` expands positional
+  parameters there, which needs a zero-parameter constructor.
+- The reader moves the element of an `x:Key` behind the attributes, unless the element of a construction
+  directive comes before it. The writer uses that for a key behind members that are attributes.
+- How the key of an object, its namespace declarations and an empty element tag are written can change
+  what the content around the object is read as: an entry or a value, and white space or nothing. The
+  content decides these three for the objects in it.
 - Prefixes: `XamlXmlWriter` declares a missing prefix on a property element, which the reader rejects
   (D8), and a new one when the nearest declaration is shadowed and an outer one is visible. The writer
   declares it on the object element and reuses the outer one. A missing prefix does not rule out an
@@ -1376,8 +1384,14 @@ carries it for `save`:
   declares it, a directive with only the empty prefix in scope is written without one, the `Extension`
   suffix is always dropped, curly arguments are quoted only for its fixed set of characters, and white
   space follows `HasSignificantWhitespace` and `isFirstElementOfWhitespaceSignificantCollection`. One defect
-  is not copied: `InMember.WriteValue` writes a first item with a leading and a trailing space twice
-  (`XamlXmlWriter.cs:1293-1306`). Such an item gets `xml:space="preserve"` and is written once.
+  is not copied: `InMember.WriteValue` writes a first item with a leading space twice
+  (`XamlXmlWriter.cs:1293-1310`). Such an item gets `xml:space="preserve"` and is written once. Nor does
+  it drop a text with a trailing space before an object with namespace declarations (`:1471-1475`).
+  `x:TypeArguments` is always an attribute, as "Generic type names" requires, and a namespace that it needs
+  is declared on the object element. `XamlXmlWriter` writes an `x:TypeArguments` element when a prefix is
+  missing (`WriteUndefinedNamespaces`), which its reader gives as a member of a type without arguments. A text that needs `xml:space="preserve"`
+  is an error when its element already has content or an `xml:space`, because `XmlWriter` refuses the
+  attribute there. So the mode cannot write a text with such white space under an `xml:space` of its own.
 
 Shared by both modes: the checks of payloads, characters, NCNames, namespace conflicts, cardinality,
 duplicate members and get objects on other members than containers; LF line breaks, ordinal prefix order,

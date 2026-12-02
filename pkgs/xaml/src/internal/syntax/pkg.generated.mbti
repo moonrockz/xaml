@@ -86,6 +86,7 @@ pub(all) struct NamedMember {
   name : @nodes.XamlMemberName
   definition : @schema.XamlMember?
 }
+pub fn NamedMember::holds_space(Self, @schema.SchemaContext) -> Bool
 pub fn NamedMember::label(Self) -> String
 
 pub(all) struct NamedType {
@@ -95,6 +96,7 @@ pub(all) struct NamedType {
 }
 pub fn NamedType::attribute_group(Self, NamedMember) -> AttributeGroup
 pub fn NamedType::bracket_pairs(Self, String) -> ReadOnlyArray[(Char, Char)]
+pub fn NamedType::holds_space(Self, @schema.SchemaContext) -> Bool
 pub fn NamedType::is_forced_by(Self, NamedMember) -> Bool
 pub fn NamedType::needs_initialization(Self) -> Bool
 pub fn NamedType::parameter_pairs(Self) -> Array[ReadOnlyArray[(Char, Char)]]
