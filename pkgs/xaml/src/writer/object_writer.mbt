@@ -119,11 +119,19 @@ fn XamlObjectWriter::add(
       self.start_object(name, site)
       self.declared = None
     }
-    GetObject => raise site.error("the object writer does not read members yet")
+    GetObject => {
+      self.start_get_object(site)
+      self.declared = None
+    }
     StartMember(name) => self.start_member(name, site)
     Value(value) =>
-      if self.objects.last() is Some({ open_member: Some(target), .. }) {
-        target.values.push({ value, site, is_raw: true, })
+      if self.objects.last()
+        is Some({ open_member: Some(target), .. } as object) {
+        match target.role {
+          Event(_, nodes) => nodes.push((node, site.span))
+          Items => self.add_item(object, None, value, site)
+          _ => target.values.push({ value, site, is_raw: true, })
+        }
       }
     EndMember =>
       if self.objects.last()
@@ -156,21 +164,37 @@ fn XamlObjectWriter::start_object(
   name : @nodes.XamlTypeName,
   site : Site,
 ) -> Unit raise @nodes.XamlWriteError {
-  match self.objects.last() {
-    Some({ open_member: Some({ role: Ignored, .. }), .. }) => {
-      self.skipped = 1
+  if self.objects.last() is Some({ open_member: Some(target), type_, .. }) {
+    if self.skips_object(target, site) {
       return
     }
-    Some({ open_member: Some({ role: Initialization, .. }), type_, .. }) =>
+    if target.role is Initialization {
       raise site.error(
         "x:_Initialization of \{type_.name} takes a value, not an object",
       )
-    _ => ()
+    }
   }
   let type_ = self.types.resolve_type(name) catch {
     error => raise site.error(unknown_type(name, error))
   }
   self.objects.push(ObjectFrame::new(type_, site, self.next_namespaces()))
+}
+
+///|
+/// Whether the object or get object of `site`, in the member `target`, is not constructed. The end of its
+/// subtree resumes the load.
+fn XamlObjectWriter::skips_object(
+  self : XamlObjectWriter,
+  target : MemberFrame,
+  site : Site,
+) -> Bool {
+  match target.role {
+    Ignored => ()
+    Event(_, nodes) => nodes.push((site.node, site.span))
+    _ => return false
+  }
+  self.skipped = 1
+  true
 }
 
 ///|
@@ -189,8 +213,11 @@ fn XamlObjectWriter::start_member(
   if name == @syntax.unknown_content_directive {
     raise site.error("\{object.type_.name} has no content property")
   }
-  guard member_role(definition) is Some(role) else {
-    raise site.error("the object writer does not load \{member_text(name)} yet")
+  let role = member_role(definition)
+  if role is Items &&
+    !object.type_.is_collection() &&
+    !object.type_.is_dictionary() {
+    raise site.error("\{object.type_.name} is no collection or dictionary")
   }
   if object.instance is None {
     if creates_object(name, object.type_) {
@@ -222,6 +249,17 @@ fn XamlObjectWriter::end_member(
         let converted = self.convert(object, definition, value, site)
         self.set_member(object, definition, target.site, converted, site)
       }
+    Event(definition, nodes) => object.add_event(definition, nodes, target.site)
+    Key =>
+      if target.values is [{ value, site, is_raw, }] {
+        object.key = Some(
+          if is_raw && value is String(_) {
+            self.convert_key(object, value, site)
+          } else {
+            value
+          },
+        )
+      }
     Arguments =>
       object.arguments = Some(Bound(values_of(target.values), target.site))
     PositionalParameters =>
@@ -239,7 +277,7 @@ fn XamlObjectWriter::end_member(
       if target.values is [{ value, site, .. }] {
         self.create_from_value(object, value, site)
       }
-    Ignored => ()
+    Items | Ignored => ()
   }
 }
 
@@ -249,27 +287,33 @@ fn XamlObjectWriter::end_object(
   self : XamlObjectWriter,
   object : ObjectFrame,
 ) -> Unit raise @nodes.XamlWriteError {
+  if object.retrieved_from is Some(_) {
+    return
+  }
   if object.instance is None {
     self.create(object)
   }
   if object.instance is Some(value) {
-    self.deliver(value, object.start)
+    self.deliver(object, value)
   }
 }
 
 ///|
-/// Give the value of the innermost object to the member that holds it, or make it the result.
+/// Give `value`, which the innermost object `object` stands for, to the member that holds the object, or
+/// make it the result.
 fn XamlObjectWriter::deliver(
   self : XamlObjectWriter,
+  object : ObjectFrame,
   value : @nodes.XamlValue,
-  site : Site,
 ) -> Unit raise @nodes.XamlWriteError {
+  let site = object.start
   match self.objects.get(self.objects.length() - 2) {
     None => self.result = Some(value)
     Some({ open_member: Some(target), .. } as parent) =>
       match target.role {
         Property(definition) =>
           self.set_member(parent, definition, target.site, value, site)
+        Items => self.add_item(parent, Some(object), value, site)
         _ => target.values.push({ value, site, is_raw: false, })
       }
     // An object is always in a member.

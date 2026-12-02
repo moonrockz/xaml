@@ -110,6 +110,58 @@ fn recorded_type(
 }
 
 ///|
+/// Record that `target` takes `what`, and keep `value` under its position.
+fn record_add(
+  target : @nodes.XamlObject,
+  what : String,
+  value : @nodes.XamlValue,
+) -> Unit raise {
+  let element = element_of(target)
+  element.trace.push("\{element.type_name.name} adds \{what}")
+  element.values["\{element.values.length()}"] = value
+}
+
+///|
+/// A collection that records its constructor and each add.
+fn recorded_list(
+  trace : Array[String],
+  name : @nodes.XamlTypeName,
+  item? : @nodes.XamlTypeName,
+) -> @schema.XamlTypeDefinition {
+  recorded_type(trace, name).collection(
+    (target, value) => record_add(target, shown(value), value),
+    item_type?=item,
+  )
+}
+
+///|
+/// A dictionary that records its constructor and each add.
+fn recorded_dictionary(
+  trace : Array[String],
+  name : @nodes.XamlTypeName,
+  key? : @nodes.XamlTypeName,
+  item? : @nodes.XamlTypeName,
+) -> @schema.XamlTypeDefinition {
+  recorded_type(trace, name).dictionary(
+    (target, key, value) => {
+      record_add(target, "\{shown(key)} => \{shown(value)}", value)
+    },
+    key_type?=key,
+    item_type?=item,
+  )
+}
+
+///|
+/// A getter of a collection of type `name` that the object makes itself.
+fn own_collection(
+  trace : Array[String],
+  name : @nodes.XamlTypeName,
+) -> @schema.MemberGetter {
+  let made = new_element(name, trace)
+  _ => made
+}
+
+///|
 fn context_of(
   definitions : Array[@schema.XamlTypeDefinition],
 ) -> @schema.SchemaContext raise {

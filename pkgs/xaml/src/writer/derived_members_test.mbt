@@ -26,7 +26,8 @@ fn control_of(target : @nodes.XamlObject) -> Control raise {
 }
 
 ///|
-/// `Control`, and `Button`, which derives from it with a key of its own and a base view.
+/// `Control` with the read-only collection `Items`, and `Button`, which derives from it with a key of its own
+/// and a base view.
 fn derived_context(trace : Array[String]) -> @schema.SchemaContext raise {
   let new_button = () => {
     @nodes.XamlValue::Object(
@@ -45,7 +46,13 @@ fn derived_context(trace : Array[String]) -> @schema.SchemaContext raise {
     })
     .add_member("Name", value_type=@schema.object_type, setter=(target, value) => {
       control_of(target).trace.push("Control.Name = \{shown(value)}")
+    })
+    .add_member("Items", value_type=local_type("List"), getter=target => {
+      let trace = control_of(target).trace
+      trace.push("Control.Items")
+      new_element(local_type("List"), trace)
     }),
+    recorded_list(trace, local_type("List")),
     @schema.XamlTypeDefinition::new("urn:ui", "Button", base_type=ui("Control"))
     .object_key(push_button_key)
     .base_view(push_button_key, control_key, button => button.control)

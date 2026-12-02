@@ -35,6 +35,10 @@ priv struct ObjectFrame {
   mut runtime : @schema.XamlType
   /// Whether initialization text gave the instance.
   mut is_from_text : Bool
+  /// The member whose getter gave the instance of a get object.
+  mut retrieved_from : @schema.XamlMember?
+  /// The value of `x:Key`, which can be `Null`.
+  mut key : @nodes.XamlValue?
   mut arguments : ConstructorArguments?
   /// The text of `x:FactoryMethod` and where it is.
   mut factory_method : (String, Site)?
@@ -54,6 +58,8 @@ fn ObjectFrame::new(
     instance: None,
     runtime: type_,
     is_from_text: false,
+    retrieved_from: None,
+    key: None,
     arguments: None,
     factory_method: None,
     open_member: None,
@@ -95,6 +101,11 @@ fn values_of(values : Array[MemberValue]) -> Array[@nodes.XamlValue] {
 priv enum MemberRole {
   /// Sets a property or an attached property.
   Property(@schema.XamlMember)
+  /// Gives its nodes, with the span of each, to the adder of an event.
+  Event(@schema.XamlMember, Array[(@nodes.XamlNode, @nodes.SourceSpan?)])
+  /// Adds its values to the object.
+  Items
+  Key
   Arguments
   PositionalParameters
   FactoryMethod
@@ -104,23 +115,24 @@ priv enum MemberRole {
 }
 
 ///|
-fn member_role(definition : @schema.XamlMember) -> MemberRole? {
+fn member_role(definition : @schema.XamlMember) -> MemberRole {
   if definition.is_event() {
-    return None
+    return Event(definition, [])
   }
   guard definition.member_name() is Directive(namespace_uri~, name~) else {
-    return Some(Property(definition))
+    return Property(definition)
   }
   if namespace_uri != @nodes.xaml_language_namespace {
-    return Some(Ignored)
+    return Ignored
   }
   match name {
-    "Arguments" => Some(Arguments)
-    "_PositionalParameters" => Some(PositionalParameters)
-    "FactoryMethod" => Some(FactoryMethod)
-    "_Initialization" => Some(Initialization)
-    "_Items" => None
-    _ => Some(Ignored)
+    "_Items" => Items
+    "Key" => Key
+    "Arguments" => Arguments
+    "_PositionalParameters" => PositionalParameters
+    "FactoryMethod" => FactoryMethod
+    "_Initialization" => Initialization
+    _ => Ignored
   }
 }
 

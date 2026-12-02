@@ -102,3 +102,27 @@ fn ObjectFrame::member_of(
   }
   (instance, own)
 }
+
+///|
+/// Give the nodes of the event `definition` to its adder, unchanged and in one call (Owner, 2026-12-01). The
+/// adder takes the object as it is, not a base view, with the type of the object.
+fn ObjectFrame::add_event(
+  self : ObjectFrame,
+  definition : @schema.XamlMember,
+  nodes : Array[(@nodes.XamlNode, @nodes.SourceSpan?)],
+  site : Site,
+) -> Unit raise @nodes.XamlWriteError {
+  let name = member_text(definition.member_name())
+  guard self.instance is Some(Object(instance)) else {
+    raise site.error("\{name} cannot be set on a value of \{self.type_.name}")
+  }
+  guard definition.event_adder() is Some(add) else {
+    raise site.error("\{name} has no event adder")
+  }
+  add(self.runtime, instance, ReadOnlyArray::from_array(nodes), site.span, None) catch {
+    error =>
+      raise site.error(
+        "cannot add \{name} of \{self.type_.name}: \{@schema.error_message(error)}",
+      )
+  }
+}
