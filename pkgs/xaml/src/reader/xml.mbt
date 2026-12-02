@@ -62,6 +62,33 @@ priv enum XmlEvent {
 }
 
 ///|
+/// The name as the document writes it.
+fn XmlName::qualified(self : XmlName) -> String {
+  if self.prefix == "" {
+    self.local_name
+  } else {
+    "\{self.prefix}:\{self.local_name}"
+  }
+}
+
+///|
+/// The name and the range of the first attribute in the document, a namespace declaration included.
+fn XmlStart::first_attribute(self : XmlStart) -> (String, @nodes.SourceSpan)? {
+  let declaration = self.declarations
+    .get(0)
+    .map(d => {
+      (if d.prefix == "" { "xmlns" } else { "xmlns:\{d.prefix}" }, d.span)
+    })
+  let attribute = self.attributes.get(0).map(a => (a.name.qualified(), a.span))
+  match (declaration, attribute) {
+    (Some(d), Some(a)) =>
+      Some(if d.1.start.offset < a.1.start.offset { d } else { a })
+    (Some(found), None) | (None, Some(found)) => Some(found)
+    (None, None) => None
+  }
+}
+
+///|
 /// The XML events of one document.
 priv struct XmlSource {
   reader : @xml.Reader

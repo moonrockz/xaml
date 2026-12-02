@@ -8,6 +8,4 @@ import {
 // Derived trait methods are reached through the traits (`==`, `compare`), not as methods, so the
 // deprecated implicit promotion of derived methods (warning 79) does not matter here.
 
-// The reader itself arrives with the next task: until then only the tests use the adapter.
-
-warnings = "-1-6-7-79"
+warnings = "-79"

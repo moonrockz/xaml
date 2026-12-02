@@ -1,0 +1,181 @@
+// What the names in a XAML document stand for: types, members and directives of a schema context, or
+// unknown ones that keep their names (design D3, D17).
+
+///|
+/// A type that a document names. `definition` is `None` for an unknown type.
+priv struct NamedType {
+  name : @nodes.XamlTypeName
+  definition : @schema.XamlType?
+  /// The namespace that the document names it in.
+  namespace_uri : String
+}
+
+///|
+/// A member that a document names. `definition` is `None` for an unknown member.
+priv struct NamedMember {
+  name : @nodes.XamlMemberName
+  definition : @schema.XamlMember?
+}
+
+///|
+/// The member for a message: `Button.Content`, or the name of a directive.
+fn NamedMember::label(self : NamedMember) -> String {
+  match self.name {
+    Member(owner~, name~) | Attached(owner~, name~) => "\{owner.name}.\{name}"
+    Directive(name~, ..) | UnknownDirective(name~, ..) => name
+  }
+}
+
+///|
+/// The names of one document, in the scope of its last XML event.
+priv struct Names {
+  context : @schema.SchemaContext
+  xml : XmlSource
+}
+
+///|
+/// The namespace that names written in `namespace_uri` belong to. Both XAML language URIs are the
+/// 2006 one, also for names that nothing is registered as.
+fn Names::normalized(_self : Names, namespace_uri : String) -> String {
+  if namespace_uri == @schema.xaml_language_namespace_2009 {
+    @nodes.xaml_language_namespace
+  } else {
+    namespace_uri
+  }
+}
+
+///|
+/// The type `name` of the namespace `namespace_uri`. `span` is the range of an error.
+fn Names::type_of(
+  self : Names,
+  namespace_uri : String,
+  name : String,
+  span : @nodes.SourceSpan,
+) -> NamedType raise ReadError {
+  let namespace_uri = self.normalized(namespace_uri)
+  let definition = self.context.lookup_type_in(namespace_uri, name) catch {
+    error => {
+      let code = match error {
+        MalformedClrNamespace(..) => "malformed-namespace"
+        AmbiguousType(..) => "ambiguous-type"
+      }
+      raise read_error(code, error.message(), span)
+    }
+  }
+  let type_name = match definition {
+    Some(found) => found.name
+    None => @nodes.XamlTypeName::new(namespace_uri, name)
+  }
+  { name: type_name, definition, namespace_uri, }
+}
+
+///|
+/// The directive `name` of the namespace `namespace_uri`.
+fn Names::directive(
+  self : Names,
+  namespace_uri : String,
+  name : String,
+) -> @schema.XamlMember? {
+  self.context.directive(namespace_uri, name)
+}
+
+///|
+/// The member that the attribute `name` sets on an object of type `target`.
+fn Names::attribute(
+  self : Names,
+  target : NamedType,
+  name : XmlName,
+) -> NamedMember raise ReadError {
+  if is_dotted(name) {
+    // An unprefixed attribute has no XML namespace, but its owner is in the default namespace.
+    let namespace_uri = if name.prefix == "" {
+      self.xml.namespace_of("").unwrap_or("")
+    } else {
+      name.namespace_uri
+    }
+    return self.dotted_member(target, name, namespace_uri)
+  }
+  let local_name = name.local_name
+  let own_namespace = name.prefix == "" ||
+    self.normalized(name.namespace_uri) == target.namespace_uri
+  if own_namespace && own_or_attachable(target, local_name) is Some(found) {
+    return known_member(found)
+  }
+  if name.prefix != "" {
+    let namespace_uri = self.normalized(name.namespace_uri)
+    if self.directive(namespace_uri, local_name) is Some(found) {
+      if found.allowed_locations.attribute {
+        return known_member(found)
+      }
+      return {
+        name: UnknownDirective(namespace_uri~, name=local_name),
+        definition: None,
+      }
+    }
+    if !own_namespace {
+      return {
+        name: Directive(namespace_uri~, name=local_name),
+        definition: None,
+      }
+    }
+  }
+  { name: Member(owner=target.name, name=local_name), definition: None, }
+}
+
+///|
+/// The member that `name`, which is `Owner.Member` with the owner in `namespace_uri`, names on an
+/// object of type `target`, as System.Xaml `XamlContext.GetDottedProperty` finds it (2F21).
+fn Names::dotted_member(
+  self : Names,
+  target : NamedType,
+  name : XmlName,
+  namespace_uri : String,
+) -> NamedMember raise ReadError {
+  let dot = name.local_name.find(".").unwrap_or(0)
+  let owner_name = name.local_name[:dot].to_owned()
+  let member_name = name.local_name[dot + 1:].to_owned()
+  if member_name == "" {
+    raise read_error(
+      "malformed-member-name",
+      "\{quoted(name.local_name)} is not a member name: nothing follows the \".\"",
+      name.span,
+    )
+  }
+  let owner = self.type_of(namespace_uri, owner_name, name.span)
+  // Every object is an `x:Object`, an object of an unknown type too.
+  let is_owner = owner.name == @schema.object_type ||
+    self.context.is_assignable(target.name, owner.name)
+  let found = if is_owner {
+    own_or_attachable(owner, member_name)
+  } else {
+    owner.definition.bind(t => t.attached_member(member_name))
+  }
+  match found {
+    Some(found) => known_member(found)
+    None if is_owner =>
+      { name: Member(owner=owner.name, name=member_name), definition: None, }
+    None =>
+      { name: Attached(owner=owner.name, name=member_name), definition: None, }
+  }
+}
+
+///|
+/// The instance member `name` of `target`, else its attachable member.
+fn own_or_attachable(target : NamedType, name : String) -> @schema.XamlMember? {
+  guard target.definition is Some(definition) else { return None }
+  match definition.find_member(name) {
+    Some(found) => Some(found)
+    None => definition.attached_member(name)
+  }
+}
+
+///|
+fn known_member(definition : @schema.XamlMember) -> NamedMember {
+  { name: definition.member_name(), definition: Some(definition), }
+}
+
+///|
+/// Whether `name` has the form `Owner.Member`.
+fn is_dotted(name : XmlName) -> Bool {
+  name.local_name.contains(".")
+}

@@ -1,11 +1,21 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "moonrockz/xaml/reader"
 
+import {
+  "moonrockz/xaml/nodes",
+  "moonrockz/xaml/schema",
+}
+
 // Values
 
 // Errors
 
 // Types and methods
+pub struct XamlTextReader {
+  // private fields
+}
+pub fn XamlTextReader::new(String, @schema.SchemaContext) -> Self
+pub impl @nodes.XamlReader for XamlTextReader
 
 // Type aliases
 
