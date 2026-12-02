@@ -1389,9 +1389,10 @@ carries it for `save`:
   it drop a text with a trailing space before an object with namespace declarations (`:1471-1475`).
   `x:TypeArguments` is always an attribute, as "Generic type names" requires, and a namespace that it needs
   is declared on the object element. `XamlXmlWriter` writes an `x:TypeArguments` element when a prefix is
-  missing (`WriteUndefinedNamespaces`), which its reader gives as a member of a type without arguments. A text that needs `xml:space="preserve"`
-  is an error when its element already has content or an `xml:space`, because `XmlWriter` refuses the
-  attribute there. So the mode cannot write a text with such white space under an `xml:space` of its own.
+  missing (`WriteUndefinedNamespaces`), which its reader gives as a member of a type without arguments.
+  A text that needs `xml:space="preserve"` is an error when its element already has content or an
+  `xml:space`, because `XmlWriter` refuses the attribute there. So the mode cannot write a text with such
+  white space under an `xml:space` of its own.
 
 Shared by both modes: the checks of payloads, characters, NCNames, namespace conflicts, cardinality,
 duplicate members and get objects on other members than containers; LF line breaks, ordinal prefix order,
@@ -1400,8 +1401,8 @@ keep names, arguments or text the same on rereading are for `RoundTrip`. `Writer
 later. The modes differ only in the choice of forms, so the writer keeps one traversal and one serializer.
 
 The lookups that decide what a spelling names are those of the text reader (`Names` in
-`pkgs/xaml/src/internal/syntax/names.mbt`), and so are white-space admission and normalization. The writer uses the
-same code and not a copy. Task 5.1 moves what both need to an internal package.
+`pkgs/xaml/src/internal/syntax/names.mbt`), and so are white-space admission and normalization. Reader and
+writer share that internal package, so the writer uses the same code and not a copy.
 
 Names that resolve to nothing and `x:_UnknownContent` hold several values, because the reader gives them so
 for `<Slider>a<Label/>b</Slider>` and `XamlXmlWriter` writes them. Loading reports the unknown name first.

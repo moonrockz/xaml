@@ -183,7 +183,7 @@ priv struct MemberFrame {
 
 ///|
 priv enum Frame {
-  Object(members~ : Array[XamlMemberName])
+  Object(members~ : Map[XamlMemberName, Unit])
   Member(MemberFrame)
 }
 
@@ -283,7 +283,7 @@ pub fn NodeStreamValidator::check(
   match node {
     NamespaceDeclaration(..) => self.pending_namespaces = true
     StartObject(_) | GetObject => {
-      self.frames.push(Object(members=[]))
+      self.frames.push(Object(members=Map([])))
       self.pending_namespaces = false
     }
     EndObject => {
@@ -295,7 +295,7 @@ pub fn NodeStreamValidator::check(
     StartMember(name) =>
       if rule is Some(rule) {
         if self.frames.last() is Some(Object(members~)) {
-          members.push(rule.identity)
+          members.set(rule.identity, ())
         }
         self.frames.push(Member({ name, values: rule.values, count: 0, }))
       }

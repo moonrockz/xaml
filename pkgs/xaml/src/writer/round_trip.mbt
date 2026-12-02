@@ -222,6 +222,21 @@ fn Trial::prefers_attribute(self : Trial, position : Int32) -> Bool {
 }
 
 ///|
+/// Whether no element of the member at `position` is read as the same value, whatever is around it.
+fn Trial::needs_attribute(self : Trial, position : Int32) -> Bool {
+  let m = self.at(position)
+  match m.values {
+    [Text("", _)] => true
+    [Object(child)] if !self.accepts_changes &&
+      self.writing.braces[child] != NoBraces &&
+      !self.writing.keeps_nodes[child] => true
+    _ =>
+      !self.is_content(m) &&
+      self.writing.tag_spelling(self.element, self.object, m) is None
+  }
+}
+
+///|
 /// Whether `m` is the content property of the object.
 fn Trial::is_content(self : Trial, m : MemberNode) -> Bool {
   is_content_member(self.element, m)
@@ -308,6 +323,12 @@ fn Trial::place(self : Trial) -> Layout raise Misfit {
           message="the key cannot have the form that the content around the object needs",
         )
       }
+    }
+  }
+  // Those that are known to need it, so that they do not take a try each.
+  for position in attributes..<attributes_end {
+    if self.needs_attribute(position) {
+      attributes = position + 1
     }
   }
   for ;; {

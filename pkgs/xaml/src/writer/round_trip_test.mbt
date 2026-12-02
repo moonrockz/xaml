@@ -158,3 +158,16 @@ test "deep markup extensions" {
     assert_true(output.has_suffix("Next=a" + "}".repeat(deep) + "\"/>"))
   }
 }
+
+///|
+test "many members" {
+  // Only an attribute gives the positional parameter of a type that is not an extension.
+  let attributes = StringBuilder()
+  for number in 0..<10000 {
+    attributes.write_string(" M\{number}=\"{Label a}\"")
+  }
+  let text = "<Panel\{attributes.to_string()}/>"
+  let context = fixture_context()
+  let nodes = read_text(document(text), context)
+  assert_true(write_all(nodes, context~) == document(text), msg="other text")
+}
