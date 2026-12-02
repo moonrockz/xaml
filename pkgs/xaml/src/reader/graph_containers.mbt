@@ -173,7 +173,7 @@ fn GraphWalk::gives_key(
     self.is_eligible(definition) else {
     return false
   }
-  self.value_to_write(handle, definition) == Some(key)
+  self.value_to_write(handle, definition, None) == Some(key)
 }
 
 ///|

@@ -172,6 +172,7 @@ fn GraphWalk::object_of(
         )
         if value is Object(handle) {
           self.give_requested_name(handle, index)
+          self.describe_attached({ index, handle, type_, })
         }
         return index
       }
@@ -242,8 +243,12 @@ fn GraphWalk::object_with_members(
   let index = self.add_object(type_)
   self.record(handle, type_, index)
   let subject = { index, handle, type_, }
-  let definitions = type_.members().collect()
+  let definitions = type_
+    .members()
+    .map(definition => (definition, None))
+    .collect()
   self.describe_inside(index, [
+    () => self.describe_attached(subject),
     () => {
       if is_container(type_) {
         self.describe_contents(index, self.contents_of(type_, Object(handle)))
@@ -255,16 +260,26 @@ fn GraphWalk::object_with_members(
 }
 
 ///|
-/// Describe the members from the position `first`.
+/// Describe the members in the attached member store.
+fn GraphWalk::describe_attached(
+  self : GraphWalk,
+  subject : Subject,
+) -> Unit raise SaveFailure {
+  let definitions = self.attached_members(Object(subject.handle))
+  self.describe_members(subject, definitions, 0)
+}
+
+///|
+/// Describe the members from the position `first`, each with the value in the attached member store, if it has one.
 fn GraphWalk::describe_members(
   self : GraphWalk,
   subject : Subject,
-  definitions : Array[@schema.XamlMember],
+  definitions : Array[(@schema.XamlMember, @nodes.XamlValue?)],
   first : Int32,
 ) -> Unit raise SaveFailure {
   for i in first..<definitions.length() {
-    let definition = definitions[i]
-    if self.saved_member(subject.handle, definition) is Some(saved) {
+    let (definition, stored) = definitions[i]
+    if self.saved_member(subject.handle, definition, stored?) is Some(saved) {
       self.steps.push(() => self.describe_members(subject, definitions, i + 1))
       self.describe_member(subject, definition, saved)
       return
@@ -329,7 +344,11 @@ fn GraphWalk::child_of(
       let extension = self.extension_for(value, conversion, converter)
       Object(self.object_of(extension))
     }
-    form => Text(self.text_of(value, conversion, form))
+    form => {
+      let text = self.text_of(value, conversion, form)
+      self.check_nothing_attached(value, conversion.what)
+      Text(text)
+    }
   }
 }
 

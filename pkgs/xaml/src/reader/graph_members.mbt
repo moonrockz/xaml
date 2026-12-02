@@ -23,19 +23,26 @@ priv enum SavedMember {
 
 ///|
 /// What the member `definition` of `handle` is written with, or `None` when it is not written (System.Xaml
-/// `MemberMarkupInfo.ShouldWriteProperty`).
+/// `MemberMarkupInfo.ShouldWriteProperty`). `stored` is the value that the attached member store of `handle` has.
 fn GraphWalk::saved_member(
   self : GraphWalk,
   handle : @nodes.XamlObject,
   definition : @schema.XamlMember,
+  stored? : @nodes.XamlValue,
 ) -> SavedMember? raise SaveFailure {
   if definition.visibility is Hidden || !self.is_eligible(definition) {
     return None
   }
   let is_settable = definition.setter() is Some(_)
   if is_settable && definition.default_value is Some(default) {
-    let value = self.value_to_write(handle, definition)
-    return if value == Some(default) {
+    let value = self.value_to_write(handle, definition, stored)
+    // The default is for the getter and not for the store, unless a save reader comes before both.
+    let compared = if stored is Some(_) && definition.save_reader() is None {
+      Some(self.got_value(handle, definition))
+    } else {
+      value
+    }
+    return if compared == Some(default) {
       None
     } else {
       value.map(value => Set(value))
@@ -62,14 +69,21 @@ fn GraphWalk::saved_member(
       }
   }
   if is_settable {
-    return self.value_to_write(handle, definition).map(value => Set(value))
+    return self
+      .value_to_write(handle, definition, stored)
+      .map(value => Set(value))
   }
   // The getter decides whether there is a container to fill, also with a save reader.
-  let filled = self.contents_in(definition, self.got_value(handle, definition))
-  if filled is None || definition.save_reader() is None {
-    return filled
+  if stored is None || definition.save_reader() is Some(_) {
+    let filled = self.contents_in(
+      definition,
+      self.got_value(handle, definition),
+    )
+    if filled is None || definition.save_reader() is None {
+      return filled
+    }
   }
-  match self.value_to_write(handle, definition) {
+  match self.value_to_write(handle, definition, stored) {
     Some(value) => self.contents_in(definition, value)
     None => None
   }
@@ -94,11 +108,12 @@ fn GraphWalk::contents_in(
 }
 
 ///|
-/// The value that the save reader of the member gives, `None` when it is unset, or else the getter.
+/// The value that the save reader of the member gives, `None` when it is unset, or else `stored` or the getter.
 fn GraphWalk::value_to_write(
   self : GraphWalk,
   handle : @nodes.XamlObject,
   definition : @schema.XamlMember,
+  stored : @nodes.XamlValue?,
 ) -> @nodes.XamlValue? raise SaveFailure {
   match definition.save_reader() {
     Some(read) =>
@@ -109,6 +124,7 @@ fn GraphWalk::value_to_write(
             error,
           )
       }
+    None if stored is Some(_) => stored
     None => Some(self.got_value(handle, definition))
   }
 }
@@ -138,5 +154,60 @@ fn label_on(
   match definition.member_name() {
     Member(owner~, ..) if owner == handle.type_name() => label
     _ => "\{label} of \{handle.type_name()}"
+  }
+}
+
+///|
+/// The attached members in the store of `value` with their values (System.Xaml
+/// `AttachablePropertyServices.CopyPropertiesTo`).
+fn GraphWalk::stored_members(
+  self : GraphWalk,
+  value : @nodes.XamlValue,
+) -> ReadOnlyArray[(@nodes.XamlMemberName, @nodes.XamlValue)] raise SaveFailure {
+  guard value is Object(handle) else { return [] }
+  let type_ = self.type_of(value)
+  guard type_.attached_member_store() is Some(store) else { return [] }
+  store(handle) catch {
+    error =>
+      raise save_failure(
+        "cannot list the attached members of \{type_.name}",
+        error,
+      )
+  }
+}
+
+///|
+/// The registered members of the store of `value` (System.Xaml `ObjectMarkupInfo.AddAttachedProperties`).
+fn GraphWalk::attached_members(
+  self : GraphWalk,
+  value : @nodes.XamlValue,
+) -> Array[(@schema.XamlMember, @nodes.XamlValue?)] raise SaveFailure {
+  let members = []
+  for entry in self.stored_members(value) {
+    let (name, stored) = entry
+    guard name is Attached(_) &&
+      self.types.resolve_member(name) is Some(definition) else {
+      let type_ = self.type_of(value).name
+      raise SaveFailure(
+        "the store of \{type_} has \{member_text(name)}, but there is no attachable member of that name",
+      )
+    }
+    members.push((definition, Some(stored)))
+  }
+  members
+}
+
+///|
+/// Raise when the text of `value` in the place `what` would leave out an attached member (System.Xaml
+/// `ThrowIfPropertiesAreAttached`).
+fn GraphWalk::check_nothing_attached(
+  self : GraphWalk,
+  value : @nodes.XamlValue,
+  what : String,
+) -> Unit raise SaveFailure {
+  if self.stored_members(value) is [first, ..] {
+    raise SaveFailure(
+      "cannot write \{what} as text, because its value has the attached member \{member_text(first.0)}",
+    )
   }
 }
