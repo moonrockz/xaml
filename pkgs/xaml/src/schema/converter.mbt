@@ -381,6 +381,28 @@ pub fn SchemaContext::member_type_converter(
 }
 
 ///|
+/// Whether text content goes to the content member `target`: its converter is the built-in
+/// `x:String` or `x:Object` one, or its value type is a collection of `x:String` or `x:Object`
+/// items, as System.Xaml `XamlPullParser.CanAcceptString` decides (design D17).
+pub fn SchemaContext::member_accepts_string(
+  self : SchemaContext,
+  target : XamlMember,
+) -> Bool {
+  if self.member_type_converter(target) is Some(converter) &&
+    (
+      physical_equal(converter, string_converter) ||
+      physical_equal(converter, object_converter)
+    ) {
+    return true
+  }
+  guard target.value_type.bind(t => self.get_type(t)) is Some(t) &&
+    t.is_collection() else {
+    return false
+  }
+  t.item_type == Some(string_type) || t.item_type == Some(object_type)
+}
+
+///|
 /// The value serializer of `member`: its own, else its value type's (the type's own, its base
 /// types' nearest first, then the built-in one of the exact type), as System.Xaml
 /// `LookupValueSerializer` finds it. A nullable member uses its underlying type's.
