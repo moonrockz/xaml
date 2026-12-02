@@ -274,6 +274,11 @@ Alternatives considered: a tokenizer of our own (repeats work the conformance su
 Consequences:
 
 - The parser buffers the whole document, which fits the `String` argument of `parse`.
+- `Reader` does not check Namespaces in XML 1.0; only `NamespaceReader` does, in functions private to
+  its package. The adapter in `moonrockz/xaml/reader` therefore checks QNames, reserved bindings, empty
+  prefix bindings and duplicate expanded attribute names itself and reports each at its `name_span`.
+- Version 0.6.1 was run before task group 3: it reads 100 000 nested elements on wasm, wasm-gc, js
+  and native, and gives UTF-16 offsets and columns counted in characters.
 - It stops at the first XML well-formedness error. The XAML reader reports that error as one
   diagnostic. The document is read incrementally, so nodes before the first XML or XAML error may
   already have been yielded (2F26).
@@ -372,7 +377,9 @@ Consequences:
   named type and then its base chain, as System.Xaml `StaticExtension` and `TypeReflector` do, and an
   inherited attached member keeps its declaring identity (F13; the builder keeps attached members
   only for the type itself today). A member that a derived type declares again replaces the base
-  member. Member name spaces are in D3 (2F8).
+  member, except that an event never replaces a base property: `XamlType.LookupMember` looks for a
+  property in the whole hierarchy before it looks for an event, "by design, for backcompat"
+  (`XamlType.cs:1095-1129`). Member name spaces are in D3 (2F8).
 - Static members (2F12) register as a field or a property. `x:Static` searches fields from the named
   type through its bases, then properties in the same order, as
   `StaticExtension.GetFieldOrPropertyValue` does (`StaticExtension.cs:95-135`), so a base field wins
@@ -485,7 +492,13 @@ Consequences:
   `GenericTypeNameParser`): after markup compatibility, an unprefixed simple attribute names a member
   of the enclosing element's type. Unprefixed object elements, dotted attributes and property
   elements, markup extension names and type names (type arguments and `Type.Member` values included)
-  resolve in the default namespace; with no default namespace in scope they are an error at the name.
+  resolve in the default namespace. With none in scope, elements and dotted names use the empty
+  namespace and so are unknown names: `XmlReader` gives `NamespaceURI` and `LookupNamespace("")` as
+  `""`, `XamlScanner` and `XamlContext` reject only `null`, and MAUI (`XamlParser.cs:183-191`) and
+  XamlX (`XDocumentXamlParser.cs:69, 237`) also carry the empty namespace. Markup extension names and
+  type names are an error, because `GenericTypeNameParser.ParseIfTrivalName` rejects an empty
+  namespace (`GenericTypeNameParser.cs:55-60`). System.Xaml accepts an empty namespace for a name that
+  has type arguments of its own; ours rejects both, so one rule covers every type name (Call).
   A name that resolves to nothing, in any namespace that markup compatibility does not ignore, is an
   unknown type, member or directive that the reader emits and loading reports (D17).
 - Preferred prefixes are registered per URI; several for one URI choose the shortest, then the
@@ -798,17 +811,25 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   it. This follows the tie-break rule and is not a forced difference.
 - Attribute order (2F20, `XamlScanner.PostprocessAttributes` and `NodeStreamSorter`): on each object
   element the reader orders attributes as construction directives, other directives, the `x:Name`
-  alias, then other attributes, and moves construction-directive elements that precede the first
-  instancing property element ahead of the instancing attributes, so `<Pen Thickness="2"><x:Arguments>…
-  </x:Arguments></Pen>` loads.
+  alias, then other attributes, and moves construction-directive elements ahead of the first
+  instancing member, so `<Pen Thickness="2"><x:Arguments>…</x:Arguments></Pen>` loads. The move works
+  on member nodes: the reader buffers from the start object through the first top-level instancing
+  member after the attributes, implicit content included, and later construction directives stay where
+  they are. Only construction directives and `x:Key` are not instancing
+  (`NodeStreamSorter.CheckForOutOfOrderCtorDirectives`).
 - Member resolution (2F21, `XamlContext.GetDottedProperty`, `XamlContext.cs:75-141, 368-381`): for
   `Owner.Member` on an element, if the element is generic and `Owner` names its generic type, the
-  member resolves on the element's closed type; else if the element's type is assignable to `Owner`,
+  member resolves on the element's closed type, and when that finds nothing the lookup continues with
+  the non-generic `Owner` (`XamlContext.cs:96-112`); if the element's type is assignable to `Owner`,
   the instance member of `Owner` (property, then event), then its attachable member; otherwise only an
   attachable member of `Owner`. An unqualified attribute resolves the element type's instance member,
   then its attachable member (`<Grid Row="0"/>`). Two spellings that resolve to one member on one
   object both reach the node stream, and loading reports the duplicate (below). WPF `WpfXamlType.FindMember` resolves routed events of the type or
   its bases as instance members (`WpfXamlType.cs:115-140, 222-280`).
+- Text admission (`XamlPullParser.CanAcceptString`): `SchemaContext::member_accepts_string` is true
+  when the member's converter is the built-in string or object converter, or its type is a collection
+  of `x:String` or `x:Object` items. The schema answers it because the built-in converters are private
+  to it. The reader does not use `member_rule`, which belongs to the validating writers.
 - Initialization text (2F22, `XamlPullParser`): if no string-accepting content member applies,
   nothing has forced construction and the type has a type converter, the reader emits the normalized
   text, or the `xml:space`-preserved text, as `x:_Initialization`. `<T></T>` with no content, a type

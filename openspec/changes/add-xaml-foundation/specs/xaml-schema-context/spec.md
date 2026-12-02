@@ -360,6 +360,20 @@ member of one type SHALL NOT share a name.
 - **WHEN** `BaseOwner` registers the static field `Value` and `DerivedOwner`, which derives from it, registers the static property `Value`
 - **THEN** looking up the static member `Value` of `DerivedOwner` returns the field of `BaseOwner`
 
+### Requirement: Instance member lookup order
+
+Looking up an instance member SHALL return the property found on the type or its base chain, nearest
+first, and only when none exists the event found the same way, as System.Xaml `XamlType.LookupMember`
+does: an event on a derived type never hides a property of a base type.
+
+#### Scenario: Derived event and base property
+- **WHEN** `Base` registers the property `Changed` and `Derived`, which derives from it, registers the event `Changed`
+- **THEN** looking up the member `Changed` of `Derived` returns the property of `Base`
+
+#### Scenario: Derived property and base event
+- **WHEN** `Base` registers the event `Changed` and `Derived`, which derives from it, registers the property `Changed`
+- **THEN** looking up the member `Changed` of `Derived` returns the property of `Derived`
+
 ### Requirement: Attached members
 
 A schema context SHALL resolve `Owner.Member` names to the attached member `Member` of the registered

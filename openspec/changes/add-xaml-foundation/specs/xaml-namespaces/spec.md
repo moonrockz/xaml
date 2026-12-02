@@ -175,10 +175,10 @@ URI, as System.Xaml always writes the assembly in a CLR namespace URI.
 ### Requirement: Unprefixed names
 
 After markup compatibility processing, an unprefixed simple attribute SHALL name a member of the
-enclosing element's type. Unprefixed object elements, dotted attributes and property elements, markup
-extension names and type names, type arguments and `Type.Member` values included, SHALL resolve in the
-default namespace; with no default namespace in scope they SHALL be an error at the name. An unresolved
-prefix SHALL be diagnosed at its name.
+enclosing element's type. Every other unprefixed name SHALL resolve in the default namespace. With none
+in scope, object elements, dotted attributes and property elements SHALL use the empty namespace, which
+gives unknown names and no reader diagnostic; markup extension names and type names SHALL be an error at
+the name, as in System.Xaml. An unresolved prefix SHALL be diagnosed at its name.
 
 #### Scenario: Dotted attribute in the default namespace
 - **WHEN** `<g:Panel xmlns="urn:ui" xmlns:g="urn:grid"><g:Cell Grid.Row="1"/></g:Panel>` is read and `Grid` is registered in `urn:ui`
@@ -186,7 +186,11 @@ prefix SHALL be diagnosed at its name.
 
 #### Scenario: No default namespace
 - **WHEN** `<u:Panel xmlns:u="urn:ui"><Button/></u:Panel>` is read and no default namespace is declared
-- **THEN** the reader reports an error diagnostic that covers `Button` and states that no default namespace is in scope
+- **THEN** the node stream holds start object `Button` in the empty namespace, and the reader reports no diagnostic
+
+#### Scenario: Type argument without a default namespace
+- **WHEN** `<u:List xmlns:u="urn:ui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:TypeArguments="Button"/>` is read
+- **THEN** the reader reports an error diagnostic that states that no default namespace is in scope for `Button` and covers the `x:TypeArguments` attribute
 
 #### Scenario: Unresolved prefix
 - **WHEN** `<Button xmlns="urn:ui" q:Tag="1"/>` is read and `q` is not declared

@@ -53,9 +53,10 @@ content that caused them; an end object its end tag or empty-element tag.
 ### Requirement: Attribute order
 
 On each object element the reader SHALL order attributes as construction directives, other
-directives, the `x:Name` alias, then other attributes, and SHALL move construction-directive elements
-that precede the first instancing property element ahead of the instancing attributes, as System.Xaml's
-`XamlScanner` and `NodeStreamSorter` do.
+directives, the `x:Name` alias, then other attributes. It SHALL move construction-directive elements
+ahead of the first instancing member, up to the first instancing member after the attributes, implicit
+content included. Every member except construction directives and `x:Key` is instancing, as in
+System.Xaml's `NodeStreamSorter`.
 
 #### Scenario: Attribute order
 - **WHEN** `<local:Box Width="2" Name="b" x:Uid="u" x:FactoryMethod="Make"/>` is read and `Name` is the `x:Name` alias of `Box`
@@ -69,12 +70,21 @@ that precede the first instancing property element ahead of the instancing attri
 - **WHEN** `<Pen><Pen.Brush><local:Brush/></Pen.Brush><x:Arguments><x:Double>1</x:Double></x:Arguments></Pen>` is loaded
 - **THEN** the reader keeps `x:Arguments` after `Brush`, and the object writer reports a late construction-directive error for `x:Arguments`
 
+#### Scenario: Construction directive element after implicit content
+- **WHEN** `<Panel><Button/><x:Arguments><x:Double>1</x:Double></x:Arguments></Panel>` is read
+- **THEN** the reader keeps `x:Arguments` after the implicit `Children` member
+
+#### Scenario: Construction directive element after directives
+- **WHEN** `<Pen x:Key="k" x:Name="p"><x:Arguments><x:Double>1</x:Double></x:Arguments></Pen>` is read
+- **THEN** the members follow in the order `x:Key`, `x:Arguments`, `x:Name`
+
 ### Requirement: Member resolution
 
 For `Owner.Member` on an element, the reader SHALL resolve on the element's closed type when the
-element is generic and `Owner` names its generic type; else, when the element's type is assignable to
-`Owner`, the instance member of `Owner` (property, then event), then its attachable member; otherwise
-only an attachable member of `Owner`, as System.Xaml `XamlContext.GetDottedProperty` does.
+element is generic and `Owner` names its generic type. When that finds nothing, it SHALL use the
+non-generic `Owner`: when the element's type is assignable to it, its instance member (property, then
+event), then its attachable member; otherwise only its attachable member, as System.Xaml
+`XamlContext.GetDottedProperty` does.
 
 #### Scenario: Qualified inherited member
 - **WHEN** `<Button ContentControl.Content="OK"/>` is read and `Button` derives from `ContentControl`
@@ -87,6 +97,10 @@ only an attachable member of `Owner`, as System.Xaml `XamlContext.GetDottedPrope
 #### Scenario: Qualified member of a generic element
 - **WHEN** `<local:List x:TypeArguments="x:String" List.Capacity="4"/>` is read
 - **THEN** `Capacity` resolves on `List(x:String)`
+
+#### Scenario: Non-generic owner of the same name
+- **WHEN** `<local:List x:TypeArguments="x:String" local:List.Sort="Up"/>` is read, the generic `List` has no member `Sort` and a non-generic `List` has the attached member `Sort`
+- **THEN** the member is the attached member `Sort` of the non-generic `List`
 
 ### Requirement: Unqualified member resolution
 
@@ -319,6 +333,43 @@ panic or raise on any input.
 #### Scenario: Document type declaration
 - **WHEN** `<!DOCTYPE Button><Button/>` is read
 - **THEN** the reader reports an error diagnostic whose range covers the document type declaration
+
+### Requirement: XML namespace constraints
+
+The reader SHALL enforce Namespaces in XML 1.0 as an error diagnostic at the offending name: an element
+or attribute name that is not a QName, a reserved prefix or namespace URI bound otherwise, a prefix
+bound to the empty URI, and two attributes of one element with the same expanded name.
+
+#### Scenario: Duplicate expanded attribute name
+- **WHEN** `<Button xmlns:p="urn:p" xmlns:q="urn:p" p:Tag="1" q:Tag="2"/>` is read
+- **THEN** the reader reports an error diagnostic whose range covers `q:Tag`
+
+#### Scenario: Name with two colons
+- **WHEN** `<Button local:a:b="1"/>` is read
+- **THEN** the reader reports an error diagnostic whose range covers `local:a:b`
+
+#### Scenario: Prefix bound to the empty URI
+- **WHEN** `<Button xmlns:p=""/>` is read
+- **THEN** the reader reports an error diagnostic whose range covers `xmlns:p`
+
+### Requirement: String content admission
+
+Text SHALL go to the content property when the member's type converter is the built-in `x:String` or
+`x:Object` converter, or when the member's type is a collection of `x:String` or `x:Object` items, as
+System.Xaml's `CanAcceptString`. Text in a writable collection member whose type has a type converter
+SHALL be the member's value, not an item.
+
+#### Scenario: Object content accepts text
+- **WHEN** `<Button>OK</Button>` is read, `Content` has the type `x:Object` and `Button` has a type converter
+- **THEN** the text is the value of `Content`, not of `x:_Initialization`
+
+#### Scenario: Content of another type does not accept text
+- **WHEN** `<local:Dot>1 2</local:Dot>` is read, the content property of `Dot` has the type `Thickness` and `Dot` has a type converter
+- **THEN** the text is the value of `x:_Initialization`
+
+#### Scenario: Text in a writable collection member
+- **WHEN** `<local:Shape><local:Shape.Points>1 2</local:Shape.Points></local:Shape>` is read, and `Points` is writable and its collection type has a type converter
+- **THEN** the member `Points` holds the value `"1 2"` and no get object
 
 ### Requirement: Unknown names
 
