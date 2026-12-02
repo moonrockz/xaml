@@ -176,11 +176,19 @@ fn XamlType::close(self : XamlType, name : @nodes.XamlTypeName) -> XamlType {
   for member_name, entry in self.attached {
     attached[member_name] = entry.substitute(arguments)
   }
+  let constructors = self.constructors.map(c => {
+    ..c,
+    parameters: c.parameters.map(p => {
+      ..p,
+      type_name: substitute(p.type_name, arguments),
+    }),
+  })
   {
     ..self,
     name,
     base_type: self.base_type.map(t => substitute(t, arguments)),
     members,
     attached,
+    constructors,
   }
 }

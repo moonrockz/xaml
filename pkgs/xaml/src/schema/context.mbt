@@ -48,6 +48,15 @@ pub(all) enum SchemaConflict {
   UnknownMember(@nodes.XamlTypeName, String)
   /// A named value of an enumeration outside the range of its backing type.
   InvalidEnumValue(@nodes.XamlTypeName, String)
+  /// Two constructors, or two factory methods of one name, with the same parameter types.
+  DuplicateConstructor(
+    @nodes.XamlTypeName,
+    factory_method~ : String?,
+    parameter_types~ : ReadOnlyArray[@nodes.XamlTypeName]
+  )
+  /// A markup extension with two constructors of one count, which positional arguments cannot tell
+  /// apart (System.Xaml `MarkupExtensionWithDuplicateArity`).
+  DuplicatePositionalArity(@nodes.XamlTypeName, Int32)
 }
 
 ///|
@@ -82,6 +91,16 @@ pub fn SchemaConflict::message(self : SchemaConflict) -> String {
     BaseTypeCycle(t) => "the base types of \{qualified(t)} form a cycle"
     UnknownMember(t, m) =>
       "type \{qualified(t)} names member \{m}, which it does not declare or inherit"
+    DuplicateConstructor(t, factory_method~, parameter_types~) => {
+      let what = match factory_method {
+        Some(name) => "the factory method \{name}"
+        None => "a constructor"
+      }
+      let types = parameter_types.iter().map(qualified).collect().join(", ")
+      "type \{qualified(t)} registers \{what} with the parameter types (\{types}) more than once"
+    }
+    DuplicatePositionalArity(t, count) =>
+      "markup extension \{qualified(t)} registers more than one constructor of \{count} argument(s), which positional arguments cannot tell apart"
     InvalidEnumValue(t, value) =>
       "the value \{value} of the enumeration \{qualified(t)} is outside the range of its backing type"
   }
@@ -435,6 +454,11 @@ pub fn SchemaContextBuilder::build(
         referenced.push(value_type)
       }
     }
+    for c in definition.constructors {
+      for parameter in c.parameters {
+        referenced.push(parameter.type_name)
+      }
+    }
     let unknown : Array[String] = []
     for type_name in referenced {
       for parameter in unknown_parameters(type_name, definition.type_parameters) {
@@ -505,6 +529,7 @@ pub fn SchemaContextBuilder::build(
           getter: entry.getter,
           type_converter: entry.type_converter,
           value_serializer: entry.value_serializer,
+          bracket_pairs: ReadOnlyArray::from_array(entry.bracket_pairs),
         }
         match entry.kind {
           Attached => if i == 0 { attached[entry.name] = registered }
@@ -525,11 +550,6 @@ pub fn SchemaContextBuilder::build(
     if definition.content_property is Some(content) &&
       !members.contains(content) {
       conflicts.push(UnknownMember(name, content))
-    }
-    for parameter in definition.positional_parameters {
-      if !members.contains(parameter) {
-        conflicts.push(UnknownMember(name, parameter))
-      }
     }
     // Converters, value serializers, collection and dictionary adders and markup extension behavior
     // are inherited from the nearest base type that registers them. Factories, parse functions and
@@ -583,14 +603,17 @@ pub fn SchemaContextBuilder::build(
       type_parameters: definition.type_parameters,
       base_type: definition.base_type.map(canonical),
       content_property,
-      positional_parameters: ReadOnlyArray::from_array(
-        extension.map(d => d.positional_parameters).unwrap_or([]),
-      ),
       members,
       member_order: ReadOnlyArray::from_array(member_order),
       attached,
       enumeration,
-      factory: definition.factory,
+      constructors: check_constructors(
+        name,
+        definition,
+        extension is Some(_),
+        canonical,
+        conflicts,
+      ),
       type_converter,
       value_serializer,
       parse_function: definition.parse_function,
@@ -917,4 +940,58 @@ pub fn SchemaContext::is_assignable(
     }
   }
   false
+}
+
+///|
+/// The constructors of `definition` with canonical parameter types, reporting two constructors, or
+/// two factory methods of one name, with the same parameter types, and on a markup extension two
+/// positional constructors of one count (design D13, D16).
+fn check_constructors(
+  name : @nodes.XamlTypeName,
+  definition : XamlTypeDefinition,
+  is_extension : Bool,
+  canonical : (@nodes.XamlTypeName) -> @nodes.XamlTypeName,
+  conflicts : Array[SchemaConflict],
+) -> ReadOnlyArray[XamlConstructor] {
+  let constructors : Array[XamlConstructor] = []
+  for c in definition.constructors {
+    let parameters = c.parameters.map(p => {
+      ..p,
+      type_name: canonical(p.type_name),
+    })
+    let types = parameters.map(p => p.type_name)
+    let duplicate = constructors
+      .iter()
+      .any(other => {
+        other.factory_method == c.factory_method &&
+        other.parameter_types().iter().collect() == types
+      })
+    if duplicate {
+      conflicts.push(
+        DuplicateConstructor(
+          name,
+          factory_method=c.factory_method,
+          parameter_types=ReadOnlyArray::from_array(types),
+        ),
+      )
+    } else if is_extension &&
+      c.factory_method is None &&
+      c.positional &&
+      constructors
+      .iter()
+      .any(other => {
+        other.factory_method is None &&
+        other.positional &&
+        other.arity() == parameters.length()
+      }) {
+      conflicts.push(DuplicatePositionalArity(name, parameters.length()))
+    }
+    constructors.push({
+      factory_method: c.factory_method,
+      parameters: ReadOnlyArray::from_array(parameters),
+      invoke: c.invoke,
+      positional: c.positional,
+    })
+  }
+  ReadOnlyArray::from_array(constructors)
 }

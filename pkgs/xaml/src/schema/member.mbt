@@ -33,6 +33,8 @@ pub struct XamlMember {
   nullable : Bool
   priv setter : MemberSetter?
   priv getter : MemberGetter?
+  /// The bracket pairs of markup extension text for the member, declared or inherited with it.
+  bracket_pairs : ReadOnlyArray[(Char, Char)]
   priv type_converter : TypeConverter?
   priv value_serializer : ValueSerializer?
 }
@@ -95,6 +97,7 @@ pub fn XamlMember::directive(
     namespace_uri,
     value_type,
     nullable: false,
+    bracket_pairs: [],
     setter: None,
     getter: None,
     type_converter: None,

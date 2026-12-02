@@ -199,7 +199,7 @@ test "built-in markup extensions" {
     fail("x:Type is missing")
   }
   assert_eq(type_extension.name, @schema.type_extension_type)
-  assert_eq(type_extension.positional_parameters.length(), 1)
+  assert_true(type_extension.positional_signature(1) is Some(_))
   assert_true(context.lookup_markup_extension(ns, "String") is None)
 }
 
@@ -222,12 +222,12 @@ test "x:Null and x:Type provide values" {
   guard context.lookup_markup_extension(ns, "Null") is Some(null_extension) else {
     fail("x:Null is missing")
   }
-  let null_object = null_extension.factory().unwrap()()
+  let null_object = construct(null_extension)
   assert_eq(null_extension.value_provider().unwrap()(null_object, markup), Null)
   guard context.lookup_markup_extension(ns, "Type") is Some(type_extension) else {
     fail("x:Type is missing")
   }
-  let type_object = type_extension.factory().unwrap()()
+  let type_object = construct(type_extension)
   let type_name = type_extension.find_member("TypeName").unwrap()
   type_name.setter().unwrap()(type_object, String("local:Button"))
   let value = type_extension.value_provider().unwrap()(type_object, markup)
@@ -328,7 +328,11 @@ test "derived types inherit converters, collection behavior and markup extension
     .add_type(
       @schema.XamlTypeDefinition::new(ui, "Lookup")
       .add_member("Key")
-      .markup_extension((_, _) => Null, positional=["Key"]),
+      .add_constructor(
+        [@schema.XamlParameter::new("key", @schema.string_type)],
+        (_, _) => Null,
+      )
+      .markup_extension((_, _) => Null),
     )
     .add_type(
       @schema.XamlTypeDefinition::new(
@@ -344,8 +348,10 @@ test "derived types inherit converters, collection behavior and markup extension
   assert_true(context.get_type(ui_type("MoreItems")).unwrap().is_collection())
   let fast = context.get_type(ui_type("FastLookup")).unwrap()
   assert_true(fast.is_markup_extension())
-  assert_eq(fast.positional_parameters.length(), 1)
-  assert_true(fast.factory() is None)
+  // Constructors are not inherited.
+  assert_eq(fast.constructors().length(), 0)
+  assert_true(fast.positional_signature(1) is None)
+  assert_true(fast.default_constructor() is None)
 }
 
 ///|
@@ -443,4 +449,16 @@ test "a member inherited through two owners is one member" {
     _ => None
   }
   assert_eq(result, Some((DuplicateMember, 4, Some(second))))
+}
+
+///|
+/// A new object of `t` from its default constructor.
+fn construct(t : @schema.XamlType) -> @nodes.XamlObject raise {
+  guard t.default_constructor() is Some(c) else {
+    fail("\{t.name} has no default constructor")
+  }
+  guard c.invoke([], []) is Object(handle) else {
+    fail("\{t.name} did not construct an object")
+  }
+  handle
 }

@@ -89,8 +89,10 @@ pub fn as_type_name(value : @nodes.XamlValue) -> @nodes.XamlTypeName? {
 }
 
 ///|
+/// The members of an `x:TypeExtension`: a supplied type value, or the text of a type name.
 priv struct TypeExtensionState {
   mut type_name : String?
+  mut type_value : @nodes.XamlTypeName?
 }
 
 ///|
@@ -98,6 +100,16 @@ let type_extension_key : @nodes.ObjectKey[TypeExtensionState] = @nodes.ObjectKey
 
 ///|
 let null_extension_key : @nodes.ObjectKey[Unit] = @nodes.ObjectKey::new()
+
+///|
+fn new_type_extension(
+  type_name : String?,
+  type_value : @nodes.XamlTypeName?,
+) -> @nodes.XamlValue {
+  Object(
+    type_extension_key.wrap(type_extension_type, { type_name, type_value, }),
+  )
+}
 
 ///|
 fn builtin_types() -> Array[XamlTypeDefinition] {
@@ -117,12 +129,12 @@ fn builtin_types() -> Array[XamlTypeDefinition] {
     XamlTypeDefinition::new(ns, "Decimal"),
     XamlTypeDefinition::new(ns, "TimeSpan"),
     XamlTypeDefinition::new(ns, "Uri"),
-    XamlTypeDefinition::new(ns, "NullExtension", factory=() => {
-      null_extension_key.wrap(null_extension_type, ())
-    }).markup_extension((_, _) => Null),
-    XamlTypeDefinition::new(ns, "TypeExtension", factory=() => {
-      type_extension_key.wrap(type_extension_type, { type_name: None, })
+    XamlTypeDefinition::new(ns, "NullExtension")
+    .add_constructor([], (_, _) => {
+      Object(null_extension_key.wrap(null_extension_type, ()))
     })
+    .markup_extension((_, _) => Null),
+    XamlTypeDefinition::new(ns, "TypeExtension")
     .add_member("TypeName", value_type=string_type, setter=(target, value) => {
       guard type_extension_key.unwrap(target) is Some(state) else {
         raise ValueError("not an x:Type extension")
@@ -132,24 +144,51 @@ fn builtin_types() -> Array[XamlTypeDefinition] {
       }
       state.type_name = Some(text)
     })
-    .markup_extension(
-      (target, context) => {
-        guard type_extension_key.unwrap(target) is Some(state) else {
-          raise ValueError("not an x:Type extension")
+    .add_member("Type", value_type=type_type, setter=(target, value) => {
+      guard type_extension_key.unwrap(target) is Some(state) else {
+        raise ValueError("not an x:Type extension")
+      }
+      guard as_type_name(value) is Some(name) else {
+        raise ValueError("x:Type Type must be a type value")
+      }
+      state.type_value = Some(name)
+    })
+    .add_constructor([], (_, _) => new_type_extension(None, None))
+    // As System.Xaml hard-codes `TypeExtension` to its `Type` constructor, the one-argument
+    // positional signature takes a type value, and the string constructor is not positional.
+    .add_non_positional_constructor(
+      [XamlParameter::new("typeName", string_type)],
+      (_, arguments) => {
+        guard arguments[0] is String(text) else {
+          raise ValueError("x:Type typeName must be a string")
         }
-        guard state.type_name is Some(text) else {
-          raise ValueError("x:Type needs a type name")
-        }
-        guard context.resolve_type is Some(resolve_type) else {
-          raise ValueError("x:Type needs a type resolver to resolve \{text}")
-        }
-        guard resolve_type(text) is Some(name) else {
-          raise ValueError("x:Type cannot resolve the type \{text}")
-        }
-        type_value(name)
+        new_type_extension(Some(text), None)
       },
-      positional=["TypeName"],
-    ),
+    )
+    .add_constructor([XamlParameter::new("type", type_type)], (_, arguments) => {
+      guard as_type_name(arguments[0]) is Some(name) else {
+        raise ValueError("x:Type type must be a type value")
+      }
+      new_type_extension(None, Some(name))
+    })
+    .markup_extension((target, context) => {
+      guard type_extension_key.unwrap(target) is Some(state) else {
+        raise ValueError("not an x:Type extension")
+      }
+      if state.type_value is Some(name) {
+        return type_value(name)
+      }
+      guard state.type_name is Some(text) else {
+        raise ValueError("x:Type needs Type or TypeName")
+      }
+      guard context.resolve_type is Some(resolve_type) else {
+        raise ValueError("x:Type needs a type resolver to resolve \{text}")
+      }
+      guard resolve_type(text) is Some(name) else {
+        raise ValueError("x:Type cannot resolve the type \{text}")
+      }
+      type_value(name)
+    }),
   ]
   // The primitives' built-in converters, and the built-in value serializer of `x:String`.
   let converters = primitive_converters()

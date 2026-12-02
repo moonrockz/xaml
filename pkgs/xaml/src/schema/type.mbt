@@ -1,8 +1,4 @@
 ///|
-/// Creates a new object of a XAML type.
-pub type ObjectFactory = () -> @nodes.XamlObject raise
-
-///|
 /// Adds an item to a collection object.
 pub type ItemAdder = (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise
 
@@ -36,14 +32,13 @@ pub struct XamlType {
   base_type : @nodes.XamlTypeName?
   /// The member that takes element content, declared or inherited.
   content_property : String?
-  /// The members that fill positional markup extension parameters, in order.
-  positional_parameters : ReadOnlyArray[String]
   priv members : Map[String, XamlMember]
   priv member_order : ReadOnlyArray[String]
   priv attached : Map[String, XamlMember]
   /// The enumeration registration of an enumeration type.
   enumeration : XamlEnumeration?
-  priv factory : ObjectFactory?
+  /// The constructors and factory methods, in registration order, with closed parameter types.
+  priv constructors : ReadOnlyArray[XamlConstructor]
   priv type_converter : TypeConverter?
   priv value_serializer : ValueSerializer?
   priv parse_function : ParseFunction?
@@ -76,11 +71,6 @@ pub fn XamlType::content_member(self : XamlType) -> XamlMember? {
     Some(name) => self.members.get(name)
     None => None
   }
-}
-
-///|
-pub fn XamlType::factory(self : XamlType) -> ObjectFactory? {
-  self.factory
 }
 
 ///|
@@ -144,6 +134,7 @@ priv struct MemberDefinition {
   getter : MemberGetter?
   type_converter : TypeConverter?
   value_serializer : ValueSerializer?
+  bracket_pairs : Array[(Char, Char)]
 }
 
 ///|
@@ -159,9 +150,8 @@ pub struct XamlTypeDefinition {
   priv type_parameters : ReadOnlyArray[String]
   priv mut base_type : @nodes.XamlTypeName?
   priv mut content_property : String?
-  priv mut positional_parameters : Array[String]
   priv members : Array[MemberDefinition]
-  priv factory : ObjectFactory?
+  priv constructors : Array[ConstructorDefinition]
   priv type_converter : TypeConverter?
   priv mut value_serializer : ValueSerializer?
   /// A value serializer of the exact type only, not inherited: the built-in ones.
@@ -184,7 +174,6 @@ pub fn XamlTypeDefinition::new(
   type_parameters~ : Array[String] = [],
   base_type? : @nodes.XamlTypeName,
   content_property? : String,
-  factory? : ObjectFactory,
   type_converter? : TypeConverter,
 ) -> XamlTypeDefinition {
   {
@@ -198,9 +187,8 @@ pub fn XamlTypeDefinition::new(
     type_parameters: ReadOnlyArray::from_array(type_parameters),
     base_type,
     content_property,
-    positional_parameters: [],
     members: [],
-    factory,
+    constructors: [],
     type_converter,
     value_serializer: None,
     exact_serializer: None,
@@ -222,7 +210,6 @@ pub fn XamlTypeDefinition::new_clr(
   type_parameters~ : Array[String] = [],
   base_type? : @nodes.XamlTypeName,
   content_property? : String,
-  factory? : ObjectFactory,
   type_converter? : TypeConverter,
 ) -> XamlTypeDefinition {
   let definition = XamlTypeDefinition::new(
@@ -231,7 +218,6 @@ pub fn XamlTypeDefinition::new_clr(
     type_parameters~,
     base_type?,
     content_property?,
-    factory?,
     type_converter?,
   )
   definition.namespaces.clear()
@@ -272,7 +258,9 @@ pub fn XamlTypeDefinition::type_name(
 ///|
 /// Add a member that the type declares. `nullable` makes its value type nullable: text converts
 /// with the value type's converter and null is a value of it. `type_converter` and
-/// `value_serializer` take precedence over those of the value type.
+/// `value_serializer` take precedence over those of the value type. `bracket_pairs` are the
+/// opening and closing characters inside which markup extension text for the member is not split,
+/// as System.Xaml `MarkupExtensionBracketCharactersAttribute` (F41).
 pub fn XamlTypeDefinition::add_member(
   self : XamlTypeDefinition,
   name : String,
@@ -282,6 +270,7 @@ pub fn XamlTypeDefinition::add_member(
   getter? : MemberGetter,
   type_converter? : TypeConverter,
   value_serializer? : ValueSerializer,
+  bracket_pairs~ : ArrayView[(Char, Char)] = [],
 ) -> XamlTypeDefinition {
   self.members.push({
     name,
@@ -292,6 +281,7 @@ pub fn XamlTypeDefinition::add_member(
     getter,
     type_converter,
     value_serializer,
+    bracket_pairs: bracket_pairs.to_owned(),
   })
   self
 }
@@ -307,6 +297,7 @@ pub fn XamlTypeDefinition::add_attached_member(
   getter? : MemberGetter,
   type_converter? : TypeConverter,
   value_serializer? : ValueSerializer,
+  bracket_pairs~ : ArrayView[(Char, Char)] = [],
 ) -> XamlTypeDefinition {
   self.members.push({
     name,
@@ -317,6 +308,7 @@ pub fn XamlTypeDefinition::add_attached_member(
     getter,
     type_converter,
     value_serializer,
+    bracket_pairs: bracket_pairs.to_owned(),
   })
   self
 }
@@ -396,14 +388,12 @@ pub fn XamlTypeDefinition::dictionary(
 }
 
 ///|
-/// Make the type a markup extension. `positional` names the members that positional parameters
-/// fill, in order.
+/// Make the type a markup extension. Its constructors are its positional signatures, selected by
+/// argument count only (design D13).
 pub fn XamlTypeDefinition::markup_extension(
   self : XamlTypeDefinition,
   provide_value : ValueProvider,
-  positional~ : Array[String] = [],
 ) -> XamlTypeDefinition {
   self.provide_value = Some(provide_value)
-  self.positional_parameters = positional
   self
 }

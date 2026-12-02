@@ -25,7 +25,7 @@ test "x:Type resolves its type name through the service context" {
   guard context.lookup_markup_extension(ns, "Type") is Some(type_extension) else {
     fail("x:Type is missing")
   }
-  let type_object = type_extension.factory().unwrap()()
+  let type_object = construct(type_extension)
   let type_name = type_extension.find_member("TypeName").unwrap()
   type_name.setter().unwrap()(type_object, String("local:Button"))
   let value = type_extension.value_provider().unwrap()(type_object, services)
