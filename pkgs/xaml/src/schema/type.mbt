@@ -63,6 +63,12 @@ pub struct XamlType {
   priv object_key : Int32?
   priv begin_init : InitializationCallback?
   priv end_init : InitializationCallback?
+  /// The aliased directives and their members, declared or inherited and not cleared.
+  priv aliases : ReadOnlyArray[(AliasedDirective, String)]
+  priv whitespace_significant : Bool
+  priv trim_whitespace : Bool
+  priv usable_during_initialization : Bool
+  priv name_scope : NameScopeSource?
 }
 
 ///|
@@ -174,7 +180,12 @@ pub struct XamlTypeDefinition {
   priv mut clr : (String, String)?
   priv type_parameters : ReadOnlyArray[String]
   priv mut base_type : @nodes.XamlTypeName?
-  priv mut content_property : String?
+  priv mut content_property : Designation[String]
+  priv aliases : Array[(AliasedDirective, Designation[String])]
+  priv mut whitespace_significant : Bool
+  priv mut trim_whitespace : Bool
+  priv mut usable_during_initialization : Bool?
+  priv mut name_scope : NameScopeDefinition?
   priv members : Array[MemberDefinition]
   priv statics : Array[StaticDefinition]
   priv constructors : Array[ConstructorDefinition]
@@ -223,7 +234,15 @@ pub fn XamlTypeDefinition::new(
     clr: None,
     type_parameters: ReadOnlyArray::from_array(type_parameters),
     base_type,
-    content_property,
+    content_property: match content_property {
+      Some(name) => Set(name)
+      None => Inherit
+    },
+    aliases: [],
+    whitespace_significant: false,
+    trim_whitespace: false,
+    usable_during_initialization: None,
+    name_scope: None,
     members: [],
     statics: [],
     constructors: [],
@@ -443,7 +462,7 @@ pub fn XamlTypeDefinition::content_property(
   self : XamlTypeDefinition,
   name : String,
 ) -> XamlTypeDefinition {
-  self.content_property = Some(name)
+  self.content_property = Set(name)
   self
 }
 

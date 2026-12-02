@@ -50,7 +50,7 @@ pub(all) enum SchemaConflict {
   /// A type with its own object key inherits an operation registered with a base type's key, and
   /// no chain of base views leads from its key to that key (design D8). `operation` is the member
   /// or the callback: `add`, `items`, `entries`, `instance descriptor`, `attached member store`,
-  /// `provide value`, `begin init` or `end init`.
+  /// `provide value`, `begin init`, `end init` or `name scope`.
   MissingBaseView(
     @nodes.XamlTypeName,
     base~ : @nodes.XamlTypeName,
@@ -70,8 +70,18 @@ pub(all) enum SchemaConflict {
   UnknownBaseType(@nodes.XamlTypeName, base~ : @nodes.XamlTypeName)
   /// A base type chain that returns to the type.
   BaseTypeCycle(@nodes.XamlTypeName)
-  /// A content property or positional parameter that names no member of the type.
+  /// A content property, alias, name-scope property or positional parameter that names no member
+  /// of the type.
   UnknownMember(@nodes.XamlTypeName, String)
+  /// A name-scope property that names no attached member of its owner type or the owner's bases.
+  UnknownAttachedMember(
+    @nodes.XamlTypeName,
+    String,
+    owner~ : @nodes.XamlTypeName
+  )
+  /// A markup extension that is usable during initialization, which System.Xaml rejects as
+  /// `UsableDuringInitializationOnME`.
+  UsableDuringInitializationOnMarkupExtension(@nodes.XamlTypeName)
   /// A named value of an enumeration outside the range of its backing type.
   InvalidEnumValue(@nodes.XamlTypeName, String)
   /// Two constructors, or two factory methods of one name, with the same parameter types.
@@ -127,6 +137,10 @@ pub fn SchemaConflict::message(self : SchemaConflict) -> String {
     BaseTypeCycle(t) => "the base types of \{qualified(t)} form a cycle"
     UnknownMember(t, m) =>
       "type \{qualified(t)} names member \{m}, which it does not declare or inherit"
+    UnknownAttachedMember(t, m, owner~) =>
+      "type \{qualified(t)} names the attached member \{m} of \{qualified(owner)}, which it does not define or inherit"
+    UsableDuringInitializationOnMarkupExtension(t) =>
+      "markup extension \{qualified(t)} is usable during initialization, which a markup extension cannot be"
     DuplicateConstructor(t, factory_method~, parameter_types~) => {
       let what = match factory_method {
         Some(name) => "the factory method \{name}"
@@ -578,6 +592,9 @@ pub fn SchemaContextBuilder::build(
     }
   }
   let types : Map[TypeKey, XamlType] = Map([])
+  // The types whose name-scope property is an attached member: the type, the member, its owner and
+  // whether the type declares it.
+  let scope_properties : Array[(TypeKey, String, @nodes.XamlTypeName, Bool)] = []
   for key in order {
     guard chains.get(key) is Some(chain) else { continue }
     let record = chain[0].record
@@ -626,19 +643,44 @@ pub fn SchemaContextBuilder::build(
         }
       }
     }
-    let content_property = chain
-      .iter()
-      .filter_map(link => link.record.definition.content_property)
-      .head()
-    // Report a bad content property only on the type that declares it, not on each derived type.
-    if definition.content_property is Some(content) &&
-      !members.contains(content) {
-      conflicts.push(UnknownMember(name, content))
-    }
     // Converters, value serializers, collection and dictionary adders and markup extension behavior
     // are inherited from the nearest base type that registers them. Factories, parse functions and
     // enumerations are not: they belong to the exact type.
     let inherited = chain.map(link => link.record.definition)
+    // Content property and aliases: inherited, set or cleared (F18). A designation that names no
+    // member is reported only on the type that declares it, not on each derived type.
+    let content_property = designated(inherited, d => d.content_property).map(found => {
+      found.0
+    })
+    if definition.content_property is Set(content) && !members.contains(content) {
+      conflicts.push(UnknownMember(name, content))
+    }
+    let aliases : Array[(AliasedDirective, String)] = []
+    for directive in [Name, Key, Uid, Lang] {
+      let pick = (d : XamlTypeDefinition) => {
+        let mut found = Inherit
+        for entry in d.aliases {
+          if entry.0 == directive {
+            found = entry.1
+          }
+        }
+        found
+      }
+      match designated(inherited, pick) {
+        Some((member_name, index)) =>
+          if members.contains(member_name) {
+            aliases.push((directive, member_name))
+          } else if index == 0 {
+            conflicts.push(UnknownMember(name, member_name))
+          }
+        None => ()
+      }
+    }
+    let usable_during_initialization = inherited
+      .iter()
+      .filter_map(d => d.usable_during_initialization)
+      .head()
+      .unwrap_or(false)
     let enumeration = match definition.enumeration {
       Some((backing, values, flags)) => {
         for entry in values {
@@ -855,6 +897,49 @@ pub fn SchemaContextBuilder::build(
     }
     let begin_init = callback(d => d.begin_init, "begin init")
     let end_init = callback(d => d.end_init, "end init")
+    // True on a markup extension is a conflict (System.Xaml `UsableDuringInitializationOnME`),
+    // reported once, on the type where the flag and the extension behavior first meet.
+    if usable_during_initialization && extension is Some(_) {
+      let base_reported = chain.length() > 1 &&
+        inherited[1:].iter().any(d => d.provide_value is Some(_)) &&
+        inherited[1:]
+        .iter()
+        .filter_map(d => d.usable_during_initialization)
+        .head() ==
+        Some(true)
+      if !base_reported {
+        conflicts.push(UsableDuringInitializationOnMarkupExtension(name))
+      }
+    }
+    let name_scope : NameScopeSource? = match
+      nearest(inherited, d => d.name_scope) {
+      Some((Operations(lookup, register), index)) =>
+        match adapter(index, "name scope") {
+          Some(adapt) =>
+            Some(
+              Operations((target, name) => lookup(adapt(target), name), (
+                target,
+                name,
+                value,
+              ) => register(adapt(target), name, value)),
+            )
+          None => Some(Operations(lookup, register))
+        }
+      Some((Property(member_name, None), index)) =>
+        if members.contains(member_name) {
+          Some(Member(member_name))
+        } else {
+          if index == 0 {
+            conflicts.push(UnknownMember(name, member_name))
+          }
+          None
+        }
+      Some((Property(member_name, Some(owner)), index)) => {
+        scope_properties.push((key, member_name, canonical(owner), index == 0))
+        None
+      }
+      None => None
+    }
     types[key] = {
       name,
       namespaces: ReadOnlyArray::from_array(record.namespaces),
@@ -893,6 +978,29 @@ pub fn SchemaContextBuilder::build(
       object_key: keys[0],
       begin_init,
       end_init,
+      aliases: ReadOnlyArray::from_array(aliases),
+      whitespace_significant: inherited
+      .iter()
+      .any(d => d.whitespace_significant),
+      trim_whitespace: inherited.iter().any(d => d.trim_whitespace),
+      usable_during_initialization,
+      name_scope,
+    }
+  }
+  // Attached name-scope properties, once every owner type is built.
+  for entry in scope_properties {
+    let (key, member_name, owner, declared) = entry
+    guard types.get(key) is Some(t) else { continue }
+    match
+      index
+      .get(definition_key(owner))
+      .bind(k => types.get(k))
+      .bind(o => o.attached.get(member_name)) {
+      Some(m) => types[key] = { ..t, name_scope: Some(Attached(m)), }
+      None =>
+        if declared {
+          conflicts.push(UnknownAttachedMember(t.name, member_name, owner~))
+        }
     }
   }
   let directives : Map[(String, String), XamlMember] = Map([])
@@ -1006,7 +1114,8 @@ fn SchemaContext::convert_defaults(
       None => None
     }
   }
-  for _, t in self.types {
+  let scopes : Array[(TypeKey, XamlMember)] = []
+  for key, t in self.types {
     for member_name, m in t.members {
       if replace(m) is Some(updated) {
         t.members[member_name] = updated
@@ -1017,6 +1126,13 @@ fn SchemaContext::convert_defaults(
         t.attached[member_name] = updated
       }
     }
+    if t.name_scope is Some(Attached(m)) && replace(m) is Some(updated) {
+      scopes.push((key, updated))
+    }
+  }
+  for entry in scopes {
+    let t = self.types[entry.0]
+    self.types[entry.0] = { ..t, name_scope: Some(Attached(entry.1)), }
   }
 }
 
