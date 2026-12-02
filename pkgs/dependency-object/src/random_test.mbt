@@ -105,3 +105,171 @@ test "what is notified is what get_value gives before and after each operation" 
     }
   }
 }
+
+///|
+/// What an override of the property test has. The functions are known by their number, which they log.
+priv struct Override {
+  owner : Int32
+  default_value : Double?
+  changed : Bool
+  coerce : Bool
+  inherits : Bool?
+}
+
+///|
+/// What metadata is made of, as `[default, coerce, inherits] changed...`.
+priv struct Expected {
+  default_value : Double
+  coerce : Int32?
+  inherits : Bool
+  changed : Array[Int32]
+}
+
+///|
+/// The metadata of `owner` after the first `count` overrides, by the rules of WPF: the nearest type that is overridden
+/// has it, with what was missing then from the metadata that its base type had at that time.
+fn expected_metadata(
+  bases : Array[Int32?],
+  overrides : Array[Override],
+  owner : Int32?,
+  count : Int32,
+  registered : Expected,
+) -> Expected {
+  guard owner is Some(owner) else { registered }
+  for i in 0..<count {
+    let item = overrides[i]
+    if item.owner == owner {
+      let base = expected_metadata(
+        bases,
+        overrides,
+        bases[owner],
+        i,
+        registered,
+      )
+      return {
+        default_value: item.default_value.unwrap_or(base.default_value),
+        coerce: if item.coerce {
+          Some(i)
+        } else {
+          base.coerce
+        },
+        inherits: item.inherits.unwrap_or(base.inherits),
+        changed: if item.changed {
+          [..base.changed, i]
+        } else {
+          base.changed
+        },
+      }
+    }
+  }
+  expected_metadata(bases, overrides, bases[owner], count, registered)
+}
+
+///|
+test "random overrides of random types are merged as in WPF" {
+  for seed in 0U..<300U {
+    let state = Ref(seed)
+    let registry = @dependency.PropertyRegistry::new()
+    let types : Array[@dependency.OwnerType] = []
+    let bases : Array[Int32?] = []
+    for i in 0..<6 {
+      let base = if i > 0 && random(state, 4) > 0 {
+        Some(random(state, i))
+      } else {
+        None
+      }
+      bases.push(base)
+      types.push(
+        @dependency.register_owner_type(
+          "T\{i}",
+          base?=base.map(base => types[base]),
+          registry~,
+        ),
+      )
+    }
+    let calls = []
+    let coercions = []
+    let optional = (value : Double) => {
+      if random(state, 2) == 0 {
+        None
+      } else {
+        Some(value)
+      }
+    }
+    let property = double("P", types[0], registry, default_value=-1.0)
+    let registered : Expected = {
+      default_value: -1.0,
+      coerce: None,
+      inherits: false,
+      changed: [],
+    }
+    let overrides : Array[Override] = []
+    for _ in 0..<8 {
+      let i = overrides.length()
+      let item : Override = {
+        owner: random(state, 6),
+        default_value: optional(i.to_double()),
+        changed: random(state, 2) == 0,
+        coerce: random(state, 2) == 0,
+        inherits: match random(state, 3) {
+          0 => None
+          n => Some(n == 1)
+        },
+      }
+      let metadata : @dependency.PropertyMetadata[Double] = @dependency.PropertyMetadata::new(
+        default_value?=item.default_value,
+        changed?=if item.changed {
+          Some((_, _, _, _) => calls.push(i))
+        } else {
+          None
+        },
+        coerce?=if item.coerce {
+          Some((_, value) => {
+            coercions.push(i)
+            value
+          })
+        } else {
+          None
+        },
+        inherits?=item.inherits,
+      )
+      let apply : () -> Unit raise = () => {
+        property.override_metadata(types[item.owner], metadata)
+      }
+      if overrides.any(other => other.owner == item.owner) {
+        assert_eq(
+          failure(apply),
+          "`T0.P` has metadata for `T\{item.owner}` already",
+        )
+      } else {
+        apply()
+        overrides.push(item)
+      }
+      for owner, owner_type in types {
+        let expected = expected_metadata(
+          bases,
+          overrides,
+          Some(owner),
+          overrides.length(),
+          registered,
+        )
+        let metadata = property.get_metadata(owner_type)
+        assert_eq(metadata.default_value(), expected.default_value)
+        assert_eq(metadata.inherits(), expected.inherits)
+        let object = @dependency.DependencyObject::new(owner_type, registry~)
+        assert_eq(object.get_value(property), expected.default_value)
+        calls.clear()
+        coercions.clear()
+        object.set_value(property, 100.0)
+        assert_eq(calls, expected.changed)
+        assert_eq(
+          coercions,
+          match expected.coerce {
+            Some(i) => [i]
+            None => []
+          },
+        )
+      }
+    }
+  }
+}

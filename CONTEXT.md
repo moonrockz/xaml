@@ -82,7 +82,8 @@ An identity, registered once per owner type, for a property that a dependency ob
 It has a name, an owner type, a value type and metadata.
 
 **Property metadata**:
-The default value and the change and coercion callbacks of a dependency property for one owner type.
+The default value, the change and coercion callbacks and the options of a dependency property for one owner type. Metadata
+for a derived type takes what it does not have from that of its base type.
 
 **Property registry**:
 The set of owner types and dependency properties that can be used together. A process has a default one.

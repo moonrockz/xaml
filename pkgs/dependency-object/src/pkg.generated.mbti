@@ -94,8 +94,10 @@ pub impl @debug.Debug for DependencyObject
 pub struct DependencyProperty[T] {
   // private fields
 }
-pub fn[T] DependencyProperty::add_owner(Self[T], OwnerType, registry? : PropertyRegistry) -> Self[T] raise DependencyError
+pub fn[T] DependencyProperty::add_owner(Self[T], OwnerType, metadata? : PropertyMetadata[T], registry? : PropertyRegistry) -> Self[T] raise DependencyError
+pub fn[T] DependencyProperty::get_metadata(Self[T], OwnerType) -> MergedMetadata[T] raise DependencyError
 pub fn[T] DependencyProperty::info(Self[T]) -> PropertyInfo
+pub fn[T] DependencyProperty::override_metadata(Self[T], OwnerType, PropertyMetadata[T], key? : DependencyPropertyKey[T]) -> Unit raise DependencyError
 
 pub struct DependencyPropertyKey[T] {
   // private fields
@@ -108,6 +110,13 @@ pub struct HandlerToken {
   // private fields
 }
 pub fn HandlerToken::new() -> Self
+
+pub struct MergedMetadata[T] {
+  // private fields
+}
+pub fn[T] MergedMetadata::default_value(Self[T]) -> T
+pub fn[T] MergedMetadata::inherits(Self[T]) -> Bool
+pub fn[T] MergedMetadata::logical_content(Self[T], T) -> DependencyObject?
 
 pub struct OwnerType {
   // private fields
@@ -153,7 +162,7 @@ pub fn PropertyKeyInfo::property(Self) -> PropertyInfo
 pub struct PropertyMetadata[T] {
   // private fields
 }
-pub fn[T] PropertyMetadata::new(changed? : (DependencyObject, DependencyProperty[T], T, T) -> Unit raise, coerce? : (DependencyObject, T) -> T raise) -> Self[T]
+pub fn[T] PropertyMetadata::new(default_value? : T, changed? : (DependencyObject, DependencyProperty[T], T, T) -> Unit raise, coerce? : (DependencyObject, T) -> T raise, inherits? : Bool, logical_content? : (T) -> DependencyObject?) -> Self[T]
 
 pub struct PropertyRegistry {
   // private fields

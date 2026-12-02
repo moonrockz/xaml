@@ -262,14 +262,21 @@ fn[T] PropertyRegistry::register(
     raise InvalidRegistration("a property of `\{owner}` needs a name")
   }
   self.check_name(owner, name)
+  if metadata is Some({ default_value: Some(_), .. }) {
+    raise InvalidRegistration(
+      "the metadata of the registration of `\{owner}.\{name}` cannot have a default value, which is the argument `default_value`",
+    )
+  }
   if !validate(default_value) {
     raise InvalidRegistration(
       "\{key.text(default_value)} is not a valid default value of `\{owner}.\{name}`",
     )
   }
-  let default_value = key.wrap(default_value)
-  let default_metadata = { default_value, changed: [], coerce: None, }
-  let metadata = metadata.map(metadata => metadata.merge(default_metadata, key))
+  let plain = Metadata::new(key.wrap(default_value))
+  let merged = match metadata {
+    Some(metadata) => metadata.merge(plain, key)
+    None => plain
+  }
   let info = {
     registry_id: self.id,
     index: self.property_count,
@@ -284,15 +291,16 @@ fn[T] PropertyRegistry::register(
     validate: value => validate(key.value_of(value)),
     show: value => key.text(key.value_of(value)),
     default_metadata: if attached {
-      metadata.unwrap_or(default_metadata)
+      merged
     } else {
-      default_metadata
+      plain
     },
     overrides: Map([]),
   }
-  // As in WPF, the metadata of an attached property is for all types, and that of another one for its owner type.
-  if !attached && metadata is Some(metadata) {
-    info.overrides[owner] = metadata
+  // As in WPF, the metadata of an attached property is for all types, and that of another one for its owner type. A
+  // read-only property always has metadata for its owner type.
+  if !attached && (metadata is Some(_) || read_only) {
+    info.overrides[owner] = merged
   }
   self.property_count += 1
   self.properties[(owner, name)] = info
@@ -301,9 +309,13 @@ fn[T] PropertyRegistry::register(
 
 ///|
 /// Make the property one of `owner` too, so that `lookup_property` finds it there by its name. Returns the same property.
+///
+/// `metadata` is for objects of the type `owner`, as with `override_metadata`. A read-only property cannot have it here, but
+/// `override_metadata` can give it with the key.
 pub fn[T] DependencyProperty::add_owner(
   self : DependencyProperty[T],
   owner : OwnerType,
+  metadata? : PropertyMetadata[T],
   registry~ : PropertyRegistry = PropertyRegistry::default(),
 ) -> DependencyProperty[T] raise DependencyError {
   let info = self.info
@@ -314,6 +326,9 @@ pub fn[T] DependencyProperty::add_owner(
   }
   registry.check_owner(owner)
   registry.check_name(owner, info.name)
+  if metadata is Some(metadata) {
+    self.override_metadata(owner, metadata)
+  }
   registry.properties[(owner, info.name)] = info
   self
 }

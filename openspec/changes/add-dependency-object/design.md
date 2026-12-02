@@ -145,7 +145,7 @@ while tests and isolated hosts create their own registry with `PropertyRegistry:
     `clear_with_key` take it (D5).
   - `HandlerToken` (D10): `Eq`, `Hash` and `HandlerToken::new()`, which `/events` uses to mint the
     tokens of its handler lists (3X3).
-  - `get_metadata(property, owner_type) -> PropertyMetadata[T]` returns the merged metadata in force
+  - `get_metadata(property, owner_type) -> MergedMetadata[T]` returns the merged metadata in force
     for objects of that type (WPF `DependencyProperty.GetMetadata(Type)`), with `default_value()`,
     `inherits()` and the other options readable. It fails for an owner type of another registry.
   - `lookup_property(owner_type, name, registry?) -> PropertyInfo?` is the lookup of D5.
@@ -258,6 +258,8 @@ attached property. Rejected because a property's value would notify and take par
   WPF synthesizes `default(T)` when metadata is omitted (`AutoGeneratePropertyMetadata`), and
   Avalonia defaults the argument to `default`; MoonBit has no universal default for an unconstrained
   `T`. Deliberate difference 7.
+- Call: the default value of a registration is only the argument. Metadata that also has one fails with an error, because
+  one of the two would be ignored. In WPF there is only the one in the metadata.
 - Registration without metadata leaves the registering type free for one `override_metadata`, as `Register` calls
   `OverrideMetadata(ownerType, ...)` only for metadata that it was given. `register_read_only` always uses it up, because
   `RegisterReadOnly` makes metadata when there is none (`src/wpf_DP.cs:59-78, 130-144`). The attached variants never do, because
@@ -286,10 +288,16 @@ attached property. Rejected because a property's value would notify and take par
 
 - Metadata has a default value (required at registration, optional in an override, D5), a change
   callback, a coercion callback and extension options. MoonBit cannot subclass `PropertyMetadata`
-  into `FrameworkPropertyMetadata`, so options are typed values in a list (Call): `inherits(Bool)` and
-  `logical_content(element_of)` now, and later options such as `AffectsMeasure` and
-  `BindsTwoWayByDefault` as new option values. `inherits` lives in metadata, as WPF places it, so a
-  type can override it.
+  into `FrameworkPropertyMetadata`, so options are optional arguments of `PropertyMetadata::new` (Call):
+  `inherits : Bool` and `logical_content : (T) -> DependencyObject?` now, and later options such as
+  `AffectsMeasure` and `BindsTwoWayByDefault` as more arguments, which breaks no caller. The specifications
+  write `inherits(true)` for the option. An earlier plan had a list of option values, which would be a second
+  way to give what the default value and the callbacks give as arguments. `inherits` lives in metadata, as WPF
+  places it, so a type can override it. Both options are stored and merged here, and have their effect with the
+  logical tree (D12) and inheritance (D13).
+- Call: `PropertyMetadata[T]` is what a caller gives, with every part optional. It does not change and can be used for
+  many types and properties, unlike the metadata of WPF, which is sealed when it is used. `get_metadata` returns
+  a `MergedMetadata[T]`, in which nothing is missing.
 - `override_metadata(property, type, metadata)` follows WPF `PropertyMetadata.Merge` and Avalonia: an
   omitted default value or coercion callback comes from the nearest base type's metadata (or the
   default metadata); change callbacks chain base first; an omitted option keeps the base setting, and
@@ -402,6 +410,11 @@ dotnet/wpf `main` source on 2026-12-01 (review D2):
   current value over a local base in place (review D16).
 - `clear_value` removes both the local and the current value; it never touches inherited or default
   values.
+- Checked against WPF on .NET 10: 2,000 random sequences of 25 operations on a type and a derived type, with coercions and
+  change callbacks that set, clear or coerce the property again or fail, gave the same results, coercion calls, notifications,
+  effective values and local values in both. 1,000 random registrations with 7 overrides or added owners each gave the same
+  errors, defaults, options and callbacks (D6). Coercions that give values which the validation rejects were left out, because
+  WPF validates them (D7).
 
 ### D9. Change notification and nesting (Owner, limit value Call)
 
@@ -851,8 +864,7 @@ them with the differences above.
   change.
 - [An error raised from a callback leaves committed state with partial notification] → Matches WPF.
   Documented with the notification order.
-- [Typed options need a value per option kind] → New options are additive enum cases or option values,
-  not a breaking change.
+- [Typed options need an argument per option kind] → New options are more optional arguments, not a breaking change.
 
 ## Migration Plan
 

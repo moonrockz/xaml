@@ -217,9 +217,14 @@ comparator.
 ### Requirement: Registration metadata
 
 `register` and `register_read_only` SHALL install the supplied change callback, coercion callback and
-options as metadata for the owner type and its subclasses, and the property's default metadata SHALL
-hold only the default value, as WPF `Register`. `register_attached` and `register_attached_read_only`
-SHALL use the supplied metadata as the default metadata, as WPF `RegisterAttached`.
+options for the owner type and its subclasses, and the default metadata SHALL hold only the default
+value, as WPF `Register`. `register_attached` and `register_attached_read_only` SHALL use the supplied
+metadata as the default metadata, as WPF `RegisterAttached`. Supplied metadata that has a default value
+SHALL fail, because `default_value` gives it.
+
+#### Scenario: Default value in registration metadata
+- **WHEN** `Padding` is registered on `Control` with `default_value` 0 and metadata with default 4
+- **THEN** the registration fails with an error that names `Control.Padding`, and looking up `Control.Padding` finds nothing
 
 #### Scenario: Override for the registering type
 - **WHEN** `Width` and the read-only `IsPressed` are registered on `ButtonBase` without metadata, `Height` with a change callback, and each is then overridden for `ButtonBase` with another default, `IsPressed` with its key

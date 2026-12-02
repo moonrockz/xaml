@@ -5,8 +5,8 @@ write `"moonrockz/dependency-object" @dependency` in your `moon.pkg`, because th
 
 ## A control with two properties
 
-`Value` is never above `Maximum`. The coercion of `Value` sees to that when `Value` is set, and the handler when `Maximum`
-changes.
+`Value` is never above `Maximum`. The coercion of `Value` sees to that when `Value` is set, and a function of the metadata
+when `Maximum` changes. The two properties use each other, so `Maximum` gets its metadata after both are registered.
 
 ```mbt check
 ///|
@@ -35,26 +35,20 @@ let slider_value : @dependency.DependencyProperty[Double] = try! @dependency.reg
 )
 
 ///|
-priv struct Slider {
-  object : @dependency.DependencyObject
-}
-
-///|
-fn Slider::new() -> Slider raise {
-  let object = @dependency.DependencyObject::new(slider_type)
-  ignore(
-    object.add_change_handler((object, property, _, _) => {
-      if property == slider_maximum.info() {
-        object.coerce_value(slider_value)
-      }
+fn init {
+  try! slider_maximum.override_metadata(
+    slider_type,
+    @dependency.PropertyMetadata::new(changed=(object, _, _, _) => {
+      object.coerce_value(slider_value)
     }),
   )
-  { object, }
 }
 
 ///|
 test "a slider" {
-  let slider = Slider::new().object
+  let slider = @dependency.DependencyObject::new(slider_type)
+  let changes = Ref(0)
+  ignore(slider.add_change_handler((_, _, _, _) => changes.val += 1))
   slider.set_value(slider_value, 80.0)
   slider.set_value(slider_maximum, 50.0)
   assert_eq(slider.get_value(slider_value), 50.0)
@@ -63,6 +57,8 @@ test "a slider" {
   assert_eq(slider.get_value(slider_value), 80.0)
   slider.clear_value(slider_value)
   assert_eq(slider.get_value(slider_value), 0.0)
+  // The handler also ran for the two changes of `Value` by its coercion.
+  assert_eq(changes.val, 6)
 }
 ```
 
@@ -104,10 +100,59 @@ and the default value too. Two types can use one name for two properties, also w
 `lookup_property` finds the property of the nearest type. A failure is a `DependencyError`, whose text names the property
 as `Owner.Name`.
 
-`metadata` has the functions that coerce a value and that run after a change. The metadata of an attached property is for
-objects of every type, and that of another property is for objects of its type and of the types that derive from it. Every
-property of a registry has a value on every object of the registry, but an object of an unrelated type does not use that
-metadata.
+Every property of a registry has a value on every object of the registry. The owner type decides only where the property is
+found by its name, and which objects use its metadata.
+
+## Metadata
+
+`PropertyMetadata` says how a property behaves on the objects of a type:
+
+| Argument | What it is | When an override does not have it |
+| --- | --- | --- |
+| `default_value` | the value of objects on which nothing is set | that of the base type |
+| `coerce` | computes the effective value | that of the base type |
+| `changed` | runs after a change | that of the base type, which also runs, and first, when there is one |
+| `inherits` | whether objects use the value of their logical parent | that of the base type |
+| `logical_content` | the element in a value | that of the base type |
+
+`inherits` and `logical_content` are only stored for now, because objects have no logical parents.
+
+The metadata of `register` is for objects of the owner type and of the types that derive from it. The metadata of an
+attached property is for objects of every type. `override_metadata` gives a property metadata for one more type, and so does
+`add_owner`. An object uses the metadata of its type, or else of the nearest base type that has some.
+
+```mbt check
+///|
+let dial_type : @dependency.OwnerType = try! @dependency.register_owner_type(
+  "Dial",
+  base=slider_type,
+)
+
+///|
+test "a type with other metadata" {
+  slider_maximum.override_metadata(
+    dial_type,
+    @dependency.PropertyMetadata::new(default_value=360.0),
+  )
+  let dial = @dependency.DependencyObject::new(dial_type)
+  dial.set_value(slider_value, 270.0)
+  assert_eq(dial.get_value(slider_value), 270.0)
+  // `Maximum` still coerces `Value`, because the override has the `changed` of the slider.
+  dial.set_value(slider_maximum, 180.0)
+  assert_eq(dial.get_value(slider_value), 180.0)
+  assert_eq(slider_maximum.get_metadata(slider_type).default_value(), 100.0)
+}
+```
+
+- A type can have metadata for a property once. The owner type has it when `register` got some, and always when a property is
+  read-only and not attached. Both are so in WPF.
+- An override takes what it does not have from the metadata that the base type has at that moment. So override the base type
+  first. A later override of the base type does not change the type, as in WPF.
+- Override before there are objects of the type. A later override is for values that objects have not stored, and nothing is
+  notified. WPF says that the result is undefined, so do not depend on it.
+- The default value of an override is validated.
+- A read-only property needs its key: `override_metadata(owner, metadata, key~)`. `add_owner` cannot give it metadata.
+- `get_metadata` gives what is in force for a type.
 
 ## Values
 
@@ -127,7 +172,7 @@ for code that does not know the type. Both fail in the same cases.
 
 The effective value is the result of three steps:
 
-1. The **base value** is the local value, or else the default value.
+1. The **base value** is the local value, or else the default value for the type of the object.
 2. The **current value** replaces it when there is one. A control uses a current value for its own changes, such as a check
    box that is clicked, because the next `set_value` or `clear_value` discards it. A current value that equals the base value
    is none.
@@ -136,7 +181,7 @@ The effective value is the result of three steps:
 ```mbt check
 ///|
 test "a current value" {
-  let slider = Slider::new().object
+  let slider = @dependency.DependencyObject::new(slider_type)
   slider.set_value(slider_value, 10.0)
   slider.set_current_value(slider_value, 20.0)
   assert_eq(slider.get_value(slider_value), 20.0)
@@ -165,13 +210,13 @@ key. An operation does this:
 3. It coerces the new value.
 4. It stores the new value.
 5. It compares the two. When they are equal, it is done.
-6. It runs the `changed` function of the metadata.
+6. It runs the `changed` functions of the metadata, that of the base type first.
 7. It runs the handlers of the object, in the order in which they were added.
 
 ```mbt check
 ///|
 test "handlers" {
-  let slider = Slider::new().object
+  let slider = @dependency.DependencyObject::new(slider_type)
   let changes = []
   let token = slider.add_change_handler((_, property, old, new) => {
     guard @dependency.double_key.unwrap(old) is Some(old) &&
@@ -197,8 +242,8 @@ test "handlers" {
 }
 ```
 
-A change that a function or a handler makes runs at once and completely. So the handler above hears of `Value` first, because
-the handler of the slider runs before it and coerces `Value`.
+A change that a function or a handler makes runs at once and completely. So the handler above hears of `Value` before
+`Maximum`, because the `changed` function of `Maximum` coerces `Value`.
 
 A handler that a handler adds or removes is added or removed from the next change on. One that `changed` adds or removes
 already is for this change.

@@ -132,6 +132,9 @@ fn isolated_registry() -> Unit raise {
   // The closures of a property hold a marker each.
   let of_validate = @probes.Marker::new()
   let of_equal = @probes.Marker::new()
+  let of_metadata = @probes.Marker::new()
+  let of_override = @probes.Marker::new()
+  let is_there = marker => marker_key.unwrap(marker_key.wrap(marker)) is Some(_)
   let width = @dependency.register(
     "Width",
     control,
@@ -143,6 +146,13 @@ fn isolated_registry() -> Unit raise {
     equal=(a, b) => {
       marker_key.unwrap(marker_key.wrap(of_equal)) is Some(_) && a == b
     },
+    metadata=@dependency.PropertyMetadata::new(
+      changed=(_, _, _, _) => assert_true(is_there(of_metadata)),
+      coerce=(_, value) => {
+        assert_true(is_there(of_metadata))
+        value
+      },
+    ),
     registry~,
   )
   let pressed = @dependency.register_read_only(
@@ -152,7 +162,12 @@ fn isolated_registry() -> Unit raise {
     default_value=@probes.Marker::new(),
     registry~,
   )
-  ignore(width.add_owner(image, registry~))
+  let metadata : @dependency.PropertyMetadata[Double] = @dependency.PropertyMetadata::new(
+    default_value=1.0,
+    changed=(_, _, _, _) => assert_true(is_there(of_override)),
+  )
+  width.override_metadata(button, metadata)
+  ignore(width.add_owner(image, metadata~, registry~))
   registry.set_extension(records_key, [
     {
       registry: registry.id(),
@@ -162,6 +177,8 @@ fn isolated_registry() -> Unit raise {
       marker: @probes.Marker::new(),
     },
   ])
+  let object = @dependency.DependencyObject::new(button, registry~)
+  object.set_value(width, 2.0)
   guard registry.extension(records_key) is Some([record]) else {
     fail("the record is missing")
   }
