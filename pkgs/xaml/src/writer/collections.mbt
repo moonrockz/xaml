@@ -58,9 +58,10 @@ priv struct PendingAdd {
 }
 
 ///|
-/// The type that the nodes give an item. A markup extension is not the item, and its value has its own type.
+/// The type that the nodes give an item. A markup extension is not the item, and its value has its own type, as a value
+/// that comes late has.
 fn ObjectFrame::item_type(self : ObjectFrame) -> @schema.XamlType? {
-  if self.type_.is_markup_extension() {
+  if self.type_.is_markup_extension() || self.late is Some(_) {
     None
   } else {
     Some(self.type_)

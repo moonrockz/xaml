@@ -189,13 +189,32 @@ fn XamlObjectWriter::create_from_value(
   }
   object.is_from_text = true
   let services = self.value_services(object)
-  match convert_to(type_, value, services, site, "x:_Initialization") {
-    Null => object.instance = None
-    instance => {
-      object.instance = Some(instance)
-      object.runtime = self.runtime_type(instance, type_)
-      self.table.bind_scope(object)
-    }
+  let instance = convert_to(type_, value, services, site, "x:_Initialization")
+  object.instance = None
+  object.late = fixup_of(instance)
+  if object.late is None && !(instance is Null) {
+    object.instance = Some(instance)
+    object.runtime = self.runtime_type(instance, type_)
+    self.table.bind_scope(object)
+  }
+}
+
+///|
+/// End the innermost object `object`, for which its initialization text gave a fix-up: give the fix-up to the member that
+/// holds the object. It has no end callback, as in System.Xaml.
+fn XamlObjectWriter::end_late(
+  self : XamlObjectWriter,
+  object : ObjectFrame,
+  fixup : Fixup,
+) -> Unit raise @nodes.XamlWriteError {
+  let { type_, start, .. } = object
+  if type_.is_markup_extension() {
+    raise start.error(
+      "\{type_.name} gives no value: its text needs an object that is not complete: \{fixup.name}",
+    )
+  }
+  if !object.is_assigned {
+    self.deliver(object, fixup.value())
   }
 }
 

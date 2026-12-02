@@ -239,6 +239,10 @@ fn XamlObjectWriter::register_name(
   if !@nodes.is_object_name(name) {
     raise site.error("\{@syntax.quoted(name)} is not a valid x:Name")
   }
+  if object.late is Some(_) {
+    // The fix-up stands for an object that has its own name.
+    return
+  }
   guard object.instance is Some(instance) else {
     raise site.error("x:Name \{name} has no object")
   }

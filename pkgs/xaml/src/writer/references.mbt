@@ -21,6 +21,11 @@ let fixup_type : @nodes.XamlTypeName = @nodes.XamlTypeName::new(
 )
 
 ///|
+fn Fixup::value(self : Fixup) -> @nodes.XamlValue {
+  Object(fixup_key.wrap(fixup_type, self))
+}
+
+///|
 fn fixup_of(value : @nodes.XamlValue) -> Fixup? {
   match value {
     Object(handle) => fixup_key.unwrap(handle)
@@ -129,7 +134,10 @@ fn NameTable::resolver(self : NameTable, scope : Int32) -> @schema.NameResolver 
           "a token that is assigned directly takes one name, not \{names.length()}",
         )
       }
-      Some(fixup_key.wrap(fixup_type, { name: names[0], scope, }))
+      guard Fixup::{ name: names[0], scope, }.value() is Object(token) else {
+        None
+      }
+      Some(token)
     },
   )
 }
@@ -353,10 +361,10 @@ fn XamlObjectWriter::leave_stack(
   if object.type_.is_name_scope() {
     self.close_scope(self.table.scopes[object.scope])
   }
-  if object.pending == 0 {
-    self.complete(object)
-  } else {
+  if object.pending > 0 {
     self.unfinished.push(object)
+  } else if object.late is None {
+    self.complete(object)
   }
   // The list grows while objects complete each other.
   for next = 0; next < self.work.length(); next = next + 1 {

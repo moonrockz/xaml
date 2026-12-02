@@ -199,7 +199,7 @@ fn XamlObjectWriter::add(
     EndObject =>
       if self.objects.last() is Some(object) {
         self.end_object(object)
-        if self.objects.length() == 1 {
+        if self.objects.length() == 1 && object.late is None {
           self.root_names = Some(self.table.operations(0)) catch {
             error => raise object.start.error(@schema.error_message(error))
           }
@@ -314,7 +314,7 @@ fn XamlObjectWriter::start_member(
     !object.type_.is_dictionary() {
     raise site.error("\{object.type_.name} is no collection or dictionary")
   }
-  if object.instance is None {
+  if object.instance is None && object.late is None {
     if creates_object(name, object.type_) {
       self.create(object)
     }
@@ -329,7 +329,7 @@ fn XamlObjectWriter::start_member(
       "\{member_text(name)} cannot be set on an object of \{object.type_.name} that text creates",
     )
   }
-  object.open_member = Some({
+  let opened = MemberFrame::{
     role,
     site,
     naming: object.naming(name, target),
@@ -338,7 +338,11 @@ fn XamlObjectWriter::start_member(
       _ => None
     },
     values: [],
-  })
+  }
+  if object.late is Some(fixup) && !(role is (Name | Key | Base | Ignored)) {
+    raise opened.incomplete(object, [fixup.name], site)
+  }
+  object.open_member = Some(opened)
 }
 
 ///|
@@ -422,6 +426,9 @@ fn XamlObjectWriter::end_object(
   self : XamlObjectWriter,
   object : ObjectFrame,
 ) -> Unit raise @nodes.XamlWriteError {
+  if object.late is Some(fixup) {
+    return self.end_late(object, fixup)
+  }
   let is_own = object.retrieved_from is None
   if is_own && object.instance is None {
     self.create(object)

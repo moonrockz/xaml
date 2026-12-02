@@ -796,6 +796,66 @@ test "references in ignored directives" {
 }
 
 ///|
+/// `names_context` with `local:At`, whose text is a name, for which its converter gives a token that is assigned directly.
+fn text_reference_context(trace : Array[String]) -> @schema.SchemaContext raise {
+  let at = @schema.XamlTypeDefinition::new(
+      "urn:local",
+      "At",
+      type_converter=@schema.TypeConverter::from_text((context, name) => {
+        guard context is Some({ name_resolver: Some(resolver), .. }) else {
+          fail("no resolver")
+        }
+        guard resolver.fixup_token([name], can_assign_directly=true)
+          is Some(token) else {
+          fail("no token")
+        }
+        Object(token)
+      }),
+    )
+    .object_key(element_key)
+    .initialization(begin=_ => trace.push("begin At"), end=_ => {
+      trace.push("end At")
+    })
+  names_context(trace, more=[
+    at,
+    @schema.XamlTypeDefinition::new("urn:ui", "Grid").add_attached_member(
+      "Row",
+      value_type=@schema.object_type,
+      setter=(_, _) => (),
+    ),
+  ])
+}
+
+///|
+test "initialization text that refers to an object" {
+  let trace = []
+  let context = text_reference_context(trace)
+  let (root, names) = load_names(
+    context, "<Panel><Panel.Tag><local:At x:Name=\"at\">ok</local:At></Panel.Tag><local:At>ok</local:At><Button x:Name=\"ok\"/></Panel>",
+  )
+  // The named object comes in its place, and nothing is made that could have a name or an end callback.
+  let children = items_of(root, "Children")
+  assert_eq(children.map(who), ["ok", "ok"])
+  assert_true(value_in(root, "Tag") == children[0])
+  assert_true(names.find("at") is None)
+  assert_true(names.find("ok") == Some(children[1]))
+  assert_false(trace.any(entry => entry.contains("At")))
+  // There is no object for a member.
+  expect_load_error(
+    context,
+    "<Panel><local:At Grid.Row=\"1\">ok</local:At><Button x:Name=\"ok\"/></Panel>",
+    ["Row", "At", "ok"],
+    "Grid.Row=\"1\"",
+  )
+  expect_load_error(
+    context,
+    "<Panel><Panel.Tag><local:At x:Name=\"at\">at</local:At></Panel.Tag></Panel>",
+    ["unresolved", "at"],
+    "<local:At x:Name=\"at\">",
+  )
+}
+
+///|
 test "tokens that this release does not give" {
   // Reruns come with the rest of the service context.
   let ask = (names : Array[String], direct : Bool) => {

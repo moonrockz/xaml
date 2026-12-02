@@ -49,6 +49,8 @@ priv struct ObjectFrame {
   mut instance : @nodes.XamlValue?
   /// The type of the instance, which can derive from `type_`. Its operations take the instance.
   mut runtime : @schema.XamlType
+  /// What the initialization text waits for. Then there is no instance.
+  mut late : Fixup?
   /// Whether initialization text gave the instance.
   mut is_from_text : Bool
   /// Whether the parent has had the instance since its creation.
@@ -108,6 +110,7 @@ fn ObjectFrame::new(
     parents,
     instance: None,
     runtime: type_,
+    late: None,
     is_from_text: false,
     is_assigned: false,
     retrieved_from: None,
