@@ -2,6 +2,8 @@
 import {
   "moonrockz/xaml/nodes",
   "moonbitlang/core/string",
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
 }
 
 // Derived trait methods are reached through the traits (`==`, `compare`), not as methods, so the

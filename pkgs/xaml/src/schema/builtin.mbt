@@ -129,6 +129,13 @@ fn builtin_types() -> Array[XamlTypeDefinition] {
       }
     }),
     XamlTypeDefinition::new(ns, "Type"),
+    XamlTypeDefinition::new(ns, "Byte"),
+    XamlTypeDefinition::new(ns, "Int16"),
+    XamlTypeDefinition::new(ns, "Single"),
+    XamlTypeDefinition::new(ns, "Char"),
+    XamlTypeDefinition::new(ns, "Decimal"),
+    XamlTypeDefinition::new(ns, "TimeSpan"),
+    XamlTypeDefinition::new(ns, "Uri"),
     XamlTypeDefinition::new(ns, "NullExtension", factory=() => {
       null_extension_key.wrap(null_extension_type, ())
     }).markup_extension((_, _) => Null),

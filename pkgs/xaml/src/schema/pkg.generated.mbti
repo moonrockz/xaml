@@ -2,14 +2,29 @@
 package "moonrockz/xaml/schema"
 
 import {
+  "moonbitlang/core/bigint",
   "moonbitlang/core/debug",
   "moonrockz/xaml/nodes",
 }
 
 // Values
+pub fn as_decimal(@nodes.XamlValue) -> XamlDecimal?
+
+pub fn as_time_span(@nodes.XamlValue) -> XamlTimeSpan?
+
 pub fn as_type_name(@nodes.XamlValue) -> @nodes.XamlTypeName?
 
+pub fn as_uri(@nodes.XamlValue) -> XamlUri?
+
 pub let boolean_type : @nodes.XamlTypeName
+
+pub let byte_type : @nodes.XamlTypeName
+
+pub let char_type : @nodes.XamlTypeName
+
+pub let decimal_type : @nodes.XamlTypeName
+
+pub fn decimal_value(XamlDecimal) -> @nodes.XamlValue
 
 pub let directive_initialization : String
 
@@ -25,13 +40,21 @@ pub let directive_uid : String
 
 pub let double_type : @nodes.XamlTypeName
 
+pub let int16_type : @nodes.XamlTypeName
+
 pub let int32_type : @nodes.XamlTypeName
 
 pub let int64_type : @nodes.XamlTypeName
 
 pub let null_extension_type : @nodes.XamlTypeName
 
+pub let single_type : @nodes.XamlTypeName
+
 pub let string_type : @nodes.XamlTypeName
+
+pub let time_span_type : @nodes.XamlTypeName
+
+pub fn time_span_value(XamlTimeSpan) -> @nodes.XamlValue
 
 pub let type_extension_type : @nodes.XamlTypeName
 
@@ -42,6 +65,10 @@ pub let type_parameter_namespace : String
 pub let type_type : @nodes.XamlTypeName
 
 pub fn type_value(@nodes.XamlTypeName) -> @nodes.XamlValue
+
+pub let uri_type : @nodes.XamlTypeName
+
+pub fn uri_value(XamlUri) -> @nodes.XamlValue
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -101,6 +128,25 @@ pub fn SchemaContextBuilder::add_type(Self, XamlTypeDefinition) -> Self
 pub fn SchemaContextBuilder::build(Self) -> SchemaContext raise SchemaError
 pub fn SchemaContextBuilder::new() -> Self
 
+pub struct XamlArray {
+  item_type : @nodes.XamlTypeName
+  items : ReadOnlyArray[@nodes.XamlValue]
+}
+pub fn XamlArray::new(@nodes.XamlTypeName, ArrayView[@nodes.XamlValue]) -> Self
+pub impl Eq for XamlArray
+pub impl Hash for XamlArray
+
+pub struct XamlDecimal {
+  // private fields
+}
+pub fn XamlDecimal::coefficient(Self) -> @bigint.BigInt
+pub fn XamlDecimal::new(@bigint.BigInt, Int32) -> Self raise ValueError
+pub fn XamlDecimal::scale(Self) -> Int32
+pub impl Eq for XamlDecimal
+pub impl Hash for XamlDecimal
+pub impl Show for XamlDecimal
+pub impl @debug.Debug for XamlDecimal
+
 pub struct XamlMember {
   name : String
   kind : XamlMemberKind
@@ -123,6 +169,13 @@ pub(all) enum XamlMemberKind {
   Attached
   Directive
 }
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct XamlTimeSpan {
+  // private fields
+}
+pub fn XamlTimeSpan::new(Int64) -> Self
+pub fn XamlTimeSpan::ticks(Self) -> Int64
 
 pub struct XamlType {
   name : @nodes.XamlTypeName
@@ -157,6 +210,17 @@ pub fn XamlTypeDefinition::dictionary(Self, (@nodes.XamlObject, @nodes.XamlValue
 pub fn XamlTypeDefinition::markup_extension(Self, (@nodes.XamlObject, MarkupContext) -> @nodes.XamlValue raise, positional? : Array[String]) -> Self
 pub fn XamlTypeDefinition::new(String, String, type_parameters? : Array[String], base_type? : @nodes.XamlTypeName, content_property? : String, factory? : () -> @nodes.XamlObject raise, converter? : (String) -> @nodes.XamlValue raise) -> Self
 pub fn XamlTypeDefinition::type_name(Self) -> @nodes.XamlTypeName
+
+pub struct XamlUri {
+  // private fields
+}
+pub fn XamlUri::is_absolute(Self) -> Bool
+pub fn XamlUri::parse(String) -> Self raise ValueError
+pub fn XamlUri::text(Self) -> String
+pub impl Eq for XamlUri
+pub impl Hash for XamlUri
+pub impl Show for XamlUri
+pub impl @debug.Debug for XamlUri
 
 // Type aliases
 pub type EntryAdder = (@nodes.XamlObject, @nodes.XamlValue, @nodes.XamlValue) -> Unit raise

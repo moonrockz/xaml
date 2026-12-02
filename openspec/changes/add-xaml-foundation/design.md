@@ -1312,8 +1312,16 @@ stay valid, is forced by MoonBit:
     (`XamlXmlWriter.cs:1600-1606, 1648-1679`), and `Dispose` never writes it (`:113-136`) (D8, Owner,
     2026-12-01, 3F-OD2).
 21. `x:Uri` input classes that .NET `Uri(text, UriKind.RelativeOrAbsolute)` accepts or rejects and the
-    implementation does not reproduce are listed here once the task 2.4 corpus has run (D12, Owner,
-    2026-12-01, 2F-OD3). None is recorded yet.
+    implementation does not reproduce (D12, Owner, 2026-12-01, 2F-OD3). The task 2.4 corpus
+    (`pkgs/xaml/src/schema/uri_corpus_test.mbt`, 470 inputs) was recorded with .NET 10.0.13 on
+    Windows, where System.Xaml runs; every input agrees except one class, forced by MoonBit, which
+    has no Unicode category tables: when .NET checks a host as a UNC name (after a DNS label check
+    fails, for example on length), `UncNameHelper` accepts only `char.IsLetter` characters besides
+    ASCII digits, `-`, `_` and `.`. The implementation counts a non-ASCII code unit as a letter unless
+    it is a surrogate, private use, or in the Latin-1 symbol, general punctuation, currency, symbol
+    (U+2190 to U+2BFF), CJK punctuation or full-width punctuation ranges, so other non-letters, such
+    as the Arabic-Indic digit U+0660, count as letters: `http://` followed by 70 U+0660 and `/` is
+    rejected by .NET and accepted here.
 22. Namespace declarations are sorted by ordinal prefix comparison: ascending on each element in the
     text writer, descending on the root in the object reader, so `B` sorts before `a`. System.Xaml
     sorts the same ways but compares prefixes with `TypeConverterHelper.InvariantEnglishUS`, which is

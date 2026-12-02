@@ -127,3 +127,61 @@ test "debug output of values" {
     "List([])",
   ])
 }
+
+///|
+test "Byte, Int16, Single and Char are distinct cases" {
+  let byte : @nodes.XamlValue = Byte(b'\x01')
+  let int16 : @nodes.XamlValue = Int16(1)
+  let single : @nodes.XamlValue = Single(1.0)
+  let char : @nodes.XamlValue = Char(0x61)
+  let values : Array[@nodes.XamlValue] = [
+    byte,
+    int16,
+    Int(1),
+    Int64(1L),
+    single,
+    Double(1.0),
+    char,
+    String("a"),
+  ]
+  for i, a in values {
+    for j, b in values {
+      assert_eq(a == b, i == j, msg="\{i} \{j}")
+    }
+  }
+  assert_true(byte == Byte(b'\x01'))
+  assert_true(char == Char(0x61))
+  assert_false(char == Char(0x62))
+  assert_true(single == Single(1.0))
+  assert_eq(int16.hash(), @nodes.XamlValue::Int16(1).hash())
+}
+
+///|
+test "Single NaN equals Single NaN but not Double NaN" {
+  let nan : Float = Float::from_double(0.0 / 0.0)
+  let single : @nodes.XamlValue = Single(nan)
+  assert_true(single == Single(nan))
+  assert_eq(single.hash(), @nodes.XamlValue::Single(nan).hash())
+  assert_false(single == Double(0.0 / 0.0))
+  assert_true(
+    @nodes.XamlValue::list([single]) == @nodes.XamlValue::list([single]),
+  )
+  assert_true(@nodes.XamlValue::Single(0.0) == Single(-0.0))
+  assert_eq(
+    @nodes.XamlValue::Single(0.0).hash(),
+    @nodes.XamlValue::Single(-0.0).hash(),
+  )
+}
+
+///|
+test "debug output of the narrow cases" {
+  let values : Array[@nodes.XamlValue] = [
+    Byte(b'\xFF'),
+    Int16(-2),
+    Single(1.5),
+    Char(0xE9),
+  ]
+  assert_eq(values.map(v => @debug.to_string(v)), [
+    "Byte(255)", "Int16(-2)", "Single(1.5)", "Char(U+00E9)",
+  ])
+}

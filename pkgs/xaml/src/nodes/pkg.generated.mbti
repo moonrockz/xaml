@@ -178,9 +178,13 @@ pub impl @debug.Debug for XamlTypeName
 pub(all) enum XamlValue {
   Null
   Bool(Bool)
+  Byte(Byte)
+  Int16(Int16)
   Int(Int32)
   Int64(Int64)
+  Single(Float)
   Double(Double)
+  Char(UInt16)
   String(String)
   List(ReadOnlyArray[XamlValue])
   Object(XamlObject)

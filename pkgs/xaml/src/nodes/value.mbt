@@ -1,18 +1,24 @@
 ///|
 /// A dynamic value in a XAML node stream or in a dependency property (design D2).
 ///
-/// `List` holds a read-only array, so a value can be shared without copying. `Object` holds a
-/// handle to an object that registered code created.
+/// The numeric cases are distinct, as .NET's boxed primitives are: `Int(1)` is not `Int64(1)`.
+/// `Char` holds one UTF-16 code unit, as `System.Char` does (F24). `List` holds a read-only array,
+/// so a value can be shared without copying. `Object` holds a handle to an object that registered
+/// code created; `x:Decimal`, `x:TimeSpan` and `x:Uri` values are handles of those types (D12).
 ///
-/// Equality treats NaN as equal to NaN, as .NET `Double.Equals` does, and `0.0` as equal to `-0.0`
-/// (F52). Equality, hashing and debug output walk lists with explicit work stacks, so deeply
+/// Equality treats NaN as equal to NaN, as .NET `Double.Equals` and `Single.Equals` do, and `0.0`
+/// as equal to `-0.0` (F52). Equality, hashing and debug output walk lists with explicit work stacks, so deeply
 /// nested lists cannot overflow a target's stack (2F18).
 pub(all) enum XamlValue {
   Null
   Bool(Bool)
+  Byte(Byte)
+  Int16(Int16)
   Int(Int32)
   Int64(Int64)
+  Single(Float)
   Double(Double)
+  Char(UInt16)
   String(String)
   List(ReadOnlyArray[XamlValue])
   Object(XamlObject)
@@ -25,9 +31,13 @@ pub impl Eq for XamlValue with fn equal(self, other) {
     let same = match pair {
       (Null, Null) => true
       (Bool(a), Bool(b)) => a == b
+      (Byte(a), Byte(b)) => a == b
+      (Int16(a), Int16(b)) => a == b
       (Int(a), Int(b)) => a == b
       (Int64(a), Int64(b)) => a == b
+      (Single(a), Single(b)) => a == b || (a.is_nan() && b.is_nan())
       (Double(a), Double(b)) => a == b || (a.is_nan() && b.is_nan())
+      (Char(a), Char(b)) => a == b
       (String(a), String(b)) => a == b
       (Object(a), Object(b)) => a == b
       (List(a), List(b)) =>
@@ -71,14 +81,23 @@ pub impl Hash for XamlValue with fn hash_combine(self, hasher) {
       }
       Double(d) => {
         hasher.combine_int(4)
-        // Values that compare equal hash alike: every NaN, and 0.0 with -0.0.
-        if d.is_nan() {
-          hasher.combine_int(-1)
-        } else if d == 0.0 {
-          hasher.combine_double(0.0)
-        } else {
-          hasher.combine_double(d)
-        }
+        combine_float(hasher, d)
+      }
+      Byte(b) => {
+        hasher.combine_int(8)
+        hasher.combine_byte(b)
+      }
+      Int16(i) => {
+        hasher.combine_int(9)
+        hasher.combine_int(i.to_int())
+      }
+      Single(f) => {
+        hasher.combine_int(10)
+        combine_float(hasher, f.to_double())
+      }
+      Char(unit) => {
+        hasher.combine_int(11)
+        hasher.combine_int(unit.to_int())
       }
       String(s) => {
         hasher.combine_int(5)
@@ -96,6 +115,19 @@ pub impl Hash for XamlValue with fn hash_combine(self, hasher) {
         hasher.combine(handle)
       }
     }
+  }
+}
+
+///|
+/// Combine a floating-point value so that values that compare equal hash alike: every NaN, and
+/// `0.0` with `-0.0`.
+fn combine_float(hasher : Hasher, d : Double) -> Unit {
+  if d.is_nan() {
+    hasher.combine_int(-1)
+  } else if d == 0.0 {
+    hasher.combine_double(0.0)
+  } else {
+    hasher.combine_double(d)
   }
 }
 
@@ -119,6 +151,16 @@ fn XamlValue::debug_text(self : XamlValue) -> String {
       Value(Int(i)) => buffer.write_string("Int(\{i})")
       Value(Int64(i)) => buffer.write_string("Int64(\{i})")
       Value(Double(d)) => buffer.write_string("Double(\{d})")
+      Value(Byte(b)) => buffer.write_string("Byte(\{b.to_int()})")
+      Value(Int16(i)) => buffer.write_string("Int16(\{i})")
+      Value(Single(f)) => buffer.write_string("Single(\{f})")
+      Value(Char(unit)) => {
+        let hex = unit.to_int().to_string(radix=16).to_upper()
+        buffer.write_string("Char(U+")
+        buffer.write_view("0000"[:4 - hex.length()])
+        buffer.write_string(hex)
+        buffer.write_char(')')
+      }
       Value(String(s)) => buffer.write_string("String(\{@debug.to_string(s)})")
       Value(Object(handle)) =>
         buffer.write_string("Object(\{handle.type_name})")
