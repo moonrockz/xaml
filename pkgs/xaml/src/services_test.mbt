@@ -423,6 +423,30 @@ test "attached member of an object with text" {
 }
 
 ///|
+test "empty content before an object" {
+  let label = ui_element("Label", [
+    ("Content", String("")),
+    ("Name", String("a")),
+    ("Target", ui_element("Button", [])),
+    ("Tag", String("b")),
+  ])
+  let context = service_context()
+  let settings = @xaml.SaveSettings::new(writer_mode=RoundTrip)
+  let text = @xaml.save(label, context, settings~)
+  assert_eq(
+    text,
+    (
+      #|<Label xmlns="urn:ui" Name="a" Content="" Tag="b">
+      #|  <Label.Target>
+      #|    <Button/>
+      #|  </Label.Target>
+      #|</Label>
+    ),
+  )
+  expect_same_graph(label, @xaml.parse(text, context).root, text)
+}
+
+///|
 test "text content kept" {
   let button = ui_element("Button", [("Content", String("  OK"))])
   assert_eq(

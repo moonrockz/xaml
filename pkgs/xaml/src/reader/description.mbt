@@ -103,6 +103,15 @@ fn DescribedMember::is_extension(
 }
 
 ///|
+/// Whether the member can be an attribute of its object.
+fn DescribedMember::can_be_attribute(
+  self : DescribedMember,
+  objects : Array[DescribedObject],
+) -> Bool {
+  self.is_text() || self.is_extension(objects)
+}
+
+///|
 /// Find out whether the object can be written in braces. The objects of its members come first.
 fn DescribedObject::find_attributable(
   self : DescribedObject,
@@ -157,15 +166,20 @@ fn DescribedObject::sort_members(
   self : DescribedObject,
   objects : Array[DescribedObject],
   context : @schema.SchemaContext,
+  construction_first~ : Bool,
 ) -> Unit {
   if self.members.length() < 2 {
     return
+  }
+  let is_content = (member_ : DescribedMember) => {
+    self.is_content(member_, context) &&
+    !(construction_first && member_.children is [Text("")])
   }
   let ranked = self.members.map(member_ => {
     let rank = if self.is_attributable {
       member_.rank_in_braces(objects)
     } else {
-      member_.rank(objects, self.is_content(member_, context))
+      member_.rank(objects, is_content(member_))
     }
     (rank, member_)
   })
@@ -180,6 +194,9 @@ fn DescribedObject::sort_members(
     self.members.push(entry.1)
   }
   self.put_dependents_back(objects)
+  if construction_first {
+    self.put_construction_first(objects)
+  }
 }
 
 ///|
@@ -267,7 +284,7 @@ fn DescribedObject::put_dependents_back(
   }
   let others = self.members.filter(m => m.prerequisites().is_empty())
   let can_be_attribute = (member_ : DescribedMember) => {
-    member_.is_text() || member_.is_extension(objects)
+    member_.can_be_attribute(objects)
   }
   let attributes = others.iter().take_while(can_be_attribute).collect()
   let rest = others[attributes.length():].to_owned()
@@ -289,16 +306,38 @@ fn DescribedObject::put_dependents_back(
 }
 
 ///|
-/// Put the directives that construct the object before its other members, and leave the order as it is otherwise.
-fn DescribedObject::put_construction_first(self : DescribedObject) -> Unit {
-  let is_construction = (member_ : DescribedMember) => {
-    @syntax.is_construction_directive(member_.name)
+/// Put the directives that construct the object before its other members, and the directives and the name that can be
+/// attributes before the rest, as the text reader gives them. The order is as it was otherwise.
+fn DescribedObject::put_construction_first(
+  self : DescribedObject,
+  objects : Array[DescribedObject],
+) -> Unit {
+  let has_key = self.members.iter().any(m => m.name == @syntax.key_directive)
+  // An object with a key is an entry, which is not in braces.
+  let is_in_braces = self.is_attributable && !has_key
+  let groups = Array::makei(5, _ => [])
+  for member_ in self.members {
+    let is_free = !is_in_braces &&
+      member_.can_be_attribute(objects) &&
+      member_.prerequisites().is_empty()
+    let group = match member_.name {
+      name if @syntax.is_construction_directive(name) =>
+        if name == factory_method_directive {
+          0
+        } else {
+          1
+        }
+      name if name == @syntax.key_directive && is_free => 0
+      Directive(_) if is_free => 2
+      _ if member_.is_name && is_free => 3
+      _ => 4
+    }
+    groups[group].push(member_)
   }
-  let construction = self.members.filter(is_construction)
-  let others = self.members.filter(member_ => !is_construction(member_))
   self.members.clear()
-  self.members.append(construction)
-  self.members.append(others)
+  for group in groups {
+    self.members.append(group)
+  }
 }
 
 ///|

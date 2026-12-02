@@ -110,6 +110,10 @@ which the text reader gives after the construction.
 - **WHEN** the `Tag` of a `Probe`, of type `x:Object`, holds a `Point` that is written as text and whose store lists `Grid.Row` 1, and the `Probe` is saved in each writer mode and parsed
 - **THEN** the parsed `Point` has the same value and `Grid.Row` 1
 
+#### Scenario: Empty content before an object
+- **WHEN** a `Label` with the `Name` `"a"`, the `Content` `""`, the `Tag` `"b"` and a `Button` in `Target` is saved in the mode `RoundTrip`
+- **THEN** `Name`, `Content` and `Tag` are attributes, because an element gives no empty text, and the parsed `Label` is equal
+
 ### Requirement: Indented output
 
 `save` SHALL use two-space indentation with LF line breaks on every target for element-only content and

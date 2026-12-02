@@ -1112,6 +1112,15 @@ mode, and in the order of System.Xaml in the mode `SystemXaml`. The object reade
 System.Xaml by default. Alternative: the writer reorders the members; rejected, because it would then write
 other nodes than it gets.
 
+The property tests of `save` showed that the order of the other members matters as well. The mode `RoundTrip`
+can write members as attributes only in the order in which the reader gives attributes: directives, the
+`x:Name` alias, the rest (`PostprocessAttributes`), and an `x:Key` before the text of its object. An empty key
+and an empty content text exist only as attributes, so that `save` failed for them behind an object. The setting
+therefore gives that order, which also gives attributes instead of property elements for names.
+An empty text with such a key is in no document: `<x:String><x:Key>…</x:Key></x:String>` reads as a string
+without a text. `save` reports it in the mode `RoundTrip`, and in the mode `SystemXaml` the text does not load,
+as with System.Xaml (checked with .NET 10).
+
 Save and reload contract (2F63; `XamlObjectWriter` direct and transitive fix-ups, generated names in
 `XamlObjectReader`): `save` reports serialization failures. A successful save can still produce XAML
 that fails to load under the chosen `LoadSettings`; an unresolved direct or transitive `x:Arguments`

@@ -83,10 +83,11 @@ positional parameters SHALL come first.
 
 ### Requirement: Construction first
 
-The object reader SHALL have the setting `construction_first`, false by default. When it is true, the
-construction directives of an object (`x:FactoryMethod`, `x:Arguments`, `x:_PositionalParameters` and
-`x:_Initialization`) SHALL come before its other members, each group in the order of "Member order" and
-"Member dependencies", as the text reader gives them for attributes before a construction element.
+The object reader SHALL have the setting `construction_first`, false by default. When it is true, members
+SHALL come as the text reader gives attributes and the elements behind them: `x:FactoryMethod`, an `x:Key`
+that can be an attribute, the other construction directives, other directives and then the `x:Name` alias
+that can be attributes, and the rest in the order of "Member order" and "Member dependencies". An empty text
+of the content member SHALL be sorted as any other text.
 
 #### Scenario: Arguments before text
 - **WHEN** the `Pen` of "Incomplete descriptor", with the name `a` by `x:Name`, is read with `construction_first`
@@ -95,6 +96,14 @@ construction directives of an object (`x:FactoryMethod`, `x:Arguments`, `x:_Posi
 #### Scenario: Text before an attached member
 - **WHEN** the `Point` of "Attached member on an object with text" is read with `construction_first`
 - **THEN** its members are `x:_Initialization` and then `Grid.Row`
+
+#### Scenario: Key before the construction
+- **WHEN** a dictionary with `x:String` keys and the entries `"a"` with the value `" "` and `""` with a `Pen` is read with `construction_first`
+- **THEN** the members of the string are `x:Key` and `x:_Initialization`, and those of the `Pen` are `x:Key` and `x:Arguments`
+
+#### Scenario: Empty content with the construction first
+- **WHEN** a `Note` whose content property `Text` is `""` and whose `Next` holds a `Label` is read with `construction_first`
+- **THEN** its members are `Text` and then `Next`, because only an attribute gives an empty text
 
 ### Requirement: Text as implicit content
 

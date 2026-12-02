@@ -66,10 +66,11 @@ fn GraphWalk::describe(
     object.find_attributable(objects)
   }
   for object in objects {
-    object.sort_members(objects, self.types.context)
-    if self.settings.construction_first {
-      object.put_construction_first()
-    }
+    object.sort_members(
+      objects,
+      self.types.context,
+      construction_first=self.settings.construction_first,
+    )
   }
   self.check_references(repeated)
   { objects, declarations: self.declarations.sorted(), }

@@ -333,10 +333,10 @@ test "construction first" {
       #|Pen
       #|  directive x:Arguments:
       #|    Label
-      #|  Pen.Thickness:
-      #|    "2"
       #|  Pen.Title:
       #|    "a"
+      #|  Pen.Thickness:
+      #|    "2"
       #|  Pen.Cap:
       #|    Label
     ),
@@ -351,12 +351,79 @@ test "construction first" {
       #|    "Make"
       #|  directive x:Arguments:
       #|    Label
-      #|  Made.Thickness:
-      #|    "2"
       #|  Made.Title:
       #|    "a"
+      #|  Made.Thickness:
+      #|    "2"
       #|  Made.Cap:
       #|    Label
+    ),
+    settings=construction_first,
+  )
+}
+
+///|
+test "keys and empty texts with the construction first" {
+  let taken = [("Brush", @schema.object_type)]
+  let pen = kept_type(ui_type("Pen"), [])
+    |> with_arguments(taken)
+    |> with_constructor("Pen", taken)
+  let note = saved_type(
+    ui_type("Note"),
+    [("Text", @schema.string_type), ("Next", @schema.object_type)],
+    content="Text",
+  )
+  let context = named_context(more=[
+    pen,
+    note,
+    saved_dictionary(ui_type("Worded"), key=@schema.string_type),
+    saved_dictionary(ui_type("Lookup")),
+  ])
+  let note = ui_element("Note", [("Text", String("")), ("Next", label())])
+  expect_saved(
+    context,
+    ui_dictionary("Worded", [
+      (String("a"), String(" ")),
+      (String(""), ui_element("Pen", [("Brush", label())])),
+      (String("b"), note),
+    ]),
+    (
+      #|Worded
+      #|  directive x:_Items:
+      #|    x:String
+      #|      directive x:Key:
+      #|        "a"
+      #|      directive x:_Initialization:
+      #|        " "
+      #|    Pen
+      #|      directive x:Key:
+      #|        ""
+      #|      directive x:Arguments:
+      #|        Label
+      #|    Note
+      #|      directive x:Key:
+      #|        "b"
+      #|      Note.Text:
+      #|        ""
+      #|      Note.Next:
+      #|        Label
+    ),
+    settings=construction_first,
+  )
+  // The element of a key comes behind the construction.
+  expect_saved(
+    context,
+    ui_dictionary("Lookup", [(Int(5), String(" "))]),
+    (
+      #|Lookup
+      #|  directive x:_Items:
+      #|    x:String
+      #|      directive x:_Initialization:
+      #|        " "
+      #|      directive x:Key:
+      #|        x:Int32
+      #|          directive x:_Initialization:
+      #|            "5"
     ),
     settings=construction_first,
   )

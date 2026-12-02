@@ -281,7 +281,8 @@ By default the nodes have members with text before `x:Arguments`, as in System.X
 one of these:
 
 - `ObjectReaderSettings::new(construction_first=true)` puts the directives that construct an object before its
-  other members. These nodes are for the object writer, to copy a graph, and for the `RoundTrip` mode of the text writer.
+  other members, and the key, the other directives and the name before the rest, as the text reader does. These nodes
+  are for the object writer, to copy a graph, and for the `RoundTrip` mode of the text writer.
 - The `SystemXaml` mode of the text writer takes the default order and writes the members as attributes, which the text
   reader gives after the construction.
 

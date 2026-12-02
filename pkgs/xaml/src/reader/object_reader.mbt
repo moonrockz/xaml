@@ -4,8 +4,9 @@ pub struct ObjectReaderSettings {
   /// Whether a collection or dictionary that only has a getter is written only when its member registers content
   /// visibility. A should-serialize check of the member comes before this setting.
   require_explicit_content_visibility : Bool
-  /// Whether the directives that construct an object come before its other members. System.Xaml puts members with
-  /// text before them, which the object writer does not accept. The text reader gives the directives first.
+  /// Whether the directives that construct an object come before its other members, and directives and the name before
+  /// the rest, as the text reader gives them. System.Xaml puts members with text before the construction, which the
+  /// object writer does not accept.
   construction_first : Bool
 }
 
