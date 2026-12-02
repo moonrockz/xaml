@@ -6,9 +6,8 @@ pub let xaml_language_namespace : String = "http://schemas.microsoft.com/winfx/2
 /// The name of a XAML type: a XAML namespace URI, a local name and the type arguments of a closed
 /// generic type, each itself a type name (design D11). A non-generic name has no type arguments.
 ///
-/// Equality and hashing walk the type arguments with an explicit work stack, so deeply nested
-/// names cannot overflow a target's stack.
-#derive(Compare, Debug)
+/// Equality, comparison, hashing, text and debug output walk the type arguments with explicit work
+/// stacks, so deeply nested names cannot overflow a target's stack (design D8, 2F18).
 pub(all) struct XamlTypeName {
   namespace_uri : String
   name : String
@@ -51,6 +50,53 @@ pub impl Eq for XamlTypeName with fn equal(self, other) {
     }
   }
   true
+}
+
+///|
+priv enum CompareStep {
+  Names(XamlTypeName, XamlTypeName)
+  Counts(Int32, Int32)
+}
+
+///|
+/// Namespace URI, then local name, then the type arguments in order, a missing argument first.
+pub impl Compare for XamlTypeName with fn compare(self, other) {
+  let pending = [CompareStep::Names(self, other)]
+  while pending.pop() is Some(step) {
+    match step {
+      Counts(a, b) => {
+        let order = a.compare(b)
+        if order != 0 {
+          return order
+        }
+      }
+      Names(a, b) => {
+        if physical_equal(a, b) {
+          continue
+        }
+        let order = a.namespace_uri.compare(b.namespace_uri)
+        if order != 0 {
+          return order
+        }
+        let order = a.name.compare(b.name)
+        if order != 0 {
+          return order
+        }
+        let shared = if a.arity() < b.arity() { a.arity() } else { b.arity() }
+        pending.push(Counts(a.arity(), b.arity()))
+        for i = shared - 1; i >= 0; i = i - 1 {
+          pending.push(Names(a.type_arguments[i], b.type_arguments[i]))
+        }
+      }
+    }
+  }
+  0
+}
+
+///|
+/// The expanded form `{namespace}Name({namespace}Arg)` as one flat literal.
+pub impl Debug for XamlTypeName with fn to_repr(self) {
+  @debug.Repr::literal("\{self}")
 }
 
 ///|
@@ -125,6 +171,26 @@ pub(all) enum XamlNodeKind {
   StartMember
   EndMember
   Value
+}
+
+///|
+/// The node for people, such as `start member {urn:ui}Button.Content`. Type names and values are
+/// written with explicit work stacks, so a deeply nested node cannot overflow a target's stack.
+pub fn XamlNode::describe(self : XamlNode) -> String {
+  match self {
+    NamespaceDeclaration(prefix~, namespace_uri~) =>
+      "namespace declaration \"\{prefix}\" = \"\{namespace_uri}\""
+    StartObject(type_name) => "start object \{type_name}"
+    GetObject => "get object"
+    EndObject => "end object"
+    StartMember(Member(owner~, name~)) => "start member \{owner}.\{name}"
+    StartMember(Attached(owner~, name~)) =>
+      "start member \{owner}.\{name} (attached)"
+    StartMember(Directive(namespace_uri~, name~)) =>
+      "start member {\{namespace_uri}}\{name} (directive)"
+    EndMember => "end member"
+    Value(value) => "value \{value.debug_text()}"
+  }
 }
 
 ///|

@@ -57,3 +57,73 @@ test "list values are copies" {
   assert_eq(list.length(), 2)
   assert_eq(value, @nodes.XamlValue::list([Int(1), String("two")]))
 }
+
+///|
+test "NaN equals NaN" {
+  let nan = 0.0 / 0.0
+  assert_true(@nodes.XamlValue::Double(nan) == Double(nan))
+  assert_eq(
+    @nodes.XamlValue::Double(nan).hash(),
+    @nodes.XamlValue::Double(nan).hash(),
+  )
+  assert_true(
+    @nodes.XamlValue::list([Double(nan)]) ==
+    @nodes.XamlValue::list([Double(nan)]),
+  )
+  assert_false(@nodes.XamlValue::Double(nan) == Double(1.0))
+  assert_true(@nodes.XamlValue::Double(0.0) == Double(-0.0))
+  assert_eq(
+    @nodes.XamlValue::Double(0.0).hash(),
+    @nodes.XamlValue::Double(-0.0).hash(),
+  )
+}
+
+///|
+test "distinct numeric cases are not equal" {
+  assert_false(@nodes.XamlValue::Int(1) == Int64(1L))
+  assert_false(@nodes.XamlValue::Int(1) == Double(1.0))
+  assert_false(@nodes.XamlValue::Null == String(""))
+}
+
+///|
+/// A list nested in a list `depth` times around `Int(1)`.
+fn nested_value(depth : Int32) -> @nodes.XamlValue {
+  let mut value : @nodes.XamlValue = Int(1)
+  for _ in 0..<depth {
+    value = @nodes.XamlValue::list([String("a"), value])
+  }
+  value
+}
+
+///|
+test "a deeply nested value list is compared, hashed and debug-formatted" {
+  let depth = 10000
+  let first = nested_value(depth)
+  let second = nested_value(depth)
+  assert_true(first == second)
+  assert_false(first == nested_value(depth - 1))
+  assert_eq(first.hash(), second.hash())
+  let debug = @debug.to_string(first)
+  assert_true(debug.has_prefix("List([String(\"a\"), List([String(\"a\"), "))
+  assert_eq(debug, @debug.to_string(second))
+  let node : @nodes.XamlNode = Value(first)
+  assert_true(node == Value(second))
+  assert_eq(@debug.to_string(node), "Value(\{debug})")
+}
+
+///|
+test "debug output of values" {
+  let values : Array[@nodes.XamlValue] = [
+    Null,
+    Bool(true),
+    Int(-1),
+    Int64(2L),
+    Double(1.5),
+    String("q\"t"),
+    @nodes.XamlValue::list([]),
+  ]
+  assert_eq(values.map(v => @debug.to_string(v)), [
+    "Null", "Bool(true)", "Int(-1)", "Int64(2)", "Double(1.5)", "String(\"q\\\"t\")",
+    "List([])",
+  ])
+}

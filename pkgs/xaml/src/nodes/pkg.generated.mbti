@@ -123,6 +123,7 @@ pub(all) enum XamlNode {
   EndMember
   Value(XamlValue)
 }
+pub fn XamlNode::describe(Self) -> String
 pub fn XamlNode::kind(Self) -> XamlNodeKind
 
 #derive(Eq, Hash, @debug.Debug)
@@ -142,9 +143,9 @@ pub struct XamlObject {
 }
 pub fn XamlObject::type_name(Self) -> XamlTypeName
 pub impl Eq for XamlObject
+pub impl Hash for XamlObject
 pub impl @debug.Debug for XamlObject
 
-#derive(Compare, @debug.Debug)
 pub(all) struct XamlTypeName {
   namespace_uri : String
   name : String
@@ -155,11 +156,12 @@ pub fn XamlTypeName::new(String, String, type_arguments? : ArrayView[Self]) -> S
 pub fn XamlTypeName::parse(String, (String) -> String?) -> Self raise TypeNameError
 pub fn XamlTypeName::parse_list(String, (String) -> String?) -> Array[Self] raise TypeNameError
 pub fn XamlTypeName::to_text(Self, (String) -> String?) -> String raise TypeNameError
+pub impl Compare for XamlTypeName
 pub impl Eq for XamlTypeName
 pub impl Hash for XamlTypeName
 pub impl Show for XamlTypeName
+pub impl @debug.Debug for XamlTypeName
 
-#derive(Eq, @debug.Debug)
 pub(all) enum XamlValue {
   Null
   Bool(Bool)
@@ -171,6 +173,9 @@ pub(all) enum XamlValue {
   Object(XamlObject)
 }
 pub fn XamlValue::list(ArrayView[Self]) -> Self
+pub impl Eq for XamlValue
+pub impl Hash for XamlValue
+pub impl @debug.Debug for XamlValue
 
 // Type aliases
 

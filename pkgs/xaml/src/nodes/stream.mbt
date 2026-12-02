@@ -72,7 +72,7 @@ pub fn XamlWriteError::message(self : XamlWriteError) -> String {
   match self {
     UnbalancedStream(reason~, node~, index~) => {
       let at = match node {
-        Some(node) => "node \{index} (\{@debug.to_string(node)})"
+        Some(node) => "node \{index} (\{node.describe()})"
         None => "the end of the stream after \{index} nodes"
       }
       let what = match reason {
@@ -94,7 +94,7 @@ pub fn XamlWriteError::message(self : XamlWriteError) -> String {
       "unbalanced node stream: \{what} at \{at}"
     }
     InvalidNode(node~, index~, message~) =>
-      "invalid node \{index} (\{@debug.to_string(node)}): \{message}"
+      "invalid node \{index} (\{node.describe()}): \{message}"
     ReaderFailed(diagnostics~) => {
       let first = diagnostics.iter().map(d => d.message).collect()
       "the reader reported \{diagnostics.length()} error(s): \{first.join("; ")}"
