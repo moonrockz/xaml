@@ -46,6 +46,8 @@ pub(all) enum SchemaConflict {
   BaseTypeCycle(@nodes.XamlTypeName)
   /// A content property or positional parameter that names no member of the type.
   UnknownMember(@nodes.XamlTypeName, String)
+  /// A named value of an enumeration outside the range of its backing type.
+  InvalidEnumValue(@nodes.XamlTypeName, String)
 }
 
 ///|
@@ -80,6 +82,8 @@ pub fn SchemaConflict::message(self : SchemaConflict) -> String {
     BaseTypeCycle(t) => "the base types of \{qualified(t)} form a cycle"
     UnknownMember(t, m) =>
       "type \{qualified(t)} names member \{m}, which it does not declare or inherit"
+    InvalidEnumValue(t, value) =>
+      "the value \{value} of the enumeration \{qualified(t)} is outside the range of its backing type"
   }
 }
 
@@ -496,9 +500,11 @@ pub fn SchemaContextBuilder::build(
           value_type: entry.value_type.map(t => {
             substitute(canonical(t), arguments)
           }),
+          nullable: entry.nullable,
           setter: entry.setter,
           getter: entry.getter,
-          converter: entry.converter,
+          type_converter: entry.type_converter,
+          value_serializer: entry.value_serializer,
         }
         match entry.kind {
           Attached => if i == 0 { attached[entry.name] = registered }
@@ -525,9 +531,46 @@ pub fn SchemaContextBuilder::build(
         conflicts.push(UnknownMember(name, parameter))
       }
     }
-    // Converters, collection and dictionary adders and markup extension behavior are inherited from
-    // the nearest base type that registers them. Factories are not: each type creates its own objects.
+    // Converters, value serializers, collection and dictionary adders and markup extension behavior
+    // are inherited from the nearest base type that registers them. Factories, parse functions and
+    // enumerations are not: they belong to the exact type.
     let inherited = chain.map(link => link.record.definition)
+    let enumeration = match definition.enumeration {
+      Some((backing, values, flags)) => {
+        for entry in values {
+          if !backing.contains(entry.1) {
+            conflicts.push(InvalidEnumValue(name, entry.0))
+          }
+        }
+        Some(XamlEnumeration::{
+          backing,
+          flags,
+          values: ReadOnlyArray::from_array(
+            values.map(entry => (entry.0, entry.1.reinterpret_as_uint64())),
+          ),
+        })
+      }
+      None => None
+    }
+    // The type's own converter, else the nearest base type's other than `x:Object`'s, else the
+    // enumeration converter (System.Xaml `XamlType.LookupTypeConverter`).
+    let type_converter = chain
+      .iter()
+      .filter(link => {
+        physical_equal(link.record, record) ||
+        definition_key(link.record.identity) != definition_key(object_type)
+      })
+      .filter_map(link => link.record.definition.type_converter)
+      .head()
+    let type_converter = match type_converter {
+      Some(converter) => Some(converter)
+      None => enumeration.map(e => enumeration_converter(name, e))
+    }
+    let value_serializer = match
+      inherited.iter().filter_map(d => d.value_serializer).head() {
+      Some(serializer) => Some(serializer)
+      None => definition.exact_serializer
+    }
     let extension = inherited
       .iter()
       .filter(d => d.provide_value is Some(_))
@@ -546,8 +589,11 @@ pub fn SchemaContextBuilder::build(
       members,
       member_order: ReadOnlyArray::from_array(member_order),
       attached,
+      enumeration,
       factory: definition.factory,
-      converter: inherited.iter().filter_map(d => d.converter).head(),
+      type_converter,
+      value_serializer,
+      parse_function: definition.parse_function,
       add_item: inherited.iter().filter_map(d => d.add_item).head(),
       add_entry: inherited.iter().filter_map(d => d.add_entry).head(),
       provide_value: extension.bind(d => d.provide_value),

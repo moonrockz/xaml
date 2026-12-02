@@ -18,10 +18,6 @@ pub type MemberSetter = (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise
 pub type MemberGetter = (@nodes.XamlObject) -> @nodes.XamlValue raise
 
 ///|
-/// Converts attribute or element text to a value, in the style of a `TypeConverter`.
-pub type ValueConverter = (String) -> @nodes.XamlValue raise
-
-///|
 /// A registered XAML member: a property, an attached property or a directive.
 pub struct XamlMember {
   name : String
@@ -32,9 +28,13 @@ pub struct XamlMember {
   namespace_uri : String
   /// The type of the member value, when it is registered.
   value_type : @nodes.XamlTypeName?
+  /// Whether the value type is nullable: null is a value of the member, and text converts with the
+  /// value type's converter, as System.Xaml uses the converter of `T` for `Nullable<T>`.
+  nullable : Bool
   priv setter : MemberSetter?
   priv getter : MemberGetter?
-  priv converter : ValueConverter?
+  priv type_converter : TypeConverter?
+  priv value_serializer : ValueSerializer?
 }
 
 ///|
@@ -58,10 +58,17 @@ pub fn XamlMember::getter(self : XamlMember) -> MemberGetter? {
 }
 
 ///|
-/// The converter registered on the member itself. It takes precedence over the converter of the
-/// value type.
-pub fn XamlMember::converter(self : XamlMember) -> ValueConverter? {
-  self.converter
+/// The type converter registered on the member itself. It takes precedence over the converter of
+/// the value type (`SchemaContext::member_type_converter`).
+pub fn XamlMember::type_converter(self : XamlMember) -> TypeConverter? {
+  self.type_converter
+}
+
+///|
+/// The value serializer registered on the member itself. It takes precedence over the value
+/// serializer of the value type (`SchemaContext::member_value_serializer`).
+pub fn XamlMember::value_serializer(self : XamlMember) -> ValueSerializer? {
+  self.value_serializer
 }
 
 ///|
@@ -87,8 +94,10 @@ pub fn XamlMember::directive(
     declaring_type: None,
     namespace_uri,
     value_type,
+    nullable: false,
     setter: None,
     getter: None,
-    converter: None,
+    type_converter: None,
+    value_serializer: None,
   }
 }

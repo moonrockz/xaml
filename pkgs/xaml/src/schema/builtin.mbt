@@ -11,6 +11,10 @@ fn xaml_type(name : String) -> @nodes.XamlTypeName {
 }
 
 ///|
+/// `x:Object`, the type of every value. Its converter passes values through.
+pub let object_type : @nodes.XamlTypeName = xaml_type("Object")
+
+///|
 /// `x:String`, whose values are `String`.
 pub let string_type : @nodes.XamlTypeName = xaml_type("String")
 
@@ -98,36 +102,13 @@ let null_extension_key : @nodes.ObjectKey[Unit] = @nodes.ObjectKey::new()
 ///|
 fn builtin_types() -> Array[XamlTypeDefinition] {
   let ns = @nodes.xaml_language_namespace
-  [
-    XamlTypeDefinition::new(ns, "String", converter=text => String(text)),
-    XamlTypeDefinition::new(ns, "Int32", converter=text => {
-      Int(
-        @string.parse_int(text.trim(chars=" \t\r\n")) catch {
-          _ => raise ValueError("\"\{text}\" is not an Int32")
-        },
-      )
-    }),
-    XamlTypeDefinition::new(ns, "Int64", converter=text => {
-      Int64(
-        @string.parse_int64(text.trim(chars=" \t\r\n")) catch {
-          _ => raise ValueError("\"\{text}\" is not an Int64")
-        },
-      )
-    }),
-    XamlTypeDefinition::new(ns, "Double", converter=text => {
-      Double(
-        @string.parse_double(text.trim(chars=" \t\r\n")) catch {
-          _ => raise ValueError("\"\{text}\" is not a Double")
-        },
-      )
-    }),
-    XamlTypeDefinition::new(ns, "Boolean", converter=text => {
-      match text.trim(chars=" \t\r\n").to_lower() {
-        "true" => Bool(true)
-        "false" => Bool(false)
-        _ => raise ValueError("\"\{text}\" is not a Boolean")
-      }
-    }),
+  let types = [
+    XamlTypeDefinition::new(ns, "Object"),
+    XamlTypeDefinition::new(ns, "String"),
+    XamlTypeDefinition::new(ns, "Int32"),
+    XamlTypeDefinition::new(ns, "Int64"),
+    XamlTypeDefinition::new(ns, "Double"),
+    XamlTypeDefinition::new(ns, "Boolean"),
     XamlTypeDefinition::new(ns, "Type"),
     XamlTypeDefinition::new(ns, "Byte"),
     XamlTypeDefinition::new(ns, "Int16"),
@@ -170,6 +151,18 @@ fn builtin_types() -> Array[XamlTypeDefinition] {
       positional=["TypeName"],
     ),
   ]
+  // The primitives' built-in converters, and the built-in value serializer of `x:String`.
+  let converters = primitive_converters()
+  types.map(definition => {
+    guard converters.get(definition.name.name) is Some(converter) else {
+      return definition
+    }
+    let typed = { ..definition, type_converter: Some(converter), }
+    if definition.name == string_type {
+      typed.exact_serializer = Some(string_serializer)
+    }
+    typed
+  })
 }
 
 ///|

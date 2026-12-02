@@ -41,8 +41,12 @@ pub struct XamlType {
   priv members : Map[String, XamlMember]
   priv member_order : ReadOnlyArray[String]
   priv attached : Map[String, XamlMember]
+  /// The enumeration registration of an enumeration type.
+  enumeration : XamlEnumeration?
   priv factory : ObjectFactory?
-  priv converter : ValueConverter?
+  priv type_converter : TypeConverter?
+  priv value_serializer : ValueSerializer?
+  priv parse_function : ParseFunction?
   priv add_item : ItemAdder?
   priv add_entry : EntryAdder?
   priv provide_value : ValueProvider?
@@ -80,8 +84,24 @@ pub fn XamlType::factory(self : XamlType) -> ObjectFactory? {
 }
 
 ///|
-pub fn XamlType::converter(self : XamlType) -> ValueConverter? {
-  self.converter
+/// The type converter of the type: its own, else its nearest base type's other than `x:Object`'s,
+/// else the enumeration converter of an enumeration, else a built-in one, as System.Xaml
+/// `XamlType.LookupTypeConverter` finds it (design D19).
+pub fn XamlType::type_converter(self : XamlType) -> TypeConverter? {
+  self.type_converter
+}
+
+///|
+/// The value serializer of the type: its own, else its base types' nearest first, else the built-in
+/// one of the exact type (design D19).
+pub fn XamlType::value_serializer(self : XamlType) -> ValueSerializer? {
+  self.value_serializer
+}
+
+///|
+/// The parse function that the type registers, which reads text before the type converter.
+pub fn XamlType::parse_function(self : XamlType) -> ParseFunction? {
+  self.parse_function
 }
 
 ///|
@@ -119,9 +139,11 @@ priv struct MemberDefinition {
   name : String
   kind : XamlMemberKind
   value_type : @nodes.XamlTypeName?
+  nullable : Bool
   setter : MemberSetter?
   getter : MemberGetter?
-  converter : ValueConverter?
+  type_converter : TypeConverter?
+  value_serializer : ValueSerializer?
 }
 
 ///|
@@ -140,7 +162,13 @@ pub struct XamlTypeDefinition {
   priv mut positional_parameters : Array[String]
   priv members : Array[MemberDefinition]
   priv factory : ObjectFactory?
-  priv converter : ValueConverter?
+  priv type_converter : TypeConverter?
+  priv mut value_serializer : ValueSerializer?
+  /// A value serializer of the exact type only, not inherited: the built-in ones.
+  priv mut exact_serializer : ValueSerializer?
+  priv mut parse_function : ParseFunction?
+  /// The backing type, named values and flags marker of an enumeration.
+  priv mut enumeration : (EnumBacking, Array[(String, Int64)], Bool)?
   priv mut add_item : ItemAdder?
   priv mut add_entry : EntryAdder?
   priv mut provide_value : ValueProvider?
@@ -157,7 +185,7 @@ pub fn XamlTypeDefinition::new(
   base_type? : @nodes.XamlTypeName,
   content_property? : String,
   factory? : ObjectFactory,
-  converter? : ValueConverter,
+  type_converter? : TypeConverter,
 ) -> XamlTypeDefinition {
   {
     name: @nodes.XamlTypeName::new(
@@ -173,7 +201,11 @@ pub fn XamlTypeDefinition::new(
     positional_parameters: [],
     members: [],
     factory,
-    converter,
+    type_converter,
+    value_serializer: None,
+    exact_serializer: None,
+    parse_function: None,
+    enumeration: None,
     add_item: None,
     add_entry: None,
     provide_value: None,
@@ -191,7 +223,7 @@ pub fn XamlTypeDefinition::new_clr(
   base_type? : @nodes.XamlTypeName,
   content_property? : String,
   factory? : ObjectFactory,
-  converter? : ValueConverter,
+  type_converter? : TypeConverter,
 ) -> XamlTypeDefinition {
   let definition = XamlTypeDefinition::new(
     clr_namespace_uri(clr_namespace, scope),
@@ -200,7 +232,7 @@ pub fn XamlTypeDefinition::new_clr(
     base_type?,
     content_property?,
     factory?,
-    converter?,
+    type_converter?,
   )
   definition.namespaces.clear()
   definition.clr = Some((scope, clr_namespace))
@@ -238,22 +270,28 @@ pub fn XamlTypeDefinition::type_name(
 }
 
 ///|
-/// Add a member that the type declares.
+/// Add a member that the type declares. `nullable` makes its value type nullable: text converts
+/// with the value type's converter and null is a value of it. `type_converter` and
+/// `value_serializer` take precedence over those of the value type.
 pub fn XamlTypeDefinition::add_member(
   self : XamlTypeDefinition,
   name : String,
   value_type? : @nodes.XamlTypeName,
+  nullable~ : Bool = false,
   setter? : MemberSetter,
   getter? : MemberGetter,
-  converter? : ValueConverter,
+  type_converter? : TypeConverter,
+  value_serializer? : ValueSerializer,
 ) -> XamlTypeDefinition {
   self.members.push({
     name,
     kind: Property,
     value_type,
+    nullable,
     setter,
     getter,
-    converter,
+    type_converter,
+    value_serializer,
   })
   self
 }
@@ -264,18 +302,58 @@ pub fn XamlTypeDefinition::add_attached_member(
   self : XamlTypeDefinition,
   name : String,
   value_type? : @nodes.XamlTypeName,
+  nullable~ : Bool = false,
   setter? : MemberSetter,
   getter? : MemberGetter,
-  converter? : ValueConverter,
+  type_converter? : TypeConverter,
+  value_serializer? : ValueSerializer,
 ) -> XamlTypeDefinition {
   self.members.push({
     name,
     kind: Attached,
     value_type,
+    nullable,
     setter,
     getter,
-    converter,
+    type_converter,
+    value_serializer,
   })
+  self
+}
+
+///|
+/// Register the value serializer of the type, which derived types inherit.
+pub fn XamlTypeDefinition::value_serializer(
+  self : XamlTypeDefinition,
+  serializer : ValueSerializer,
+) -> XamlTypeDefinition {
+  self.value_serializer = Some(serializer)
+  self
+}
+
+///|
+/// Register a function that reads values of the type from text before its type converter, as
+/// Avalonia uses a static `Parse(string)` method (design D19). It is not inherited.
+pub fn XamlTypeDefinition::parse_function(
+  self : XamlTypeDefinition,
+  parse : ParseFunction,
+) -> XamlTypeDefinition {
+  self.parse_function = Some(parse)
+  self
+}
+
+///|
+/// Make the type an enumeration with the backing type `backing` and the named `values`, in order.
+/// A value of an `UInt64` enumeration above the `Int64` range is given as its two's complement, such
+/// as `-1` for 2^64 - 1. Without its own converter the type converts with the enumeration
+/// converter.
+pub fn XamlTypeDefinition::enumeration(
+  self : XamlTypeDefinition,
+  backing : EnumBacking,
+  values : ArrayView[(String, Int64)],
+  flags~ : Bool = false,
+) -> XamlTypeDefinition {
+  self.enumeration = Some((backing, values.to_owned(), flags))
   self
 }
 

@@ -3,6 +3,7 @@ import {
   "moonrockz/xaml/nodes",
   "moonbitlang/core/string",
   "moonbitlang/core/bigint",
+  "moonbitlang/core/double",
   "moonbitlang/core/debug",
 }
 

@@ -245,8 +245,12 @@ test "x:Null and x:Type provide values" {
 test "built-in value converters" {
   let context = @schema.SchemaContextBuilder::new().build()
   let convert = (type_name : @nodes.XamlTypeName, text : String) => {
-    let converter = context.get_type(type_name).unwrap().converter().unwrap()
-    Some(converter(text)) catch {
+    let converter = context
+      .get_type(type_name)
+      .unwrap()
+      .type_converter()
+      .unwrap()
+    Some(converter.convert_from(String(text))) catch {
       _ => None
     }
   }
@@ -296,9 +300,13 @@ test "types of a namespace" {
 test "derived types inherit converters, collection behavior and markup extensions" {
   let builder = @schema.SchemaContextBuilder::new()
     .add_type(
-      @schema.XamlTypeDefinition::new(ui, "Brush", converter=text => {
-        String(text)
-      }),
+      @schema.XamlTypeDefinition::new(
+        ui,
+        "Brush",
+        type_converter=@schema.TypeConverter::from_text((_, text) => {
+          String(text)
+        }),
+      ),
     )
     .add_type(
       @schema.XamlTypeDefinition::new(
@@ -331,7 +339,7 @@ test "derived types inherit converters, collection behavior and markup extension
     )
   let context = builder.build()
   assert_true(
-    context.get_type(ui_type("SolidBrush")).unwrap().converter() is Some(_),
+    context.get_type(ui_type("SolidBrush")).unwrap().type_converter() is Some(_),
   )
   assert_true(context.get_type(ui_type("MoreItems")).unwrap().is_collection())
   let fast = context.get_type(ui_type("FastLookup")).unwrap()
