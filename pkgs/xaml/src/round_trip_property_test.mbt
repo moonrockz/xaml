@@ -99,6 +99,39 @@ let dial_type : @nodes.XamlTypeName = @nodes.XamlTypeName::new(
 let dark : @nodes.XamlValue = ui_element("Shade", [])
 
 ///|
+let ring_members : Array[(String, @nodes.XamlTypeName)] = [
+  ("Title", @schema.string_type),
+  ("Width", @schema.double_type),
+  ("Body", @schema.object_type),
+]
+
+///|
+/// The type `Ring`, which a converter writes as the markup extension `MakeRingExtension`, and that extension. It gives a new
+/// ring each time, so a ring is not shared.
+fn ring_types() -> Array[@schema.XamlTypeDefinition] {
+  let extension = ui_type("MakeRingExtension")
+  let copy = (target : @nodes.XamlObject, type_ : @nodes.XamlTypeName) => {
+    let { values, .. } = element_of(target)
+    new_element(type_, values=values.iter().collect())
+  }
+  let converter = @schema.TypeConverter::new(
+    can_convert_from=(_, _) => false,
+    convert_from=(_, _) => raise @schema.ValueError("not used"),
+    can_convert_to=(_, destination) => destination is MarkupExtension,
+    convert_to=(_, value, _) => {
+      guard value is Object(target) else { fail("no ring") }
+      copy(target, extension)
+    },
+  )
+  [
+    kept_type(ui_type("Ring"), [], type_converter=converter),
+    saved_type(extension, ring_members).markup_extension((target, _) => {
+      copy(target, ui_type("Ring"))
+    }),
+  ]
+}
+
+///|
 /// The members of `Sample`, one for each type of value.
 let sample_members : Array[(String, @nodes.XamlTypeName)] = [
   ("Flag", @schema.boolean_type),
@@ -330,6 +363,11 @@ fn trip_types() -> Array[@schema.XamlTypeDefinition] {
     saved_dictionary(ui_type("Lookup")),
     saved_dictionary(ui_type("Numbered"), key=@schema.int32_type),
     saved_dictionary(ui_type("Worded"), key=string),
+    // The extension gives itself, so it is like every other object.
+    as_extension(
+      saved_type(ui_type("MarkExtension"), [("Body", object), ("Text", string)]),
+    ),
+    ..ring_types(),
   ]
 }
 
@@ -474,7 +512,7 @@ fn Trip::value(
   region : Region,
   depth : Int32,
 ) -> @nodes.XamlValue raise {
-  match random(self.state, 12) {
+  match random(self.state, 13) {
     0 | 1 => self.simple_value()
     2 => dark
     3 => {
@@ -512,8 +550,29 @@ fn Trip::value(
       }
       @schema.array_value(@schema.XamlArray::new(type_, items))
     }
+    6 if depth < 6 =>
+      ui_element("Ring", [
+        ("Title", String("a\{self.text()}")),
+        ("Width", self.value_of(@schema.double_type, is_attribute=true)),
+        ("Body", self.argument(region, depth + 1)),
+      ])
     _ if depth < 6 && self.budget > 0 => self.object(region, depth)
     _ => self.simple_value()
+  }
+}
+
+///|
+/// A value for a member of a markup extension. The mode `SystemXaml` writes a text that starts with `{` as an extension in
+/// the braces, as System.Xaml does.
+fn Trip::argument(
+  self : Trip,
+  region : Region,
+  depth : Int32,
+) -> @nodes.XamlValue raise {
+  match self.value(region.closed(), depth) {
+    String(text) if self.mode is SystemXaml && text.has_prefix("{") =>
+      String("a\{text}")
+    value => value
   }
 }
 
@@ -543,7 +602,7 @@ fn Trip::object(
     "Panel", "Panel", "Panel", "Stack", "Stack", "Card", "Card", "Plain", "Plain",
     "Note", "Sample", "Dial", "Entry", "Box", "Slider", "Frame", "Tagged", "Sheet",
     "Pen", "MadePen", "Tint", "ItemList", "ScopeList", "Words", "Lookup", "Numbered",
-    "Worded",
+    "Worded", "MarkExtension",
   ])
   let object = new_element(
     match type_ {
@@ -624,6 +683,11 @@ fn Trip::object(
       with_object("Next")
     }
     "Box" => with_object("Value")
+    // The value of an extension comes after all that is in it, so nothing in it can have the extension.
+    "MarkExtension" => {
+      values["Body"] = self.argument(region, depth + 1)
+      with_text("Text", false)
+    }
     "Slider" => {
       let maximum = random(self.state, 100)
       values["Maximum"] = Double(maximum.to_double())
@@ -764,13 +828,18 @@ test "random graphs" {
   let context = saved_context(trip_types())
   for mode in modes {
     let mut with_references = 0U
+    let mut with_extensions = 0U
     for seed in 1U..<=trips {
       let graph = random_graph(seed, mode)
       let text = saved_and_parsed(context, graph, mode, "seed \{seed}")
       if text.contains("x:Reference") {
         with_references += 1
       }
+      if text.contains("MakeRing") {
+        with_extensions += 1
+      }
     }
     assert_true(with_references > trips / 3)
+    assert_true(with_extensions > trips / 10)
   }
 }

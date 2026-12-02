@@ -379,7 +379,6 @@ test "markup extension of a converter" {
       #|      AtExtension.Y:
       #|        "4"
     ),
-    loads=false,
   )
   expect_saved(
     context,
@@ -391,7 +390,6 @@ test "markup extension of a converter" {
       #|  AtExtension.Y:
       #|    "2"
     ),
-    loads=false,
   )
   let context = point_context(converter~, serializer=point_serializer, more=[
     definition,

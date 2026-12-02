@@ -100,20 +100,24 @@ fn expect_loads(
 
 ///|
 /// Check that `value` is read as the node tree `expected`, as `show` gives it, and, unless `loads` is false,
-/// that the nodes load as an equal graph. The mode `SystemXaml` has no text for nodes with the construction first.
+/// that the nodes load as an equal graph, directly and through the text of each mode of `modes`. The mode `SystemXaml` has
+/// no text for nodes with the construction first.
 fn expect_saved(
   context : @schema.SchemaContext,
   value : @nodes.XamlValue,
   expected : String,
   loads~ : Bool = true,
   settings~ : @reader.ObjectReaderSettings = @reader.ObjectReaderSettings::new(),
+  modes~ : Array[@writer.WriterMode] = if settings.construction_first {
+    [RoundTrip]
+  } else {
+    [RoundTrip, SystemXaml]
+  },
 ) -> Unit raise {
   let nodes = object_nodes(context, value, settings~)
   assert_eq(show(nodes), expected)
-  if settings.construction_first {
-    expect_loads(context, value, nodes, modes=[RoundTrip])
-  } else if loads {
-    expect_loads(context, value, nodes)
+  if loads || settings.construction_first {
+    expect_loads(context, value, nodes, modes~)
   }
 }
 

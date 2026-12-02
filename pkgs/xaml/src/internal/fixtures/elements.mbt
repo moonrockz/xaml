@@ -404,11 +404,11 @@ pub fn described_by(
 }
 
 ///|
-/// Make the type a markup extension, which provides null.
+/// Make the type a markup extension, which provides itself, so that a saved extension loads as an equal graph.
 pub fn as_extension(
   definition : @schema.XamlTypeDefinition,
 ) -> @schema.XamlTypeDefinition {
-  definition.markup_extension((_, _) => Null)
+  definition.markup_extension((target, _) => Object(target))
 }
 
 ///|

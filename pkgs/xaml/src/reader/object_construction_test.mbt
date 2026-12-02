@@ -700,7 +700,8 @@ test "extension without a descriptor" {
       #|    "1"
       #|    "2"
     ),
-    loads=false,
+    // Only braces have positional parameters in text.
+    modes=[],
   )
   expect_saved(
     context,
@@ -719,16 +720,17 @@ test "extension without a descriptor" {
       #|      directive x:_PositionalParameters:
       #|        "__ReferenceID0"
     ),
-    loads=false,
   )
   // The default constructor comes first.
-  let definition = kept_type(ui_type("MarginExtension"), margin_members).add_constructor(
+  let name = ui_type("MarginExtension")
+  let definition = kept_type(name, margin_members).add_constructor(
       [],
-      (_, _) => Null,
+      element_maker(name, []),
     )
     |> with_constructor("MarginExtension", margin_members)
-  assert_eq(
-    show(object_nodes(saved_context([as_extension(definition)]), margin)),
+  expect_saved(
+    saved_context([as_extension(definition)]),
+    margin,
     (
       #|MarginExtension
       #|  MarginExtension.Left:
@@ -786,8 +788,9 @@ test "descriptor of an extension with text arguments" {
     "<Panel xmlns=\"urn:ui\" Tag=\"{Pad 4, 8}\"/>",
   )
   let incomplete = described_by(["Left", "Top"], complete=false)
-  assert_eq(
-    show(object_nodes(context_of(incomplete), value)),
+  expect_saved(
+    context_of(incomplete),
+    value,
     (
       #|Panel
       #|  Panel.Tag:
@@ -812,8 +815,9 @@ test "descriptor of an extension with text arguments" {
   ])
   // Positional parameters are for a constructor, so a factory method cannot have them.
   let create = described_by(["Left", "Top"], factory_method=(pad, "Create"))
-  assert_eq(
-    show(object_nodes(context_of(create), value)),
+  expect_saved(
+    context_of(create),
+    value,
     (
       #|Panel
       #|  Panel.Tag:
@@ -841,13 +845,9 @@ test "factory method of an extension" {
     .instance_descriptor(
       described_by(["Value"], factory_method=(name, "Create")),
     )
-  assert_eq(
-    show(
-      object_nodes(
-        saved_context([as_extension(definition)]),
-        ui_element("MadeExtension", [("Value", Int(5))]),
-      ),
-    ),
+  expect_saved(
+    saved_context([as_extension(definition)]),
+    ui_element("MadeExtension", [("Value", Int(5))]),
     (
       #|MadeExtension
       #|  directive x:FactoryMethod:
@@ -914,9 +914,23 @@ fn inner(tag : @nodes.XamlValue) -> @nodes.XamlValue {
 }
 
 ///|
+/// The node tree of the extension `value`. It loads as an equal graph, and so does the text of an object that has it in a
+/// member.
+fn loaded_extension(
+  context : @schema.SchemaContext,
+  value : @nodes.XamlValue,
+) -> String raise {
+  let nodes = object_nodes(context, value)
+  expect_loads(context, value, nodes, modes=[])
+  let panel = ui_element("Panel", [("Tag", value)])
+  expect_loads(context, panel, object_nodes(context, panel))
+  show(nodes)
+}
+
+///|
 test "arguments that are not positional" {
   let nodes = (value : @nodes.XamlValue) => {
-    show(object_nodes(wrap_context(), wrap(value)))
+    loaded_extension(wrap_context(), wrap(value))
   }
   assert_eq(
     nodes(String("a")),
@@ -961,7 +975,7 @@ test "null arguments of an extension" {
   assert_eq(nodes(@schema.string_type), empty)
   assert_eq(nodes(@schema.double_type), empty)
   assert_eq(
-    nodes(@schema.object_type),
+    loaded_extension(wrap_context(), wrap(Null)),
     (
       #|WrapExtension
       #|  directive x:Arguments:
@@ -973,7 +987,7 @@ test "null arguments of an extension" {
 ///|
 test "extension as a positional parameter" {
   let nodes = (value : @nodes.XamlValue) => {
-    show(object_nodes(wrap_context(), wrap(value)))
+    loaded_extension(wrap_context(), wrap(value))
   }
   assert_eq(
     nodes(inner(String("a"))),
@@ -1020,8 +1034,9 @@ test "shared objects beside arguments that are not positional" {
   let shared = label()
   let held = inner(shared)
   element(held).values["Note"] = String("b")
-  assert_eq(
-    show(object_nodes(wrap_context(), wrap(String("a"), other=held))),
+  expect_saved(
+    wrap_context(),
+    wrap(String("a"), other=held),
     (
       #|WrapExtension
       #|  directive x:Arguments:
@@ -1035,8 +1050,9 @@ test "shared objects beside arguments that are not positional" {
       #|        Label
     ),
   )
-  assert_eq(
-    show(object_nodes(wrap_context(), wrap(held, other=shared))),
+  expect_saved(
+    wrap_context(),
+    wrap(held, other=shared),
     (
       #|WrapExtension
       #|  directive x:Arguments:
@@ -1057,8 +1073,9 @@ test "shared objects beside arguments that are not positional" {
 ///|
 test "default constructor instead of positional parameters" {
   let context = wrap_context(members=["Value"])
-  assert_eq(
-    show(object_nodes(context, wrap(Int(5)))),
+  expect_saved(
+    context,
+    wrap(Int(5)),
     (
       #|WrapExtension
       #|  WrapExtension.Value:
@@ -1067,8 +1084,9 @@ test "default constructor instead of positional parameters" {
       #|        "5"
     ),
   )
-  assert_eq(
-    show(object_nodes(context, wrap(wrap(inner(label()))))),
+  expect_saved(
+    context,
+    wrap(wrap(inner(label()))),
     (
       #|WrapExtension
       #|  WrapExtension.Value:
@@ -1082,17 +1100,13 @@ test "default constructor instead of positional parameters" {
   // What the members leave out is written where it comes next, once.
   let shared = label()
   let card = ui_element("Card", [("Name", String("a")), ("Child", shared)])
-  assert_eq(
-    show(
-      object_nodes(
-        wrap_context(members=[]),
-        ui_element("Panel", [
-          ("Child", wrap(inner(card))),
-          ("Target", card),
-          ("Tag", label(name="b")),
-        ]),
-      ),
-    ),
+  expect_saved(
+    wrap_context(members=[]),
+    ui_element("Panel", [
+      ("Child", wrap(inner(card))),
+      ("Target", card),
+      ("Tag", label(name="b")),
+    ]),
     (
       #|Panel
       #|  Panel.Child:
@@ -1108,6 +1122,7 @@ test "default constructor instead of positional parameters" {
       #|      Card.Child:
       #|        Label
     ),
+    loads=false,
   )
 }
 
@@ -1123,8 +1138,9 @@ test "references of a failed attempt" {
     ("Target", card),
   ])
   // The reference to the first label is not in the document, so the second one can have its name.
-  assert_eq(
-    show(object_nodes(wrap_context(members=[]), panel)),
+  expect_saved(
+    wrap_context(members=[]),
+    panel,
     (
       #|Panel
       #|  Panel.Content:
@@ -1140,6 +1156,7 @@ test "references of a failed attempt" {
       #|          Label.Name:
       #|            "a"
     ),
+    loads=false,
   )
 }
 
@@ -1150,8 +1167,9 @@ test "extension of a converter as a positional parameter" {
   let context = wrap_context(parameter=point_type(), more=[
     definition, point_definition,
   ])
-  assert_eq(
-    show(object_nodes(context, wrap(point(1.0, 2.0)))),
+  expect_saved(
+    context,
+    wrap(point(1.0, 2.0)),
     (
       #|WrapExtension
       #|  directive x:_PositionalParameters:
@@ -1161,6 +1179,7 @@ test "extension of a converter as a positional parameter" {
       #|      AtExtension.Y:
       #|        "2"
     ),
+    modes=[],
   )
 }
 
