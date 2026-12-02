@@ -389,12 +389,75 @@ which the object writer populates instead of creating the root, as
 - **WHEN** `<Page/>` is loaded with a root object of `Button`
 - **THEN** loading fails with an error that names `Page` and `Button`
 
+### Requirement: Types of a supplied root
+
+The type of a supplied root SHALL be checked at the root's start object, before its begin callback. Members
+SHALL be those of the root element's type; callbacks and name scope operations SHALL be those of the
+runtime type. A supplied markup extension SHALL give its value as the result. A load that fails SHALL
+leave on the root what it has set, without an end callback, as System.Xaml does.
+
+#### Scenario: Member of the derived type
+- **WHEN** `MainPage` has a member `Extra` that `Page` does not have, and `<Page Extra="1"/>` is loaded with a root object of `MainPage`
+- **THEN** loading fails with an error that names `Extra` as unknown
+
+#### Scenario: Object element
+- **WHEN** `<x:Object/>` is loaded with a root object of `MainPage`
+- **THEN** the result is that object
+
+#### Scenario: Other type arguments
+- **WHEN** `<Box x:TypeArguments="x:Int32"/>` is loaded with a root object of `Box` of `x:String`
+- **THEN** loading fails with an error that names both types, and no callback runs
+
+#### Scenario: Supplied markup extension
+- **WHEN** `<local:Where/>` is loaded with a `WhereExtension` as root object
+- **THEN** the result is what that extension provides after its end callback
+
+#### Scenario: Second load into a collection
+- **WHEN** a document with the item `new` is loaded twice with one root object that is a list and holds `old`
+- **THEN** the list is `old`, `new`, `new`
+
+#### Scenario: Load that fails
+- **WHEN** `<Page Title="Home" Broken="1"/>` is loaded with a root object, and the setter of `Broken` raises
+- **THEN** loading fails, the `Title` of the root object is `"Home"`, and its end callback has not run
+
+### Requirement: Initialization text of a supplied root
+
+Initialization text SHALL replace a supplied root by the object that the converter gives, as
+`Logic_CreateFromInitializationValue` does: the supplied object gets its begin callback only, the new
+object gets the end callback and is the result. After that, services SHALL give the new object as the
+root (deliberate difference 37).
+
+#### Scenario: Replaced root
+- **WHEN** `<Point>1 2</Point>` is parsed with a `Point` as root object, and `Point` registers callbacks
+- **THEN** the converter runs with the supplied `Point` as the root, the result is the `Point` that it gives, begin was called on the supplied one and end on the result
+
 ### Requirement: Class directive
 
-`x:Class` SHALL be a string on the root. It SHALL equal the registered full name of the root instance's
-runtime type, whether supplied or created by a constructor or factory, or of the root element's type
-when no instance exists, as System.Xaml `Logic_ValidateXClass` checks. Misplacement, a non-string value
-and a mismatch SHALL be errors at the directive's range. No member kind requires `x:Class`.
+`x:Class` SHALL be a string on the root. Like other members it creates the root; at its end it SHALL equal
+exactly the registered full name of the root's runtime type, supplied or created, or of the root
+element's type when the instance is null, as System.Xaml `Logic_ValidateXClass` checks. Misplacement, a
+second `x:Class`, a value that is no string, a mismatch and a type without a full name SHALL be errors at
+the directive's range. No member kind requires `x:Class`.
+
+#### Scenario: Class before the factory
+- **WHEN** a node stream gives the root `Page` the member `x:Class` with `"MyApp.Page"` and then `x:FactoryMethod`
+- **THEN** loading fails with an error that names `x:FactoryMethod`, because `x:Class` has created the `Page`
+
+#### Scenario: Exact text
+- **WHEN** `<Page x:Class=" MyApp.Page "/>` and `<Page x:Class=""/>` are loaded
+- **THEN** each load fails with an error that names `MyApp.Page`
+
+#### Scenario: Value that is no string
+- **WHEN** a node stream gives `x:Class` of the root an object, also a markup extension that provides the right name, or the value 1
+- **THEN** loading fails with an error that states that `x:Class` takes a string
+
+#### Scenario: Type without a full name
+- **WHEN** `<Plain x:Class="MyApp.Plain"/>` is loaded and `Plain` registers no CLR-style namespace, and then `<Box x:TypeArguments="x:Int32" x:Class="MyApp.Box"/>`, where `Box` is generic and registers one
+- **THEN** each load fails with an error that states that the type has no full name
+
+#### Scenario: Class after a token
+- **WHEN** a node stream gives the root `Point` the member `x:_Initialization`, whose converter returns a fix-up token, and then `x:Class`
+- **THEN** loading fails with an error that names `x:Class` and the name that the token waits for
 
 #### Scenario: Factory returns the class type
 - **WHEN** `<Page x:Class="MyApp.MainPage" x:FactoryMethod="Create"/>` is loaded, `Create` of `Page` returns a `MainPage`, and `MainPage` derives from `Page` with the full name `MyApp.MainPage`

@@ -332,6 +332,10 @@ the object of the directive, if it exists, and no member. A key usually comes be
 - **WHEN** a `Probe` in a dictionary has its `Tag` before `<x:Key><local:Where/></x:Key>`
 - **THEN** the target of the `WhereExtension` is the `Probe`, without a member
 
+#### Scenario: Supplied root
+- **WHEN** `<Page Title="{local:Where}"/>` is loaded with a root object
+- **THEN** the recorded root and target object are that object, and it is the only parent
+
 #### Scenario: Before the root exists
 - **WHEN** a `Wrapper` at the root has `<x:Arguments><local:Where/></x:Arguments>`
 - **THEN** the recorded root object is absent, and there are no parents

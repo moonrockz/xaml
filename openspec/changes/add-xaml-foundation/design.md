@@ -124,7 +124,7 @@ did not confirm; it does not decide anything here.
 | `x:Key` element | XAML 2009 | Not verified | Not verified | Accepted (reader spec) | Owner (brief) |
 | Implicit keys | `DictionaryKeyPropertyAttribute` (`Style.TargetType`) | Implicit styles keyed by target type | Not verified | `x:Key` alias member (D16) | Owner (brief) |
 | Initialization order | Bottom-up; `UsableDuringInitializationAttribute` top-down | Top-down tree building | Not verified | System.Xaml order with the flag (D16) | Owner (brief) |
-| Compile-time directives | `x:Class`, `x:ClassModifier`, `x:FieldModifier` used by the build; `x:Code` declared for attributes (`XamlLanguage.cs:132-133, 441-444`), read as an element too (`XamlScanner.cs:293-301`), ignored at load (`ClrObjectRuntime.cs:288-295`) | `x:DataType`, `x:Class` used by the compiler | `x:DataType`, `x:CompileBindings` used by the compiler | Accepted and inert at load; `x:Code` read as an attribute or an element and its value ignored, as System.Xaml (D8) | Owner (brief); `x:Code` Owner (2026-12-01, 3F-OD1) |
+| Compile-time directives | `x:Class`, `x:ClassModifier`, `x:FieldModifier` used by the build; `x:Code` declared for attributes (`XamlLanguage.cs:132-133, 441-444`), read as an element too (`XamlScanner.cs:293-301`), ignored at load (`ClrObjectRuntime.cs:288-295`) | `x:DataType`, `x:Class` used by the compiler | `x:DataType`, `x:CompileBindings` used by the compiler | Accepted and inert at load, except that `x:Class` is checked (D16); `x:Code` read as an attribute or an element and its value ignored, as System.Xaml (D8) | Owner (brief); `x:Code` Owner (2026-12-01, 3F-OD1) |
 | Unknown types and members | `XamlXmlReader` emits them as nodes (`XamlScanner.cs:386-387, 785-791`, `XamlContext.cs:123-138, 203-214`); `XamlObjectWriter` rejects them (`XamlObjectWriter.cs:338-342, 594-597`) | Not verified | Not verified | Nodes from the reader, load errors from the object writer (D17) | Owner (2026-12-01) |
 | Prefixes on one element | `XamlXmlWriter` rejects a second prefix for one URI in one element's scope (`XamlXmlWriter.cs:739-754`) | None | None | System.Xaml (D11) | Owner (2026-12-01) |
 | Saved line breaks | `XamlServices.Save` sets only `Indent` and `OmitXmlDeclaration` (`XamlServices.cs:131`), so `NewLineChars` is the platform's line break | None | None | LF on every target (D18) | Owner (2026-12-01) |
@@ -904,9 +904,25 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   (D13) and `event_handlers : @nodes.XamlObject?`, the erased handle passed to every event
   adder (D3), into which `add-routed-events` puts its handler table. With a root instance, the root
   element's type must be the instance's type or a base of it.
+- `root_object : @nodes.XamlObject?` (Call, source check of task group 12). It is a handle, as `event_handlers`. System.Xaml
+  takes any object, also a boxed `Int32`, but a value of a built-in type has nothing to populate. The instance
+  is taken at the start of the root: type check, then begin (`WriteStartObject`, `XamlObjectWriter.cs:363-385`), before
+  `xml:base`. Members are resolved on the type of the element, as for other objects. `x:Arguments`,
+  `x:FactoryMethod`, `x:_PositionalParameters` and `x:TypeArguments` members are late, but the attribute
+  `x:TypeArguments` belongs to the type of the element. Initialization text is not late: it
+  replaces the instance, also from text, so a caller that populates `this` must not load such a document. `ObjectWriterContext.RootInstance`
+  keeps the instance that the first caller saw, so System.Xaml gives the old or the new root after that, depending on
+  whether a service asked before. Here it is always the new one (deliberate difference 37). All checked with .NET 10.
+- Settings of `XamlObjectWriterSettings` without a counterpart: the handlers `AfterBeginInitHandler`, `BeforePropertiesHandler`,
+  `AfterPropertiesHandler`, `AfterEndInitHandler` and `XamlSetValueHandler`, `ExternalNameScope` and `RegisterNamesOnExternalNamescope`
+  (D14), `SkipDuplicatePropertyCheck`, `SkipProvideValueOnRoot`, `IgnoreCanConvert`, `PreferUnconvertedDictionaryKeys`, `SourceBamlUri` and
+  `AccessLevel`. No requirement of this change needs them.
 - `x:Class` (F8, 2F33, `Logic_ValidateXClass`): a string on the root that equals the registered full
   name of the root instance's runtime type, whether supplied or returned by a factory (a factory that
-  returns `MainPage` for a `Page` element), or of the root element's type when no instance exists. Misplacement
+  returns `MainPage` for a `Page` element), or of the root element's type when the instance is null. The
+  member creates the root at its start, as it is neither a construction directive nor one that is allowed before, and is
+  checked at its end. The comparison is exact, white space included. A generic type has no full
+  name, because `Type.FullName` of one holds the assemblies of its arguments. Misplacement
   (`DirectiveNotAtRoot`), a non-string value (`DirectiveMustBeString`) and a mismatch are errors at
   the directive's range. System.Xaml's retry with the assembly root namespace has no counterpart,
   because MoonBit has no assemblies (deliberate difference 13). `x:Class` is never required: event
@@ -1684,8 +1700,8 @@ as in System.Xaml (D8). The ordinal prefix order became 22.
     System.Xaml uses the array's element type.
 12. Resolved type values have the built-in type `TypeValue` in `urn:moonrockz:xaml`, because MoonBit
     has no `System.Type`; System.Xaml uses its schema type for `System.Type` (D8, 2F9).
-13. `x:Class` has no retry with an assembly root namespace, because MoonBit has no assemblies (D16,
-    F8).
+13. `x:Class` has no retry with an assembly root namespace, and never names a generic type, whose
+    `Type.FullName` has assembly names, because MoonBit has no assemblies (D16, F8).
 14. CLR array-rank suffixes in type names are an error, because MoonBit has no CLR array types and
     `x:Array` covers the XAML use (D11, Owner, 2026-12-01, F23).
 
@@ -1803,6 +1819,11 @@ Difference 36 comes from the source check of task group 11, checked with .NET 10
     for one name at the end, a token can be given in more than one place, and an item extension can give
     an extension that waits. System.Xaml fails with a `KeyNotFoundException` or an `InvalidCastException`, or adds
     the token as the item.
+
+Difference 37 comes from the source check of task group 12, checked with .NET 10 (Call, the owner has not confirmed it):
+
+37. After initialization text has replaced a supplied root, services give the new object as the root. System.Xaml
+    gives the old one when a service asked for the root before, and the new one otherwise (`ObjectWriterContext.RootInstance`).
 
 Decided by the tie-break rule, not differences: the name of a root that is a name scope in its own scope
 (MAUI and Avalonia, D15), no East Asian line-break rule and kept carriage

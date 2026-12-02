@@ -605,7 +605,11 @@ an attached member store, which lists the attached members set on an object with
 
 A type registration MAY carry a full CLR-style name, its CLR-style namespace and name in its scope,
 which `x:Class` is compared with. Two types with one (scope, CLR-style namespace, name, generic arity)
-SHALL fail `build()`.
+SHALL fail `build()`. A generic type SHALL have no full name (deliberate difference 13).
+
+#### Scenario: Generic type
+- **WHEN** the generic type `Box` registers the CLR-style namespace `MyApp`, and the full name of `Box` with the type argument `x:Int32` is asked for
+- **THEN** there is none
 
 #### Scenario: Duplicate full name
 - **WHEN** two types in scope `MyApp` both register the full name `MyApp.MainPage` with arity 0

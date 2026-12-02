@@ -34,8 +34,8 @@ give access to the objects of the root name scope by name.
 
 ### Requirement: Root name scope
 
-The root scope SHALL be the root instance's own scope when its type registers lookup and register
-operations, else the scope in the name-scope property of its type, else a scope the writer creates, as
+The root scope SHALL be the root instance's own scope when its runtime type registers lookup and register
+operations, else the scope in the name-scope property of the root element's type, else a new one, as
 System.Xaml `ObjectWriterContext.HuntAroundForARootNameScope` selects it. The writer SHALL use that
 scope's operations, so a scope that holds names already keeps them.
 
@@ -46,6 +46,14 @@ scope's operations, so a scope that holds names already keeps them.
 #### Scenario: Idempotent registration through the scope
 - **WHEN** `<Page><Button x:Name="ok"/></Page>` is loaded into that supplied root, and the `Page`'s register operation is then called with the same `Button` and `ok` again
 - **THEN** the registration succeeds and the scope still holds one entry for `ok`
+
+#### Scenario: References to names that the scope held before
+- **WHEN** `<Page><Label Target="{x:Reference header}"/><Label Target="{x:Reference later}"/><Button x:Name="later"/></Page>` is loaded into that supplied root
+- **THEN** the first `Target` is the object that the scope held as `header`, and the second is the `Button`
+
+#### Scenario: Name that the scope holds for another object
+- **WHEN** `<Page><Button x:Name="header"/></Page>` is loaded into that supplied root
+- **THEN** loading fails with a duplicate-name error that names `header`
 
 #### Scenario: Scope created by the writer
 - **WHEN** `<Panel><Button x:Name="ok"/></Panel>` is loaded and `Panel` is not a name scope
@@ -66,6 +74,10 @@ names the member and the value's type.
 #### Scenario: Scope in the property
 - **WHEN** the constructor of `Page` stores a `NameScope` that holds `header` in that property, and the same document is loaded
 - **THEN** the property keeps its scope, which returns both `header` and `ok`
+
+#### Scenario: Scope property of the derived type
+- **WHEN** only `MainPage` registers a name-scope property, and `<Page><Button x:Name="ok"/></Page>` is loaded with a root object of `MainPage`
+- **THEN** the property stays empty, and the load result has a root name scope that returns the `Button` for `ok`
 
 #### Scenario: Scope property below the root
 - **WHEN** `<Panel><local:Part x:Name="part"><Button x:Name="ok"/></local:Part></Panel>` is loaded and `Part` has an empty name-scope property
