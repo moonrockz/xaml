@@ -142,8 +142,63 @@ let fragments : Array[String] = [
 ]
 
 ///|
-/// `text` with a part removed, repeated or replaced, or with a fragment inserted.
-fn mutate(text : String, random : Ref[UInt32]) -> String {
+/// Attribute values that use every form of markup extension syntax.
+let extension_samples : Array[String] = [
+  document(
+    "<Probe Tag=\"{local:Echo 'a, b', c\\,d, Count=2, Next={x:Null}}\" x:Key=\"{}{a}\"/>",
+  ),
+  document(
+    "<Probe Tag=\"{local:Bind Items[(0,1),a=b], Path=a[0,1](2), Mode=&quot;x&quot;}\"/>",
+  ),
+  document(
+    "<Probe Tag=\"{local:Echo Next='{local:Echo \\'{x:Type local:Echo}\\', local:Echo.Count=1}',\r\n Grid.Row={}{0}}\"/>",
+  ),
+]
+
+///|
+let extension_fragments : Array[String] = [
+  "{", "}", "{}", "'", "&quot;", "\\", "\\'", ",", "=", "[", "]", "(", ")", " ",
+  "\n", "&#10;", "a", "😀", "{x:Null}", "'{x:Null}'", "'{", "}'", "{local:Echo ",
+  "{local:Bind ", "{q:Echo}", "{Panel}", "Count=", "Grid.Row=", "Path=", "x:Key=",
+  "local:", ".", ":",
+]
+
+///|
+/// Documents with white space that is content and white space that is not.
+let space_samples : Array[String] = [
+  document(
+    "<Paragraph> a <Run> b\n c </Run> <LineBreak/> <Run/>\t<Run xml:space=\"preserve\"> </Run> </Paragraph>",
+  ),
+  document(
+    "<Paragraph xml:space=\"preserve\"> <Run>a</Run> <Paragraph xml:space=\"default\"> <Run/> <Run/> </Paragraph> </Paragraph>",
+  ),
+  document(
+    "<Panel xml:space=\"preserve\"> <Panel.Background> </Panel.Background> <Caption> </Caption> <local:Point> </local:Point> <local:Nope> <Run> </Run> </local:Nope> </Panel>",
+  ),
+]
+
+///|
+let space_fragments : Array[String] = [
+  " ", "\n", "\r\n", "\t", "\r", "&#13;", "&#32;", "\u{A0}", "a", "😀", "<!-- -->",
+  "<![CDATA[ ]]>", "<![CDATA[]]>", "<Run/>", "<Run> </Run>", "<Run>", "</Run>", "<LineBreak/>",
+  "<LineBreak xmlns:b=\"b\"/>", "<Paragraph.Inlines> </Paragraph.Inlines>", "<Paragraph.Inlines/>",
+  "<x:Arguments> </x:Arguments>", "<x:Key> </x:Key>", " xml:space=\"preserve\"",
+  " xml:space=\"default\"", " xml:space=\"\"",
+]
+
+///|
+/// `BindExtension` with two bracket pairs, and the other types of the markup extension tests.
+fn any_extension_context() -> @schema.SchemaContext raise {
+  markup_context(more=[bind_type([('[', ']'), ('(', ')')], [["path"]])])
+}
+
+///|
+/// `text` with a part removed, repeated or replaced, or with one of `fragments` inserted.
+fn mutate(
+  text : String,
+  fragments : Array[String],
+  random : Ref[UInt32],
+) -> String {
   let start = next_random(random, text.length() + 1)
   let end = Int32::min(text.length(), start + next_random(random, 12))
   let fragment = fragments[next_random(random, fragments.length())]
@@ -210,37 +265,125 @@ fn check_any_input(
 }
 
 ///|
-test "malformed input gives one diagnostic and never a panic" {
-  let context = fixture_context()
+/// Read 500 mutations of each of `samples`. At least a fortieth of them and more than a sixth must be
+/// accepted and rejected, so that both outcomes are tested.
+fn check_mutations(
+  samples : Array[String],
+  fragments : Array[String],
+  context : @schema.SchemaContext,
+) -> Unit raise {
   let random = Ref(20261201U)
+  let count = 500 * samples.length()
   let mut accepted = 0
-  let mut rejected = 0
   for sample in samples {
     for _ in 0..<500 {
       let mut text = sample
       for _ in 0..<=next_random(random, 3) {
-        text = mutate(text, random)
+        text = mutate(text, fragments, random)
       }
       if check_any_input(text, context) {
         accepted += 1
-      } else {
-        rejected += 1
       }
     }
   }
-  // The mutations reach both outcomes.
-  assert_true(accepted > 50)
-  assert_true(rejected > 500)
+  assert_true(accepted > count / 40)
+  assert_true(count - accepted > count / 6)
+}
+
+///|
+test "malformed input gives one diagnostic and never a panic" {
+  check_mutations(samples, fragments, fixture_context())
+}
+
+///|
+test "malformed markup extensions give one diagnostic and never a panic" {
+  check_mutations(
+    extension_samples,
+    extension_fragments,
+    any_extension_context(),
+  )
+}
+
+///|
+test "mutated white space never gives a panic" {
+  check_mutations(space_samples, space_fragments, inline_context())
+}
+
+///|
+/// Up to `limit` random `pieces` in a row.
+fn pieces_in_a_row(
+  pieces : Array[String],
+  limit : Int32,
+  random : Ref[UInt32],
+) -> String {
+  Array::makei(next_random(random, limit + 1), _ => {
+    pieces[next_random(random, pieces.length())]
+  }).join("")
+}
+
+///|
+test "any text in braces" {
+  let context = any_extension_context()
+  let random = Ref(7U)
+  for _ in 0..<3000 {
+    let value = pieces_in_a_row(extension_fragments, 12, random)
+    for start in ["", "{", "{local:Echo ", "{local:Bind "] {
+      for end in ["", "}"] {
+        let text = document("<Probe Tag=\"\{start}\{value}\{end}\"/>")
+        ignore(check_any_input(text, context))
+      }
+    }
+  }
+}
+
+///|
+test "any white space between elements" {
+  let context = inline_context()
+  let random = Ref(11U)
+  let pieces = [
+    " ", "\n", "\t ", "&#13;", "a", "<!-- -->", "<![CDATA[ ]]>", "<Run/>", "<Run> b </Run>",
+    "<LineBreak/>",
+  ]
+  for _ in 0..<2000 {
+    let content = pieces_in_a_row(pieces, 8, random)
+    for
+      name in ["Paragraph", "Panel", "Button", "local:Nope", "local:InlineList"] {
+      let text = document("<\{name}>\{content}</\{name}>")
+      assert_true(check_any_input(text, context))
+      // Collapsed text has single spaces only.
+      let (nodes, _) = drain(@reader.XamlTextReader::new(text, context))
+      for entry in nodes {
+        if entry.0 is Value(String(value)) {
+          assert_true(value != "")
+          assert_false(value.contains("  "))
+          assert_false(value.contains("\n"))
+          assert_false(value.contains("\t"))
+          assert_false(value.contains("\r"))
+        }
+      }
+      let text = document(
+        "<\{name} xml:space=\"preserve\">\{content}</\{name}>",
+      )
+      assert_true(check_any_input(text, context))
+    }
+  }
 }
 
 ///|
 test "every prefix of a document" {
-  let context = fixture_context()
-  for sample in samples {
-    for length in 0..<sample.length() {
-      assert_false(check_any_input(sample[:length].to_owned(), context))
+  for
+    entry in [
+      (samples, fixture_context()),
+      (extension_samples, any_extension_context()),
+      (space_samples, inline_context()),
+    ] {
+    let (samples, context) = entry
+    for sample in samples {
+      for length in 0..<sample.length() {
+        assert_false(check_any_input(sample[:length].to_owned(), context))
+      }
+      assert_true(check_any_input(sample, context))
     }
-    assert_true(check_any_input(sample, context))
   }
 }
 
