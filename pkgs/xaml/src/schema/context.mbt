@@ -36,8 +36,11 @@ pub(all) enum SchemaConflict {
   /// A member or base type of a generic type refers to a type parameter that the type does not
   /// declare.
   UnknownTypeParameter(@nodes.XamlTypeName, String)
-  /// A type registers two members, or a member and an attached member, with the same name.
+  /// A type registers two members of one name space with the same name: two instance or static
+  /// members, or two attached members (design D3, 2F8).
   DuplicateMember(@nodes.XamlTypeName, String)
+  /// A static member registered with neither or both of a value and a getter.
+  InvalidStaticMember(@nodes.XamlTypeName, String)
   /// Two directives use the same namespace URI and name.
   DuplicateDirective(namespace_uri~ : String, name~ : String)
   /// A base type that is not registered.
@@ -82,6 +85,8 @@ pub fn SchemaConflict::message(self : SchemaConflict) -> String {
       "type \{name} is preferred in the namespace \"\{preferred}\", which subsumption maps to \"\{mapped}\", where \{name} is another type"
     UnknownTypeParameter(t, parameter) =>
       "type \{qualified(t)} refers to the type parameter \{parameter}, which it does not declare"
+    InvalidStaticMember(t, m) =>
+      "type \{qualified(t)} registers the static member \{m} without exactly one of a value and a getter"
     DuplicateMember(t, m) =>
       "type \{qualified(t)} registers member \{m} more than once"
     DuplicateDirective(namespace_uri~, name~) =>
@@ -441,12 +446,32 @@ pub fn SchemaContextBuilder::build(
     let record = records[key]
     let definition = record.definition
     let name = record.identity
-    let seen : Map[String, Unit] = Map([])
-    for entry in definition.members {
-      if seen.contains(entry.name) {
-        conflicts.push(DuplicateMember(name, entry.name))
+    // Instance and static members share one name space and attached members another, as
+    // System.Xaml `TypeReflector` keeps separate non-attachable and attachable caches (2F8).
+    let instance_names : Map[String, Unit] = Map([])
+    let attachable_names : Map[String, Unit] = Map([])
+    let claim = (space : Map[String, Unit], member_name : String) => {
+      if space.contains(member_name) {
+        conflicts.push(DuplicateMember(name, member_name))
       }
-      seen[entry.name] = ()
+      space[member_name] = ()
+    }
+    for entry in definition.members {
+      match entry.kind {
+        Attached => claim(attachable_names, entry.name)
+        _ => claim(instance_names, entry.name)
+      }
+    }
+    for entry in definition.statics {
+      claim(instance_names, entry.name)
+      if entry.get is None {
+        conflicts.push(InvalidStaticMember(name, entry.name))
+      }
+    }
+    if definition.enumeration is Some((_, values, _)) {
+      for entry in values {
+        claim(instance_names, entry.0)
+      }
     }
     let referenced = definition.base_type.iter().to_array()
     for entry in definition.members {
@@ -457,6 +482,11 @@ pub fn SchemaContextBuilder::build(
     for c in definition.constructors {
       for parameter in c.parameters {
         referenced.push(parameter.type_name)
+      }
+    }
+    for entry in definition.statics {
+      if entry.value_type is Some(value_type) {
+        referenced.push(value_type)
       }
     }
     let unknown : Array[String] = []
@@ -532,7 +562,8 @@ pub fn SchemaContextBuilder::build(
           bracket_pairs: ReadOnlyArray::from_array(entry.bracket_pairs),
         }
         match entry.kind {
-          Attached => if i == 0 { attached[entry.name] = registered }
+          // Attached members are inherited with their declaring type (F13).
+          Attached => attached[entry.name] = registered
           _ => {
             if !members.contains(entry.name) {
               member_order.push(entry.name)
@@ -586,6 +617,42 @@ pub fn SchemaContextBuilder::build(
       Some(converter) => Some(converter)
       None => enumeration.map(e => enumeration_converter(name, e))
     }
+    // Static members of the type and its bases, nearest first; an enumeration's values are its
+    // static fields.
+    let static_fields : Map[String, XamlStaticMember] = Map([])
+    let static_properties : Map[String, XamlStaticMember] = Map([])
+    for i = chain.length() - 1; i >= 0; i = i - 1 {
+      let declaring = chain[i].record
+      let arguments = chain[i].arguments
+      for entry in declaring.definition.statics {
+        guard entry.get is Some(get) else { continue }
+        let registered = XamlStaticMember::{
+          name: entry.name,
+          kind: entry.kind,
+          declaring_type: substitute(declaring.identity, arguments),
+          value_type: entry.value_type.map(t => {
+            substitute(canonical(t), arguments)
+          }),
+          get,
+        }
+        match entry.kind {
+          Field => static_fields[entry.name] = registered
+          Property => static_properties[entry.name] = registered
+        }
+      }
+    }
+    if enumeration is Some(e) {
+      for entry in e.values {
+        let value = enum_value({ type_name: name, bits: entry.1, })
+        static_fields[entry.0] = {
+          name: entry.0,
+          kind: Field,
+          declaring_type: name,
+          value_type: Some(name),
+          get: () => value,
+        }
+      }
+    }
     let value_serializer = match
       inherited.iter().filter_map(d => d.value_serializer).head() {
       Some(serializer) => Some(serializer)
@@ -606,6 +673,8 @@ pub fn SchemaContextBuilder::build(
       members,
       member_order: ReadOnlyArray::from_array(member_order),
       attached,
+      static_fields,
+      static_properties,
       enumeration,
       constructors: check_constructors(
         name,
@@ -884,7 +953,7 @@ pub fn SchemaContext::compatible_namespace(
 }
 
 ///|
-/// The attached member `name` that the type `owner` defines.
+/// The attached member `name` that the type `owner` or one of its bases defines, nearest first.
 pub fn SchemaContext::attached_member(
   self : SchemaContext,
   owner : @nodes.XamlTypeName,
@@ -898,13 +967,18 @@ pub fn SchemaContext::attached_member(
 
 ///|
 /// Resolve a dotted name such as `Grid.Row`, written in the XAML namespace `namespace_uri`, to the
-/// attached member `Row` of the type `Grid` of that namespace.
+/// attached member `Row` of the type `Grid` of that namespace, the context-free attachable lookup
+/// (design D3, 2F15, 2F21): an attached member of `Grid` or its bases, nearest first. It never
+/// returns an instance member, and the name must have exactly one `.`.
 pub fn SchemaContext::resolve_attached_member(
   self : SchemaContext,
   namespace_uri : String,
   dotted_name : String,
 ) -> XamlMember? {
-  guard dotted_name.rev_find(".") is Some(dot) else { return None }
+  guard dotted_name.find(".") is Some(dot) &&
+    dotted_name.rev_find(".") == Some(dot) else {
+    return None
+  }
   let owner = dotted_name[:dot].to_owned()
   let local_name = dotted_name[dot + 1:].to_owned()
   if owner.is_empty() || local_name.is_empty() {

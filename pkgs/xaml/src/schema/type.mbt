@@ -34,7 +34,12 @@ pub struct XamlType {
   content_property : String?
   priv members : Map[String, XamlMember]
   priv member_order : ReadOnlyArray[String]
+  /// The attached members that the type and its bases define, nearest first.
   priv attached : Map[String, XamlMember]
+  /// The static fields of the type and its bases, nearest first.
+  priv static_fields : Map[String, XamlStaticMember]
+  /// The static properties of the type and its bases, nearest first.
+  priv static_properties : Map[String, XamlStaticMember]
   /// The enumeration registration of an enumeration type.
   enumeration : XamlEnumeration?
   /// The constructors and factory methods, in registration order, with closed parameter types.
@@ -60,7 +65,8 @@ pub fn XamlType::members(self : XamlType) -> Iter[XamlMember] {
 }
 
 ///|
-/// An attached member that this type defines.
+/// The attached member `name` that this type or a base type defines, nearest first. An inherited
+/// attached member keeps its declaring type (F13).
 pub fn XamlType::attached_member(self : XamlType, name : String) -> XamlMember? {
   self.attached.get(name)
 }
@@ -151,6 +157,7 @@ pub struct XamlTypeDefinition {
   priv mut base_type : @nodes.XamlTypeName?
   priv mut content_property : String?
   priv members : Array[MemberDefinition]
+  priv statics : Array[StaticDefinition]
   priv constructors : Array[ConstructorDefinition]
   priv type_converter : TypeConverter?
   priv mut value_serializer : ValueSerializer?
@@ -188,6 +195,7 @@ pub fn XamlTypeDefinition::new(
     base_type,
     content_property,
     members: [],
+    statics: [],
     constructors: [],
     type_converter,
     value_serializer: None,

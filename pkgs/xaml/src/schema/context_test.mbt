@@ -112,17 +112,20 @@ test "a type that conflicts with a built-in type" {
 }
 
 ///|
-test "duplicate members, including attached members" {
+test "duplicate members within each name space" {
   let builder = @schema.SchemaContextBuilder::new().add_type(
     @schema.XamlTypeDefinition::new(ui, "Grid")
     .add_member("Width")
     .add_member("Width")
     .add_attached_member("Row")
-    .add_member("Row"),
+    .add_member("Row")
+    .add_attached_member("Row")
+    .add_static_member("Width", value=Int(1)),
   )
   assert_eq(conflicts(builder), [
     DuplicateMember(ui_type("Grid"), "Width"),
     DuplicateMember(ui_type("Grid"), "Row"),
+    DuplicateMember(ui_type("Grid"), "Width"),
   ])
 }
 
