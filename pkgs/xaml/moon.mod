@@ -8,7 +8,7 @@ repository = "https://github.com/moonrockz/xaml"
 
 license = "Apache-2.0"
 
-keywords = [ "xaml", "xml", "dependency-property", "serialization", "ui" ]
+keywords = [ "xaml", "xml", "serialization", "ui" ]
 
 readme = "README.mbt.md"
 
