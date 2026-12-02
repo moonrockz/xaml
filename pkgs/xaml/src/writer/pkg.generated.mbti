@@ -12,6 +12,14 @@ import {
 // Errors
 
 // Types and methods
+pub struct LoadSettings {
+  local_scope : String?
+  max_depth : Int32
+  max_extension_depth : Int32
+  event_handlers : @nodes.XamlObject?
+}
+pub fn LoadSettings::new(local_scope? : String, max_depth? : Int32, max_extension_depth? : Int32, event_handlers? : @nodes.XamlObject) -> Self
+
 #derive(Eq, @debug.Debug)
 pub(all) enum WriterMode {
   RoundTrip
@@ -21,7 +29,7 @@ pub(all) enum WriterMode {
 pub struct XamlObjectWriter {
   // private fields
 }
-pub fn XamlObjectWriter::new(@schema.SchemaContext) -> Self
+pub fn XamlObjectWriter::new(@schema.SchemaContext, settings? : LoadSettings) -> Self
 pub fn XamlObjectWriter::result(Self) -> @nodes.XamlValue?
 pub impl @nodes.XamlWriter for XamlObjectWriter
 

@@ -11,6 +11,7 @@
 /// error.
 pub struct XamlObjectWriter {
   priv types : TypeLookup
+  priv settings : LoadSettings
   priv validator : @nodes.NodeStreamValidator
   /// The open objects, the root first.
   priv objects : Array[ObjectFrame]
@@ -25,13 +26,16 @@ pub struct XamlObjectWriter {
 }
 
 ///|
-/// A writer that creates objects with the types of `schema_context`.
+/// A writer that creates objects with the types of `schema_context`. The reader needs the same
+/// `local_scope`, and it applies the nesting limits.
 pub fn XamlObjectWriter::new(
   schema_context : @schema.SchemaContext,
+  settings~ : LoadSettings = LoadSettings::new(),
 ) -> XamlObjectWriter {
   let types = TypeLookup::{ context: schema_context, closed: Map([]), }
   {
     types,
+    settings,
     validator: @nodes.NodeStreamValidator::new(member_rule=name => {
       types.member_rule(name)
     }),
@@ -254,7 +258,13 @@ fn XamlObjectWriter::end_member(
         }
         self.set_member(object, definition, target.site, converted, site)
       }
-    Event(definition, nodes) => object.add_event(definition, nodes, target.site)
+    Event(definition, nodes) =>
+      object.add_event(
+        definition,
+        nodes,
+        target.site,
+        self.settings.event_handlers,
+      )
     Key =>
       if target.values is [{ value, site, is_raw, }] {
         object.key = Some(
@@ -366,7 +376,7 @@ fn XamlObjectWriter::names(
   let namespaces = object.namespaces
   {
     context: self.types.context,
-    local_scope: None,
+    local_scope: self.settings.local_scope,
     namespace_of: prefix => namespaces.get(prefix),
   }
 }

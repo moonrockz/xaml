@@ -111,6 +111,7 @@ fn ObjectFrame::add_event(
   definition : @schema.XamlMember,
   nodes : Array[(@nodes.XamlNode, @nodes.SourceSpan?)],
   site : Site,
+  event_handlers : @nodes.XamlObject?,
 ) -> Unit raise @nodes.XamlWriteError {
   let name = member_text(definition.member_name())
   guard self.instance is Some(Object(instance)) else {
@@ -119,7 +120,13 @@ fn ObjectFrame::add_event(
   guard definition.event_adder() is Some(add) else {
     raise site.error("\{name} has no event adder")
   }
-  add(self.runtime, instance, ReadOnlyArray::from_array(nodes), site.span, None) catch {
+  add(
+    self.runtime,
+    instance,
+    ReadOnlyArray::from_array(nodes),
+    site.span,
+    event_handlers,
+  ) catch {
     error =>
       raise site.error(
         "cannot add \{name} of \{self.type_.name}: \{@schema.error_message(error)}",

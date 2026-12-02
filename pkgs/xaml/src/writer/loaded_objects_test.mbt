@@ -177,9 +177,16 @@ fn context_of(
 fn load(
   context : @schema.SchemaContext,
   text : String,
+  settings~ : @writer.LoadSettings = @writer.LoadSettings::new(),
 ) -> @nodes.XamlValue raise {
-  let reader = @reader.XamlTextReader::new(document(text), context)
-  let writer = @writer.XamlObjectWriter::new(context)
+  let reader = @reader.XamlTextReader::new(
+    document(text),
+    context,
+    local_scope?=settings.local_scope,
+    max_depth=settings.max_depth,
+    max_extension_depth=settings.max_extension_depth,
+  )
+  let writer = @writer.XamlObjectWriter::new(context, settings~)
   @nodes.transfer(reader, writer)
   guard writer.result() is Some(result) else { fail("no result") }
   result
