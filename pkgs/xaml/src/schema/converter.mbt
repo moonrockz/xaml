@@ -312,17 +312,15 @@ fn convert_with(
   value : @nodes.XamlValue,
   context : ServiceContext?,
 ) -> @nodes.XamlValue raise ConversionError {
-  let source = value_type_name(value)
-  match source {
-    Some(source) if converter.can_convert_from(context?, source) => ()
-    _ => {
-      let from = source.map(s => s.to_string()).unwrap_or("this value")
-      raise ConversionFailed(
-        subject~,
-        input=input_text(value),
-        message="the converter does not convert from \{from}",
-      )
-    }
+  guard converter_accepts(converter, value, context) else {
+    let from = value_type_name(value)
+      .map(s => s.to_string())
+      .unwrap_or("this value")
+    raise ConversionFailed(
+      subject~,
+      input=input_text(value),
+      message="the converter does not convert from \{from}",
+    )
   }
   converter.convert_from(context?, value) catch {
     e =>
@@ -332,6 +330,31 @@ fn convert_with(
         message=error_message(e),
       )
   }
+}
+
+///|
+fn converter_accepts(
+  converter : TypeConverter,
+  value : @nodes.XamlValue,
+  context : ServiceContext?,
+) -> Bool {
+  value_type_name(value) is Some(source) &&
+  converter.can_convert_from(context?, source)
+}
+
+///|
+/// Whether `convert_from` accepts values of the type of `value`. Loading passes a value that it does not
+/// accept through unconverted, as System.Xaml `ClrObjectRuntime.CreateObjectWithTypeConverter`.
+pub fn XamlType::can_convert_from(
+  self : XamlType,
+  value : @nodes.XamlValue,
+  context? : ServiceContext,
+) -> Bool {
+  (value is String(_) && self.parse_function is Some(_)) ||
+  (
+    self.type_converter is Some(converter) &&
+    converter_accepts(converter, value, context)
+  )
 }
 
 ///|
@@ -416,6 +439,22 @@ pub fn SchemaContext::member_value_serializer(
       target.value_type
       .bind(t => self.get_type(t))
       .bind(t => t.value_serializer)
+  }
+}
+
+///|
+/// Whether `convert_member_value` accepts values of the type of `value` for `target`.
+pub fn SchemaContext::can_convert_member_value(
+  self : SchemaContext,
+  target : XamlMember,
+  value : @nodes.XamlValue,
+  context? : ServiceContext,
+) -> Bool {
+  match target.type_converter {
+    Some(converter) => converter_accepts(converter, value, context)
+    None =>
+      target.value_type.bind(t => self.get_type(t)) is Some(value_type) &&
+      value_type.can_convert_from(value, context?)
   }
 }
 

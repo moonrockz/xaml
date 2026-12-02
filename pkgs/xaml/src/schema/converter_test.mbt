@@ -956,3 +956,42 @@ test "registered parse functions" {
     ),
   )
 }
+
+///|
+test "asking whether a value converts" {
+  let no_text = @schema.TypeConverter::new(convert_from=(_, value) => value, can_convert_from=(
+    _,
+    source,
+  ) => source == @schema.int32_type)
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(
+      @schema.XamlTypeDefinition::new(lns, "Probe")
+      .add_member("Tag", value_type=@schema.object_type, type_converter=no_text)
+      .add_member("Width", value_type=@schema.double_type)
+      .add_member("Anything"),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(lns, "Parsed", type_converter=no_text).parse_function(text => {
+          String(text)
+        },
+      ),
+    )
+    .add_type(@schema.XamlTypeDefinition::new(lns, "Plain"))
+    .build()
+  let probe = context.get_type(local_type("Probe")).unwrap()
+  let converts = (name : String, value : @nodes.XamlValue) => {
+    context.can_convert_member_value(probe.find_member(name).unwrap(), value)
+  }
+  assert_false(converts("Tag", String("one")))
+  assert_true(converts("Tag", Int(1)))
+  assert_false(converts("Tag", Null))
+  assert_true(converts("Width", String("wide")))
+  assert_false(converts("Width", Int(1)))
+  assert_false(converts("Anything", String("one")))
+  let parsed = context.get_type(local_type("Parsed")).unwrap()
+  assert_true(parsed.can_convert_from(String("one")))
+  assert_true(parsed.can_convert_from(Int(1)))
+  assert_false(parsed.can_convert_from(Bool(true)))
+  let plain = context.get_type(local_type("Plain")).unwrap()
+  assert_false(plain.can_convert_from(String("one")))
+}

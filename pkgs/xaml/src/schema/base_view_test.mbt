@@ -393,3 +393,81 @@ test "assignability follows the base chain" {
   assert_false(context.is_instance_of(Int(1), @schema.double_type))
   assert_false(context.is_instance_of(Null, local_type("Control")))
 }
+
+///|
+test "a member on an object of a derived type" {
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(control_definition())
+    .add_type(
+      @schema.XamlTypeDefinition::new(
+        lns,
+        "Button",
+        base_type=local_type("Control"),
+      )
+      .object_key(button_key)
+      .base_view(button_key, control_key, b => b.base.control)
+      // Hides the `Tag` of `Control`.
+      .add_member("Tag", value_type=@schema.string_type, setter=(_, _) => {
+        raise @schema.ValueError("the Tag of Button")
+      }),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(lns, "Grid").add_attached_member("Row"),
+    )
+    .build()
+  let control_type = context.get_type(local_type("Control")).unwrap()
+  let button_type = context.get_type(local_type("Button")).unwrap()
+  let (button, control) = new_button()
+  let inherited = control_type.find_member("Tag").unwrap()
+  let hidden = button_type.own_member(inherited).unwrap()
+  assert_eq(hidden.declaring_type, Some(local_type("Control")))
+  hidden.setter().unwrap()(button, String("set"))
+  assert_eq(control.tag, String("set"))
+  let own = button_type.find_member("Tag").unwrap()
+  assert_eq(
+    button_type.own_member(own).unwrap().declaring_type,
+    Some(local_type("Button")),
+  )
+  assert_true(control_type.own_member(own) is None)
+  // An attached member is the same one on every object.
+  let row = context.attached_member(local_type("Grid"), "Row").unwrap()
+  assert_eq(
+    button_type.own_member(row).unwrap().declaring_type,
+    Some(local_type("Grid")),
+  )
+}
+
+///|
+test "a hidden member of a generic base type" {
+  let parameter = @schema.type_parameter("T")
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(
+      @schema.XamlTypeDefinition::new(lns, "Box", type_parameters=["T"]).add_member(
+        "Value",
+        value_type=parameter,
+      ),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(
+        lns,
+        "NamedBox",
+        type_parameters=["T"],
+        base_type=@nodes.XamlTypeName::new(lns, "Box", type_arguments=[
+          parameter,
+        ]),
+      ).add_member("Value", value_type=@schema.string_type),
+    )
+    .build()
+  let closed = (name : String) => {
+    context
+    .get_type(
+      @nodes.XamlTypeName::new(lns, name, type_arguments=[@schema.int32_type]),
+    )
+    .unwrap()
+  }
+  let value = closed("Box").find_member("Value").unwrap()
+  assert_eq(
+    closed("NamedBox").own_member(value).unwrap().value_type,
+    Some(@schema.int32_type),
+  )
+}

@@ -226,8 +226,8 @@ pub(all) suberror ArgumentsError {
 pub fn ArgumentsError::message(self : ArgumentsError) -> String {
   let target = (type_name : @nodes.XamlTypeName, factory : String?) => {
     match factory {
-      Some(name) => "the factory method \{name} of \{type_name}"
-      None => "a constructor of \{type_name}"
+      Some(name) => "factory method \{name} of \{type_name}"
+      None => "constructor of \{type_name}"
     }
   }
   let list = (types : ReadOnlyArray[@nodes.XamlTypeName]) => {
@@ -240,7 +240,8 @@ pub fn ArgumentsError::message(self : ArgumentsError) -> String {
         .map(t => t.map(t => t.to_string()).unwrap_or("null"))
         .collect()
         .join(", ")
-      "x:Arguments of \{type_name}: no \{target(type_name, factory_method)} takes the argument types (\{types})"
+      let count = argument_types.length()
+      "x:Arguments of \{type_name}: no \{target(type_name, factory_method)} takes \{count} argument(s) of the types (\{types})"
     }
     AmbiguousConstructor(type_name~, factory_method~, candidates~) => {
       let lists = candidates.iter().map(list).collect().join(" and ")
@@ -258,7 +259,7 @@ pub fn ArgumentsError::message(self : ArgumentsError) -> String {
         Some(t) => "a value of \{t}"
         None => "null"
       }
-      "\{target(type_name, factory_method)} gave \{result}, which is not a \{type_name}"
+      "the \{target(type_name, factory_method)} gave \{result}, which is not a \{type_name}"
     }
   }
 }
@@ -279,6 +280,34 @@ fn is_value_type(name : @nodes.XamlTypeName) -> Bool {
   | "Char"
   | "Decimal"
   | "TimeSpan")
+}
+
+///|
+/// Whether null is a value of the type `name`: of every type but the built-in value types and
+/// enumerations.
+fn SchemaContext::takes_null(
+  self : SchemaContext,
+  name : @nodes.XamlTypeName,
+) -> Bool {
+  let name = canonical_in(self.index, name)
+  !is_value_type(name) &&
+  !(self.get_type(name) is Some({ enumeration: Some(_), .. }))
+}
+
+///|
+/// Whether `value` as it is, without conversion and widening, is a value for a place of the type
+/// `target`, such as a member or a collection item: an instance of the type, or null when the type or the
+/// place takes null.
+pub fn SchemaContext::accepts(
+  self : SchemaContext,
+  target : @nodes.XamlTypeName,
+  value : @nodes.XamlValue,
+  nullable~ : Bool = false,
+) -> Bool {
+  match value {
+    Null => nullable || self.takes_null(target)
+    _ => self.is_instance_of(value, target)
+  }
 }
 
 ///|
@@ -345,7 +374,7 @@ fn SchemaContext::fit(
   let target = canonical_in(self.index, parameter.type_name)
   match argument {
     Null =>
-      if parameter.nullable || !is_value_type(target) {
+      if parameter.nullable || self.takes_null(target) {
         Some(false)
       } else {
         None

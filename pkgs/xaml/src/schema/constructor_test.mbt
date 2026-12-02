@@ -531,3 +531,62 @@ test "factory result of another type" {
   )
   with_factory.check_result(brush, create, object_of("SolidBrush"))
 }
+
+///|
+test "values that a place of a type accepts" {
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(
+      @schema.XamlTypeDefinition::new(lns, "Edges").enumeration(Int32, [
+        ("Left", 1L),
+      ]),
+    )
+    .add_type(@schema.XamlTypeDefinition::new(lns, "Brush"))
+    .add_type(
+      @schema.XamlTypeDefinition::new(
+        lns,
+        "SolidBrush",
+        base_type=local_type("Brush"),
+      ),
+    )
+    .build()
+  let accepts = (name : @nodes.XamlTypeName, value : @nodes.XamlValue) => {
+    context.accepts(name, value)
+  }
+  assert_true(accepts(local_type("Brush"), object_of("SolidBrush")))
+  assert_false(accepts(local_type("SolidBrush"), object_of("Brush")))
+  assert_true(accepts(@schema.object_type, List([])))
+  assert_false(accepts(local_type("Brush"), List([])))
+  // A value is accepted as it is: an Int32 is not a Double.
+  assert_false(accepts(@schema.double_type, Int(1)))
+  // Null is a value of every type but the value types.
+  assert_true(accepts(local_type("Brush"), Null))
+  assert_true(accepts(@schema.string_type, Null))
+  assert_false(accepts(@schema.double_type, Null))
+  assert_false(accepts(local_type("Edges"), Null))
+  assert_true(context.accepts(@schema.double_type, Null, nullable=true))
+}
+
+///|
+test "null does not select an enumeration parameter" {
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(
+      @schema.XamlTypeDefinition::new(lns, "Edges").enumeration(Int32, [
+        ("Left", 1L),
+      ]),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(lns, "Border").add_constructor(
+        [param("edges", local_type("Edges"))],
+        echo,
+      ),
+    )
+    .build()
+  let border = context.get_type(local_type("Border")).unwrap()
+  let message = try context.select_constructor(border, [Null]) catch {
+    error => error.message()
+  } noraise {
+    _ => fail("null selects the constructor")
+  }
+  assert_true(message.contains("no constructor of {urn:local}Border"))
+  assert_true(message.contains("1 argument"))
+}

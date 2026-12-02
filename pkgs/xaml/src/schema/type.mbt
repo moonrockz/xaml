@@ -39,6 +39,8 @@ pub struct XamlType {
   key_type : @nodes.XamlTypeName?
   priv members : Map[String, XamlMember]
   priv member_order : ReadOnlyArray[String]
+  /// The members of base types that a nearer member of the name hides, as objects of this type have them.
+  priv hidden_members : ReadOnlyArray[XamlMember]
   /// The attached properties that the type and its bases define, nearest first.
   priv attached : Map[String, XamlMember]
   /// The attached events that the type and its bases define, nearest first.
@@ -79,6 +81,26 @@ pub struct XamlType {
 /// when there is none the event found the same way.
 pub fn XamlType::find_member(self : XamlType, name : String) -> XamlMember? {
   self.members.get(name)
+}
+
+///|
+/// The member `target`, which a type or one of its base types resolved, as objects of this type have
+/// it: its operations take handles of this type, also when a nearer member of the name hides it. `None`
+/// when this type does not have the member. An attached member is the same one on every object.
+pub fn XamlType::own_member(
+  self : XamlType,
+  target : XamlMember,
+) -> XamlMember? {
+  guard target.kind is (Property | Event) else { return Some(target) }
+  let is_target = (candidate : XamlMember) => {
+    candidate.name == target.name &&
+    candidate.kind == target.kind &&
+    candidate.declaring_type == target.declaring_type
+  }
+  match self.members.get(target.name) {
+    Some(nearest) if is_target(nearest) => Some(nearest)
+    _ => self.hidden_members.iter().find_first(is_target)
+  }
 }
 
 ///|

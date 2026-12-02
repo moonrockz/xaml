@@ -263,7 +263,9 @@ pub fn SchemaConflict::message(Self) -> String
 pub struct SchemaContext {
   // private fields
 }
+pub fn SchemaContext::accepts(Self, @nodes.XamlTypeName, @nodes.XamlValue, nullable? : Bool) -> Bool
 pub fn SchemaContext::attached_member(Self, @nodes.XamlTypeName, String) -> XamlMember?
+pub fn SchemaContext::can_convert_member_value(Self, XamlMember, @nodes.XamlValue, context? : ServiceContext) -> Bool
 pub fn SchemaContext::check_result(Self, XamlType, XamlConstructor, @nodes.XamlValue) -> Unit raise ArgumentsError
 pub fn SchemaContext::compatible_namespace(Self, String) -> String?
 pub fn SchemaContext::convert_member_value(Self, XamlMember, @nodes.XamlValue, context? : ServiceContext) -> @nodes.XamlValue raise ConversionError
@@ -473,6 +475,7 @@ pub fn XamlType::aliased_member(Self, AliasedDirective) -> XamlMember?
 pub fn XamlType::attached_member(Self, String) -> XamlMember?
 pub fn XamlType::attached_member_store(Self) -> ((@nodes.XamlObject) -> ReadOnlyArray[(@nodes.XamlMemberName, @nodes.XamlValue)] raise)?
 pub fn XamlType::begin_init(Self) -> ((@nodes.XamlObject) -> Unit raise)?
+pub fn XamlType::can_convert_from(Self, @nodes.XamlValue, context? : ServiceContext) -> Bool
 pub fn XamlType::constructors(Self) -> Array[XamlConstructor]
 pub fn XamlType::constructors_of_arity(Self, Int32) -> Array[XamlConstructor]
 pub fn XamlType::content_member(Self) -> XamlMember?
@@ -500,6 +503,7 @@ pub fn XamlType::longest_constructor(Self) -> XamlConstructor?
 pub fn XamlType::members(Self) -> Iter[XamlMember]
 pub fn XamlType::name_scope(Self) -> NameScopeAccess?
 pub fn XamlType::object_key_id(Self) -> Int32?
+pub fn XamlType::own_member(Self, XamlMember) -> XamlMember?
 pub fn XamlType::parse_function(Self) -> ((String) -> @nodes.XamlValue raise)?
 pub fn XamlType::positional_signature(Self, Int32) -> XamlConstructor?
 pub fn XamlType::static_member(Self, String) -> XamlStaticMember?

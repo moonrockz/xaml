@@ -636,6 +636,8 @@ pub fn SchemaContextBuilder::build(
     let attached_events : Map[String, XamlMember] = Map([])
     // The chain link that declares each instance member.
     let member_links : Map[String, Int32] = Map([])
+    // The members that a nearer one of the name replaces, with their chain links.
+    let hidden : Array[(XamlMember, Int32)] = []
     for i = chain.length() - 1; i >= 0; i = i - 1 {
       let declaring = chain[i].record
       let arguments = chain[i].arguments
@@ -674,8 +676,9 @@ pub fn SchemaContextBuilder::build(
           // `XamlType.LookupMember`), so an event never replaces a base property.
           Event if members.get(entry.name) is Some({ kind: Property, .. }) => ()
           _ => {
-            if !members.contains(entry.name) {
-              member_order.push(entry.name)
+            match (members.get(entry.name), member_links.get(entry.name)) {
+              (Some(previous), Some(link)) => hidden.push((previous, link))
+              _ => member_order.push(entry.name)
             }
             members[entry.name] = registered
             member_links[entry.name] = i
@@ -859,6 +862,19 @@ pub fn SchemaContextBuilder::build(
     for m in adapted_members {
       members[m.name] = m
     }
+    // A hidden member that no base view reaches is no member of the type; nothing is reported, because
+    // only a document that names the base type uses it.
+    let hidden_members = hidden.filter_map(entry => {
+      let (m, index) = entry
+      if !m.has_instance_operations() {
+        return Some(m)
+      }
+      match reach(inherited, keys, index) {
+        Same => Some(m)
+        Via(adapt) => Some(m.through(adapt))
+        Unreachable => None
+      }
+    })
     link_pairs(members, attached_events)
     let link_of = (d : XamlTypeDefinition) => {
       inherited.search_by(other => physical_equal(other, d)).unwrap_or(0)
@@ -991,6 +1007,7 @@ pub fn SchemaContextBuilder::build(
       content_property,
       members,
       member_order: ReadOnlyArray::from_array(member_order),
+      hidden_members: ReadOnlyArray::from_array(hidden_members),
       attached,
       attached_events,
       static_fields,
