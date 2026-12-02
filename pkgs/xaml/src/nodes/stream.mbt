@@ -43,6 +43,8 @@ pub(all) enum UnbalancedReason {
   DanglingNamespaceDeclaration
   /// A start member for a member that the current object already has.
   DuplicateMember
+  /// A second value, start object or get object in a member that holds at most one (design D8).
+  SecondValueInMember(XamlMemberName)
   /// The stream ended while objects or members were open.
   UnclosedNodes
   /// The stream ended with no root object.
@@ -88,6 +90,10 @@ pub fn XamlWriteError::message(self : XamlWriteError) -> String {
         DanglingNamespaceDeclaration =>
           "namespace declaration not followed by an object"
         DuplicateMember => "member set twice on one object"
+        SecondValueInMember(Member(name~, ..) | Attached(name~, ..)) =>
+          "second value in the member \{name}, which holds at most one"
+        SecondValueInMember(Directive(namespace_uri~, name~)) =>
+          "second value in the directive {\{namespace_uri}}\{name}, which holds at most one"
         UnclosedNodes => "objects or members still open"
         MissingRoot => "no root object"
       }
@@ -103,9 +109,40 @@ pub fn XamlWriteError::message(self : XamlWriteError) -> String {
 }
 
 ///|
+/// How many values, start objects and get objects a member holds.
+#derive(Eq, Debug)
+pub(all) enum ValueCardinality {
+  /// Every property and attached member, collection-typed ones included, and every directive that
+  /// is not a collection directive.
+  AtMostOne
+  /// Collection directives, such as `x:_Items`, and event members.
+  Several
+}
+
+///|
+/// What a writer knows about the member that a start member names (design D8, 2F17).
+///
+/// Two start members of one object with the same `identity` assign one member twice. A
+/// schema-backed writer gives the resolved member's name as the identity, so `Member(Button,
+/// Content)` and `Member(ContentControl, Content)` are one member when `Button` inherits `Content`,
+/// and gives the name itself for a name that resolves to nothing.
+#derive(Eq, Debug)
+pub(all) struct MemberRule {
+  identity : XamlMemberName
+  values : ValueCardinality
+}
+
+///|
+priv struct MemberFrame {
+  name : XamlMemberName
+  values : ValueCardinality
+  mut count : Int32
+}
+
+///|
 priv enum Frame {
   Object(members~ : Array[XamlMemberName])
-  Member
+  Member(MemberFrame)
 }
 
 ///|
@@ -114,14 +151,29 @@ priv enum Frame {
 /// It holds the open objects and members of the stream seen so far.
 pub struct NodeStreamValidator {
   priv frames : Array[Frame]
+  priv member_rule : (XamlMemberName) -> MemberRule
   priv mut index : Int32
   priv mut pending_namespaces : Bool
   priv mut root_done : Bool
 }
 
 ///|
-pub fn NodeStreamValidator::new() -> NodeStreamValidator {
-  { frames: [], index: 0, pending_namespaces: false, root_done: false, }
+/// A validator. `member_rule` gives the identity and value cardinality of each member; without it,
+/// members are told apart by name and may hold several values, which is all that a writer without
+/// a schema can check (`NodeListWriter`).
+pub fn NodeStreamValidator::new(
+  member_rule? : (XamlMemberName) -> MemberRule,
+) -> NodeStreamValidator {
+  {
+    frames: [],
+    member_rule: member_rule.unwrap_or(name => {
+      identity: name,
+      values: Several,
+    }),
+    index: 0,
+    pending_namespaces: false,
+    root_done: false,
+  }
 }
 
 ///|
@@ -142,8 +194,16 @@ pub fn NodeStreamValidator::check(
   self : NodeStreamValidator,
   node : XamlNode,
 ) -> Unit raise XamlWriteError {
-  if self.rejection(node) is Some(reason) {
+  let rule = match node {
+    StartMember(name) => Some((self.member_rule)(name))
+    _ => None
+  }
+  if self.rejection(node, rule) is Some(reason) {
     raise UnbalancedStream(reason~, node=Some(node), index=self.index)
+  }
+  if node is (StartObject(_) | GetObject | Value(_)) &&
+    self.frames.last() is Some(Member(frame)) {
+    frame.count += 1
   }
   match node {
     NamespaceDeclaration(..) => self.pending_namespaces = true
@@ -157,12 +217,13 @@ pub fn NodeStreamValidator::check(
         self.root_done = true
       }
     }
-    StartMember(name) => {
-      if self.frames.last() is Some(Object(members~)) {
-        members.push(name)
+    StartMember(name) =>
+      if rule is Some(rule) {
+        if self.frames.last() is Some(Object(members~)) {
+          members.push(rule.identity)
+        }
+        self.frames.push(Member({ name, values: rule.values, count: 0, }))
       }
-      self.frames.push(Member)
-    }
     EndMember => self.frames.pop() |> ignore
     Value(_) => ()
   }
@@ -174,6 +235,7 @@ pub fn NodeStreamValidator::check(
 fn NodeStreamValidator::rejection(
   self : NodeStreamValidator,
   node : XamlNode,
+  rule : MemberRule?,
 ) -> UnbalancedReason? {
   if self.root_done {
     return Some(NodeAfterRoot)
@@ -184,25 +246,39 @@ fn NodeStreamValidator::rejection(
     return Some(DanglingNamespaceDeclaration)
   }
   let top = self.frames.last()
+  // A member that holds at most one item rejects a second value, start object or get object.
+  let second = (frame : MemberFrame) => {
+    if frame.values is AtMostOne && frame.count > 0 {
+      Some(SecondValueInMember(frame.name))
+    } else {
+      None
+    }
+  }
   match (node, top) {
     (NamespaceDeclaration(..) | StartObject(_), Some(Object(..))) =>
       Some(ObjectOutsideMember)
+    (StartObject(_), Some(Member(frame))) => second(frame)
     (NamespaceDeclaration(..) | StartObject(_), _) => None
     (GetObject, None) => Some(GetObjectAtRoot)
     (GetObject, Some(Object(..))) => Some(ObjectOutsideMember)
-    (GetObject, Some(Member)) => None
+    (GetObject, Some(Member(frame))) => second(frame)
     (EndObject, Some(Object(..))) => None
     (EndObject, _) => Some(EndObjectWithoutObject)
-    (StartMember(name), Some(Object(members~))) =>
-      if members.contains(name) {
+    (StartMember(name), Some(Object(members~))) => {
+      let identity = match rule {
+        Some(rule) => rule.identity
+        None => name
+      }
+      if members.contains(identity) {
         Some(DuplicateMember)
       } else {
         None
       }
+    }
     (StartMember(_), _) => Some(MemberOutsideObject)
-    (EndMember, Some(Member)) => None
+    (EndMember, Some(Member(_))) => None
     (EndMember, _) => Some(EndMemberWithoutMember)
-    (Value(_), Some(Member)) => None
+    (Value(_), Some(Member(frame))) => second(frame)
     (Value(_), _) => Some(ValueOutsideMember)
   }
 }

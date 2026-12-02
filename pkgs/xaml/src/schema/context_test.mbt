@@ -382,3 +382,52 @@ test "x:Type values compare by type name" {
     @schema.type_value(ui_type("Button")) != @schema.type_value(ui_type("Grid")),
   )
 }
+
+///|
+/// The member rule that a schema-backed writer applies: the resolved member's name as identity,
+/// the name itself for a name that resolves to nothing.
+fn resolved_rule(
+  context : @schema.SchemaContext,
+) -> (@nodes.XamlMemberName) -> @nodes.MemberRule {
+  name => {
+    let resolved = match name {
+      Member(owner~, name~) =>
+        context.get_type(owner).bind(t => t.find_member(name))
+      Attached(owner~, name~) => context.attached_member(owner, name)
+      Directive(namespace_uri~, name~) => context.directive(namespace_uri, name)
+    }
+    let identity = match resolved {
+      Some(m) => m.member_name()
+      None => name
+    }
+    { identity, values: AtMostOne, }
+  }
+}
+
+///|
+test "a member inherited through two owners is one member" {
+  let context = ui_context()
+  let validator = @nodes.NodeStreamValidator::new(
+    member_rule=resolved_rule(context),
+  )
+  let second : @nodes.XamlNode = StartMember(
+    Member(owner=ui_type("Control"), name="Content"),
+  )
+  let nodes : Array[@nodes.XamlNode] = [
+    StartObject(ui_type("Button")),
+    StartMember(Member(owner=ui_type("Button"), name="Content")),
+    Value(String("a")),
+    EndMember,
+    second,
+  ]
+  let result = try {
+    for node in nodes {
+      validator.check(node)
+    }
+    None
+  } catch {
+    UnbalancedStream(reason~, index~, node~) => Some((reason, index, node))
+    _ => None
+  }
+  assert_eq(result, Some((DuplicateMember, 4, Some(second))))
+}

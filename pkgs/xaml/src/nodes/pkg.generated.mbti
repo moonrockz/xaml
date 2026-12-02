@@ -42,6 +42,12 @@ pub fn Diagnostic::error(String, String, span? : SourceSpan) -> Self
 pub fn Diagnostic::is_error(Self) -> Bool
 pub fn Diagnostic::warning(String, String, span? : SourceSpan) -> Self
 
+#derive(Eq, @debug.Debug)
+pub(all) struct MemberRule {
+  identity : XamlMemberName
+  values : ValueCardinality
+}
+
 pub struct NodeListReader {
   // private fields
 }
@@ -62,7 +68,7 @@ pub fn NodeStreamValidator::check(Self, XamlNode) -> Unit raise XamlWriteError
 pub fn NodeStreamValidator::count(Self) -> Int32
 pub fn NodeStreamValidator::depth(Self) -> Int32
 pub fn NodeStreamValidator::finish(Self) -> Unit raise XamlWriteError
-pub fn NodeStreamValidator::new() -> Self
+pub fn NodeStreamValidator::new(member_rule? : (XamlMemberName) -> MemberRule) -> Self
 
 pub struct ObjectKey[T] {
   // private fields
@@ -101,8 +107,15 @@ pub(all) enum UnbalancedReason {
   NodeAfterRoot
   DanglingNamespaceDeclaration
   DuplicateMember
+  SecondValueInMember(XamlMemberName)
   UnclosedNodes
   MissingRoot
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ValueCardinality {
+  AtMostOne
+  Several
 }
 
 #derive(Compare, Eq, Hash, @debug.Debug)
