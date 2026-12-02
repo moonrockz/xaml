@@ -33,6 +33,8 @@ pub let key_directive : @nodes.XamlMemberName
 
 pub fn known_member(@schema.XamlMember) -> NamedMember
 
+pub fn member_text(@nodes.XamlMemberName) -> String
+
 pub fn positional_pairs(Array[ReadOnlyArray[(Char, Char)]], Int32) -> ReadOnlyArray[(Char, Char)]
 
 pub let positional_parameters_directive : @nodes.XamlMemberName
@@ -46,6 +48,8 @@ pub fn split_qname(String) -> (String, String)?
 pub fn undeclared_prefix(String, @nodes.SourceSpan) -> ReadError
 
 pub let unknown_content_directive : @nodes.XamlMemberName
+
+pub fn value_text(@nodes.XamlValue) -> String
 
 // Errors
 pub(all) suberror ReadError {
@@ -151,6 +155,16 @@ pub(all) enum Opening {
   OpensItemsOfMember
   OpensInitialization
 }
+
+pub struct TypeLookup {
+  context : @schema.SchemaContext
+  // private fields
+}
+pub fn TypeLookup::get_type(Self, @nodes.XamlTypeName) -> @schema.XamlType?
+pub fn TypeLookup::member_rule(Self, @nodes.XamlMemberName) -> @nodes.MemberRule
+pub fn TypeLookup::new(@schema.SchemaContext) -> Self
+pub fn TypeLookup::resolve_member(Self, @nodes.XamlMemberName) -> @schema.XamlMember?
+pub fn TypeLookup::resolve_type(Self, @nodes.XamlTypeName) -> @schema.XamlType raise @schema.TypeResolutionError
 
 pub(all) struct XmlName {
   prefix : String

@@ -45,7 +45,7 @@ pub fn XamlObjectWriter::new(
   schema_context : @schema.SchemaContext,
   settings~ : LoadSettings = LoadSettings::new(),
 ) -> XamlObjectWriter {
-  let types = TypeLookup::{ context: schema_context, closed: Map([]), }
+  let types = TypeLookup::new(schema_context)
   {
     types,
     settings,
