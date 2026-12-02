@@ -240,6 +240,33 @@ fn text_of(value : @nodes.XamlValue, what : String) -> String raise ValueError {
 }
 
 ///|
+/// The value of a string member, null when it is not set.
+fn text_or_null(text : String?) -> @nodes.XamlValue {
+  text.map(text => @nodes.XamlValue::String(text)).unwrap_or(Null)
+}
+
+///|
+/// The value of a type value member, null when it is not set.
+fn type_or_null(name : @nodes.XamlTypeName?) -> @nodes.XamlValue {
+  name.map(type_value).unwrap_or(Null)
+}
+
+///|
+/// The instance descriptor of a markup extension with one positional parameter. An extension without `argument` is
+/// constructed without it.
+fn positional_descriptor(
+  argument : @nodes.XamlValue,
+  complete~ : Bool,
+) -> InstanceDescriptor {
+  let arguments : ReadOnlyArray[@nodes.XamlValue] = if argument is Null {
+    []
+  } else {
+    [argument]
+  }
+  { factory_method: None, arguments, complete, }
+}
+
+///|
 /// The type name in a type value member, or a `ValueError` that names the member.
 fn type_name_of(
   value : @nodes.XamlValue,
@@ -352,15 +379,27 @@ fn builtin_extensions() -> Array[XamlTypeDefinition] {
     .markup_extension((_, _) => Null)
   let type_extension = XamlTypeDefinition::new(ns, "TypeExtension")
     .object_key(type_extension_key)
-    .add_member("TypeName", value_type=string_type, setter=(target, value) => {
-      let state = state_of(type_extension_key, target, "x:Type")
-      state.type_name = Some(text_of(value, "x:Type TypeName"))
-      state.type_value = None
-    })
+    .add_member(
+      "TypeName",
+      value_type=string_type,
+      default_value=Null,
+      getter=target => {
+        text_or_null(state_of(type_extension_key, target, "x:Type").type_name)
+      },
+      setter=(target, value) => {
+        let state = state_of(type_extension_key, target, "x:Type")
+        state.type_name = Some(text_of(value, "x:Type TypeName"))
+        state.type_value = None
+      },
+    )
     .add_member(
       "Type",
       value_type=type_value_type,
       constructor_argument="type",
+      default_value=Null,
+      getter=target => {
+        type_or_null(state_of(type_extension_key, target, "x:Type").type_value)
+      },
       setter=(target, value) => {
         let state = state_of(type_extension_key, target, "x:Type")
         state.type_value = Some(type_name_of(value, "x:Type Type"))
@@ -381,6 +420,10 @@ fn builtin_extensions() -> Array[XamlTypeDefinition] {
       arguments,
     ) => {
       new_type_extension(None, Some(type_name_of(arguments[0], "x:Type type")))
+    })
+    .instance_descriptor(target => {
+      let state = state_of(type_extension_key, target, "x:Type")
+      positional_descriptor(type_or_null(state.type_value), complete=true)
     })
     .markup_extension((target, context) => {
       let state = state_of(type_extension_key, target, "x:Type")
@@ -412,20 +455,43 @@ fn builtin_extensions() -> Array[XamlTypeDefinition] {
       "Member",
       value_type=string_type,
       constructor_argument="member",
+      default_value=Null,
+      getter=target => {
+        text_or_null(
+          state_of(static_extension_key, target, "x:Static").member_text,
+        )
+      },
       setter=(target, value) => {
         state_of(static_extension_key, target, "x:Static").member_text = Some(
           text_of(value, "x:Static Member"),
         )
       },
     )
-    .add_member("MemberType", value_type=type_value_type, setter=(target, value) => {
-      state_of(static_extension_key, target, "x:Static").member_type = Some(
-        type_name_of(value, "x:Static MemberType"),
-      )
-    })
+    .add_member(
+      "MemberType",
+      value_type=type_value_type,
+      default_value=Null,
+      getter=target => {
+        type_or_null(
+          state_of(static_extension_key, target, "x:Static").member_type,
+        )
+      },
+      setter=(target, value) => {
+        state_of(static_extension_key, target, "x:Static").member_type = Some(
+          type_name_of(value, "x:Static MemberType"),
+        )
+      },
+    )
     .add_constructor([], (_, _) => new_static(None))
     .add_constructor([XamlParameter::new("member", string_type)], (_, arguments) => {
       new_static(Some(text_of(arguments[0], "x:Static member")))
+    })
+    .instance_descriptor(target => {
+      let state = state_of(static_extension_key, target, "x:Static")
+      positional_descriptor(
+        text_or_null(state.member_text),
+        complete=state.member_type is None,
+      )
     })
     .markup_extension(provide_static)
   let new_array = (item_type : @nodes.XamlTypeName?) => {
@@ -450,10 +516,7 @@ fn builtin_extensions() -> Array[XamlTypeDefinition] {
         )
       },
       getter=target => {
-        match state_of(array_extension_key, target, "x:Array").item_type {
-          Some(name) => type_value(name)
-          None => Null
-        }
+        type_or_null(state_of(array_extension_key, target, "x:Array").item_type)
       },
     )
     .add_member("Items", value_type=object_list_type, getter=target => {
@@ -479,14 +542,20 @@ fn builtin_extensions() -> Array[XamlTypeDefinition] {
       content_property="Name",
     )
     .object_key(reference_key)
-    .add_member("Name", value_type=string_type, constructor_argument="name", setter=(
-      target,
-      value,
-    ) => {
-      state_of(reference_key, target, "x:Reference").name = Some(
-        text_of(value, "x:Reference Name"),
-      )
-    })
+    .add_member(
+      "Name",
+      value_type=string_type,
+      constructor_argument="name",
+      default_value=Null,
+      getter=target => {
+        text_or_null(state_of(reference_key, target, "x:Reference").name)
+      },
+      setter=(target, value) => {
+        state_of(reference_key, target, "x:Reference").name = Some(
+          text_of(value, "x:Reference Name"),
+        )
+      },
+    )
     .add_constructor([], (_, _) => new_reference(None))
     .add_constructor([XamlParameter::new("name", string_type)], (_, arguments) => {
       new_reference(Some(text_of(arguments[0], "x:Reference name")))

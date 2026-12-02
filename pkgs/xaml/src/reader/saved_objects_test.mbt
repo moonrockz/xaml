@@ -221,6 +221,21 @@ fn expect_saved(
 }
 
 ///|
+/// Check that `value` is read as the node tree `expected`, and that its text loads as an equal graph. The nodes do not,
+/// because a member comes before what constructs its object, which the text reader gives first.
+fn expect_saved_for_text(
+  context : @schema.SchemaContext,
+  value : @nodes.XamlValue,
+  expected : String,
+) -> Unit raise {
+  let nodes = object_nodes(context, value)
+  assert_eq(show(nodes), expected)
+  let text = saved_text(context, nodes, SystemXaml)
+  let loaded = loaded_from(context, @reader.XamlTextReader::new(text, context))
+  expect_same_graph(value, loaded, text)
+}
+
+///|
 /// Check that reading `value` gives no node and one error, without a span, with every text of `names`.
 fn expect_unsaved(
   context : @schema.SchemaContext,

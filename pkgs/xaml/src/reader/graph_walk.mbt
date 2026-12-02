@@ -12,6 +12,7 @@ priv struct GraphWalk {
   objects : Array[DescribedObject]
   declarations : RootDeclarations
   names : NameTable
+  attempts : PositionalAttempts
   /// What converters and value serializers receive.
   mut services : @schema.ServiceContext
   /// The last one is next.
@@ -37,6 +38,7 @@ fn GraphWalk::new(
     objects: [],
     declarations: RootDeclarations::new(context),
     names: NameTable::new(),
+    attempts: { open: 0, elements: Map([]), },
     services: @schema.ServiceContext::new(context),
     steps: [],
     later: [],
@@ -98,6 +100,7 @@ fn GraphWalk::forget_steps(self : GraphWalk) -> Unit {
 }
 
 ///|
+/// Add an object node. Whether a markup extension can be written in braces is found when its members are described.
 fn GraphWalk::add_object(
   self : GraphWalk,
   type_ : @schema.XamlType,
@@ -113,7 +116,17 @@ fn GraphWalk::add_object(
     name: None,
     needs_name: false,
   })
-  self.objects.length() - 1
+  let index = self.objects.length() - 1
+  if type_.is_markup_extension() {
+    self.steps.push(() => {
+      let object = self.objects[index]
+      // The members of a name scope come later. Until then nothing is known.
+      if object.inner_scope == object.scope {
+        object.find_attributable(self.objects)
+      }
+    })
+  }
+  index
 }
 
 ///|
@@ -234,7 +247,7 @@ fn save_failure(what : String, error : Error) -> SaveFailure {
 }
 
 ///|
-/// An object node with the members of `handle`.
+/// An object node with the construction and the members of `handle`.
 fn GraphWalk::object_with_members(
   self : GraphWalk,
   handle : @nodes.XamlObject,
@@ -243,19 +256,7 @@ fn GraphWalk::object_with_members(
   let index = self.add_object(type_)
   self.record(handle, type_, index)
   let subject = { index, handle, type_, }
-  let definitions = type_
-    .members()
-    .map(definition => (definition, None))
-    .collect()
-  self.describe_inside(index, [
-    () => self.describe_attached(subject),
-    () => {
-      if is_container(type_) {
-        self.describe_contents(index, self.contents_of(type_, Object(handle)))
-      }
-    },
-    () => self.describe_members(subject, definitions, 0),
-  ])
+  self.describe_inside(index, [() => self.describe_object(subject)])
   index
 }
 

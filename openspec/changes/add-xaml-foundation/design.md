@@ -1307,7 +1307,28 @@ attribute text. Incomplete descriptors keep the remaining members. Errors are th
 `...InvalidMethod`. A descriptor gives the type and name of a factory method, as `MemberInfo` does.
 `descriptor_constructor` selects the constructor or the overload of the factory method by the arguments,
 which must fit without widening, because MoonBit has no `ConstructorInfo`. Markup extension objects use the same rules with `x:_PositionalParameters`
-(`TryAddPositionalParameters`). The text writer expands positional parameters in element syntax
+(`TryAddPositionalParameters`).
+
+The order of work is that of `XamlObjectReader` with these differences, each where it writes a document
+that cannot be loaded or loses a value (checked with .NET 10):
+
+- When an argument cannot be a positional parameter, the arguments before it are described again or kept
+  for `x:Arguments`. `XamlObjectReader` keeps its reference table and writes `x:Reference` to an extension
+  that is not in the document.
+- A factory method has no positional parameters, because they select a constructor. `XamlObjectReader`
+  writes both.
+- An `x:Name` alias that the constructor takes names the object. `XamlObjectReader` generates another name.
+- A constructor that takes the constructor-argument members does not make the object complete, because the
+  count that `GetConstructorInfo` compares includes read-only members.
+
+A constructor argument comes from the save reader of its member when that has a value, and else from the
+getter. Null for a parameter whose converter writes text is the positional parameter `""`, as in
+System.Xaml, which a string parameter does not read as null. Members with text come before `x:Arguments`, so
+such a stream loads only through its text, where the text reader gives the construction first
+(`LateConstructionDirective`). The built-in extensions have getters and, for `x:Type` and `x:Static`,
+instance descriptors as in System.Xaml, so that a converter can give them.
+
+The text writer expands positional parameters in element syntax
 (`ExpandPositionalParameters`, `XamlXmlWriter`) only when the type has a zero-argument constructor, as
 many members with a constructor argument as there are parameters (`XamlXmlWriter.cs:1915-1955`), and
 there is a unique constructor of that count whose parameters all map by constructor-argument name and
@@ -1635,6 +1656,14 @@ Difference 32 comes from task group 7 (Call, the owner has not confirmed it):
 32. A collection gets its items in document order also when a markup extension among them waits for a
     reference, and when two members give the same collection and it waits. System.Xaml fails in most of these
     cases and adds later items first in the others (D15, checked with .NET 10).
+
+Difference 33 comes from task group 8 (Call, the owner has not confirmed it):
+
+33. Where `XamlObjectReader` writes a document that does not load or that loses a value or a name, the object
+    reader writes another one: a name scope with an `x:Name` alias has only that name (D24), the key of a
+    name scope in a dictionary is read in the scope of the item, as it is loaded, and the construction
+    cases in D23. Other output of `XamlObjectReader` that does not load stays the same, such as arrays in a
+    cycle and an object that its own arguments hold.
 
 Decided by the tie-break rule, not differences: the name of a root that is a name scope in its own scope
 (MAUI and Avalonia, D15), no East Asian line-break rule and kept carriage

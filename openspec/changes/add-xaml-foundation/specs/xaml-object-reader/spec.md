@@ -365,6 +365,14 @@ and argument assignability SHALL be validated, as System.Xaml `XamlObjectReader`
 - **WHEN** `MarginExtension` has no descriptor and no zero-argument constructor, and its members `Left` and `Right` name the parameters of its two-parameter constructor as constructor arguments, with the doubles 1 and 2
 - **THEN** the object has `x:_PositionalParameters` with `"1"` and `"2"` and no `x:Arguments`
 
+#### Scenario: Extension argument that needs an element
+- **WHEN** `WrapExtension` has no zero-argument constructor and its descriptor gives an `InnerExtension` whose `Tag` holds a `Label` without a name
+- **THEN** the object has `x:Arguments` with the `InnerExtension` and its `Label`, and no `x:Reference`, where `XamlObjectReader` refers to an extension that it left out
+
+#### Scenario: Factory method of an extension
+- **WHEN** `MadeExtension` has no zero-argument constructor and its descriptor gives the factory method `Create` with the Int32 5
+- **THEN** the object has `x:FactoryMethod` with `"Create"` and `x:Arguments` with an `x:Int32` object, because positional parameters are for a constructor
+
 ### Requirement: Construction with arguments
 
 An object whose type has no constructor of arity zero SHALL be written with `x:Arguments` from its
@@ -383,6 +391,10 @@ argument SHALL be an object.
 #### Scenario: No way to construct
 - **WHEN** `Size` has no constructor of arity zero, no instance descriptor and no constructor-argument members
 - **THEN** reading fails with an error that names `Size` and states that it has no default constructor or instance descriptor
+
+#### Scenario: Name that a constructor takes
+- **WHEN** `Tag` and `Child` hold one `Named` object, whose `x:Name` alias `Title` is `"a"` and the argument of its only constructor
+- **THEN** the object has `x:Name` with `"a"` beside `x:Arguments`, and the other place holds `x:Reference` with `"a"`
 
 ### Requirement: Instance descriptors
 

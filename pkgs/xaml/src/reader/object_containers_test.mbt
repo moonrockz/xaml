@@ -7,7 +7,16 @@ fn saved_list(
   item? : @nodes.XamlTypeName,
   base? : @nodes.XamlTypeName,
 ) -> @schema.XamlTypeDefinition {
-  saved_type(name, [], base?)
+  as_list(saved_type(name, [], base?), item?)
+}
+
+///|
+/// Make the type a collection.
+fn as_list(
+  definition : @schema.XamlTypeDefinition,
+  item? : @nodes.XamlTypeName,
+) -> @schema.XamlTypeDefinition {
+  definition
   .collection(
     (target, value) => element_of(target).items.push((Null, value)),
     item_type?=item,

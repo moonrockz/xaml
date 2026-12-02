@@ -45,6 +45,7 @@ fn with_store(
 /// `Button` with a store and `grid` with the attached members `Row`, an Int32, and `Note`, an object, added.
 fn attached_context(
   grid~ : @schema.XamlTypeDefinition = grid_type(),
+  more~ : Array[@schema.XamlTypeDefinition] = [],
 ) -> @schema.SchemaContext raise {
   ignore(
     grid
@@ -61,13 +62,17 @@ fn attached_context(
       setter=store_value("Note"),
     ),
   )
-  point_context(converter=point_converter(separator=" "), more=[
-    saved_type(ui_type("Button"), [("Content", @schema.object_type)])
-    |> with_store,
-    saved_list(ui_type("ItemList")),
-    saved_list(ui_type("Buttons")) |> with_store,
-    grid,
-  ])
+  point_context(
+    converter=point_converter(separator=" "),
+    more=[
+      saved_type(ui_type("Button"), [("Content", @schema.object_type)])
+      |> with_store,
+      saved_list(ui_type("ItemList")),
+      saved_list(ui_type("Buttons")) |> with_store,
+      grid,
+      ..more,
+    ],
+  )
 }
 
 ///|
@@ -360,10 +365,9 @@ test "attached member on a converted value" {
 ///|
 test "attached member on an object with text" {
   let context = stored_point_context()
-  let value = probe("Tag", point_with_row())
-  expect_saved(
+  expect_saved_for_text(
     context,
-    value,
+    probe("Tag", point_with_row()),
     (
       #|Probe
       #|  Probe.Tag:
@@ -373,11 +377,5 @@ test "attached member on an object with text" {
       #|      directive x:_Initialization:
       #|        "1 2"
     ),
-    // The text replaces the object that `Grid.Row` created, as in System.Xaml.
-    loads=false,
   )
-  // The text reader gives the text first.
-  let text = saved_text(context, object_nodes(context, value), SystemXaml)
-  let loaded = loaded_from(context, @reader.XamlTextReader::new(text, context))
-  expect_same_graph(value, loaded, text)
 }

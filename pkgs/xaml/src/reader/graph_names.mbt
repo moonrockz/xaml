@@ -53,8 +53,8 @@ priv struct SavedScope {
 /// A name that a converter or value serializer got for an object that had no place in the scope yet.
 priv struct RequestedName {
   name : String
-  /// Whether an object has it.
-  mut is_given : Bool
+  /// The index of the object that has it.
+  mut owner : Int32?
 }
 
 ///|
@@ -66,6 +66,8 @@ priv struct NameTable {
   mut scope : Int32
   /// The index of each object by scope and number.
   definitions : Map[(Int32, Int32), Int32]
+  /// The keys of `definitions` in the order in which they came.
+  places : Array[(Int32, Int32)]
   requests : Map[(Int32, Int32), RequestedName]
   /// The indexes of each `x:Reference` object and of the object that it stands for.
   references : Array[(Int32, Int32)]
@@ -81,6 +83,7 @@ fn NameTable::new() -> NameTable {
     scopes: [{ parent: None, owner: 0, }],
     scope: 0,
     definitions: Map([]),
+    places: [],
     requests: Map([]),
     references: [],
     next_name: 0,
@@ -155,7 +158,9 @@ fn GraphWalk::record(
   self.objects[index].name = self.own_name(handle, type_)
   if self.names.identities.object_of(handle) is Some(known) {
     known.is_placed = true
-    self.names.definitions[(self.names.scope, known.number)] = index
+    let place = (self.names.scope, known.number)
+    self.names.definitions[place] = index
+    self.names.places.push(place)
   }
   self.give_requested_name(handle, index)
 }
@@ -170,8 +175,8 @@ fn GraphWalk::give_requested_name(
   if !self.names.requests.is_empty() &&
     self.names.identities.object_of(handle) is Some({ number, .. }) &&
     self.names.requests.get((self.names.scope, number)) is Some(request) &&
-    !request.is_given {
-    request.is_given = true
+    request.owner is None {
+    request.owner = Some(index)
     self.objects[index].name = Some(request.name)
     self.objects[index].needs_name = true
   }
@@ -232,7 +237,7 @@ fn GraphWalk::requested_name(
     None => names.new_name()
   }
   if key is Some(key) {
-    names.requests[key] = { name, is_given: false, }
+    names.requests[key] = { name, owner: None, }
   }
   name
 }
