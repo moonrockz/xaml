@@ -161,7 +161,8 @@ pub fn as_array(value : @nodes.XamlValue) -> XamlArray? {
 }
 
 ///|
-/// The members of an `x:TypeExtension`: a supplied type value, or the text of a type name.
+/// The members of an `x:TypeExtension`: a supplied type value, or the text of a type name. Setting one
+/// clears the other.
 priv struct TypeExtensionState {
   mut type_name : String?
   mut type_value : @nodes.XamlTypeName?
@@ -354,18 +355,18 @@ fn builtin_extensions() -> Array[XamlTypeDefinition] {
   let type_extension = XamlTypeDefinition::new(ns, "TypeExtension")
     .object_key(type_extension_key)
     .add_member("TypeName", value_type=string_type, setter=(target, value) => {
-      state_of(type_extension_key, target, "x:Type").type_name = Some(
-        text_of(value, "x:Type TypeName"),
-      )
+      let state = state_of(type_extension_key, target, "x:Type")
+      state.type_name = Some(text_of(value, "x:Type TypeName"))
+      state.type_value = None
     })
     .add_member(
       "Type",
       value_type=type_value_type,
       constructor_argument="type",
       setter=(target, value) => {
-        state_of(type_extension_key, target, "x:Type").type_value = Some(
-          type_name_of(value, "x:Type Type"),
-        )
+        let state = state_of(type_extension_key, target, "x:Type")
+        state.type_value = Some(type_name_of(value, "x:Type Type"))
+        state.type_name = None
       },
     )
     .add_constructor([], (_, _) => new_type_extension(None, None))

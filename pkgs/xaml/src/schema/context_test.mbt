@@ -244,6 +244,41 @@ test "x:Null and x:Type provide values" {
 }
 
 ///|
+test "the last of Type and TypeName decides an x:Type" {
+  // `TypeExtension` clears the other property in each setter (`TypeExtension.cs:89-122`).
+  let context = @schema.SchemaContextBuilder::new().build()
+  let markup = @schema.ServiceContext::for_load(
+    context,
+    resolve_prefix=_ => None,
+    prefixes=() => [],
+    resolve_type=name => Some(ui_type(name)),
+  )
+  guard context.get_type(@schema.type_extension_type) is Some(type_extension) else {
+    fail("x:Type is missing")
+  }
+  let set = (
+    target : @nodes.XamlObject,
+    name : String,
+    value : @nodes.XamlValue,
+  ) => {
+    type_extension.find_member(name).unwrap().setter().unwrap()(target, value)
+  }
+  let provided = (target : @nodes.XamlObject) => {
+    @schema.as_type_name(
+      type_extension.value_provider().unwrap()(target, markup),
+    )
+  }
+  let name_last = construct(type_extension)
+  set(name_last, "Type", @schema.type_value(ui_type("Button")))
+  set(name_last, "TypeName", String("Slider"))
+  assert_eq(provided(name_last), Some(ui_type("Slider")))
+  let type_last = construct(type_extension)
+  set(type_last, "TypeName", String("Slider"))
+  set(type_last, "Type", @schema.type_value(ui_type("Button")))
+  assert_eq(provided(type_last), Some(ui_type("Button")))
+}
+
+///|
 test "built-in value converters" {
   let context = @schema.SchemaContextBuilder::new().build()
   let convert = (type_name : @nodes.XamlTypeName, text : String) => {
