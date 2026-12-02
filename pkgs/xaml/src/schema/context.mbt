@@ -521,8 +521,8 @@ pub fn SchemaContextBuilder::build(
     }
     for entry in definition.members {
       match entry.kind {
-        Attached => claim(attachable_names, entry.name)
-        _ => claim(instance_names, entry.name)
+        Attached | AttachedEvent => claim(attachable_names, entry.name)
+        Property | Event | Directive => claim(instance_names, entry.name)
       }
       if entry.save_reader is Some(_) && entry.getter is None {
         conflicts.push(SaveReaderWithoutGetter(name, entry.name))
@@ -621,6 +621,7 @@ pub fn SchemaContextBuilder::build(
     let members : Map[String, XamlMember] = Map([])
     let member_order : Array[String] = []
     let attached : Map[String, XamlMember] = Map([])
+    let attached_events : Map[String, XamlMember] = Map([])
     // The chain link that declares each instance member.
     let member_links : Map[String, Int32] = Map([])
     for i = chain.length() - 1; i >= 0; i = i - 1 {
@@ -649,10 +650,14 @@ pub fn SchemaContextBuilder::build(
           item_type: None,
           save_reader: entry.save_reader,
           should_serialize: entry.should_serialize,
+          event_adder: entry.event_adder,
+          paired_registration: entry.paired,
+          paired: Ref(None),
         }
         match entry.kind {
           // Attached members are inherited with their declaring type (F13).
           Attached => attached[entry.name] = registered
+          AttachedEvent => attached_events[entry.name] = registered
           _ => {
             if !members.contains(entry.name) {
               member_order.push(entry.name)
@@ -839,6 +844,7 @@ pub fn SchemaContextBuilder::build(
     for m in adapted_members {
       members[m.name] = m
     }
+    link_pairs(members, attached_events)
     let link_of = (d : XamlTypeDefinition) => {
       inherited.search_by(other => physical_equal(other, d)).unwrap_or(0)
     }
@@ -971,6 +977,7 @@ pub fn SchemaContextBuilder::build(
       members,
       member_order: ReadOnlyArray::from_array(member_order),
       attached,
+      attached_events,
       static_fields,
       static_properties,
       enumeration,
@@ -1107,7 +1114,8 @@ fn SchemaContext::convert_defaults(
       guard entry.default_value is Some(value) else { continue }
       let registered = match entry.kind {
         Attached => t.attached.get(entry.name)
-        _ => t.members.get(entry.name)
+        AttachedEvent => t.attached_events.get(entry.name)
+        Property | Event | Directive => t.members.get(entry.name)
       }
       guard registered is Some(target) else { continue }
       guard self.needs_conversion(target, value) else { continue }
@@ -1397,8 +1405,9 @@ pub fn SchemaContext::attached_member(
 ///|
 /// Resolve a dotted name such as `Grid.Row`, written in the XAML namespace `namespace_uri`, to the
 /// attached member `Row` of the type `Grid` of that namespace, the context-free attachable lookup
-/// (design D3, 2F15, 2F21): an attached member of `Grid` or its bases, nearest first. It never
-/// returns an instance member, and the name must have exactly one `.`.
+/// (design D3, 2F15, 2F21): an attached property of `Grid` or its bases, nearest first, and only when
+/// there is none an attached event found the same way. It never returns an instance member or an
+/// instance event, and the name must have exactly one `.`.
 pub fn SchemaContext::resolve_attached_member(
   self : SchemaContext,
   namespace_uri : String,

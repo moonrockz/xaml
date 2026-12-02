@@ -39,8 +39,10 @@ pub struct XamlType {
   key_type : @nodes.XamlTypeName?
   priv members : Map[String, XamlMember]
   priv member_order : ReadOnlyArray[String]
-  /// The attached members that the type and its bases define, nearest first.
+  /// The attached properties that the type and its bases define, nearest first.
   priv attached : Map[String, XamlMember]
+  /// The attached events that the type and its bases define, nearest first.
+  priv attached_events : Map[String, XamlMember]
   /// The static fields of the type and its bases, nearest first.
   priv static_fields : Map[String, XamlStaticMember]
   /// The static properties of the type and its bases, nearest first.
@@ -85,10 +87,14 @@ pub fn XamlType::members(self : XamlType) -> Iter[XamlMember] {
 }
 
 ///|
-/// The attached member `name` that this type or a base type defines, nearest first. An inherited
-/// attached member keeps its declaring type (F13).
+/// The attached member `name` that this type or a base type defines: the attached property found
+/// nearest first, and only when there is none the attached event found the same way (design D3,
+/// 2F21). An inherited attached member keeps its declaring type (F13).
 pub fn XamlType::attached_member(self : XamlType, name : String) -> XamlMember? {
-  self.attached.get(name)
+  match self.attached.get(name) {
+    Some(property) => Some(property)
+    None => self.attached_events.get(name)
+  }
 }
 
 ///|
@@ -167,6 +173,8 @@ priv struct MemberDefinition {
   visibility : SerializationVisibility
   depends_on : Array[String]
   constructor_argument : String?
+  event_adder : EventAdder?
+  paired : Bool
 }
 
 ///|
@@ -377,6 +385,8 @@ pub fn XamlTypeDefinition::add_member(
     visibility,
     depends_on: depends_on.to_owned(),
     constructor_argument,
+    event_adder: None,
+    paired: false,
   })
   self
 }
@@ -415,6 +425,8 @@ pub fn XamlTypeDefinition::add_attached_member(
     visibility,
     depends_on: [],
     constructor_argument: None,
+    event_adder: None,
+    paired: false,
   })
   self
 }

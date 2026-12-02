@@ -274,6 +274,7 @@ pub fn SchemaContext::is_known_namespace(Self, String) -> Bool
 pub fn SchemaContext::lookup_markup_extension(Self, String, String) -> XamlType?
 pub fn SchemaContext::lookup_type(Self, String, String, arity? : Int32) -> XamlType?
 pub fn SchemaContext::lookup_type_in(Self, String, String, arity? : Int32, local_scope? : String) -> XamlType? raise NamespaceError
+pub fn SchemaContext::member_rule(Self, @nodes.XamlMemberName) -> @nodes.MemberRule
 pub fn SchemaContext::member_type_converter(Self, XamlMember) -> TypeConverter?
 pub fn SchemaContext::member_value_serializer(Self, XamlMember) -> ValueSerializer?
 pub fn SchemaContext::preferred_prefix(Self, String) -> String?
@@ -403,15 +404,19 @@ pub struct XamlMember {
   // private fields
 }
 pub fn XamlMember::directive(String, String, value_type? : @nodes.XamlTypeName, item_type? : @nodes.XamlTypeName, allowed_locations? : AllowedLocations) -> Self
+pub fn XamlMember::event_adder(Self) -> ((XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise)?
 pub fn XamlMember::getter(Self) -> ((@nodes.XamlObject) -> @nodes.XamlValue raise)?
 pub fn XamlMember::is_attached(Self) -> Bool
 pub fn XamlMember::is_collection_directive(Self) -> Bool
 pub fn XamlMember::is_directive(Self) -> Bool
+pub fn XamlMember::is_event(Self) -> Bool
 pub fn XamlMember::member_name(Self) -> @nodes.XamlMemberName
+pub fn XamlMember::paired_event(Self) -> Self?
 pub fn XamlMember::save_reader(Self) -> ((@nodes.XamlObject) -> @nodes.XamlValue? raise)?
 pub fn XamlMember::setter(Self) -> ((@nodes.XamlObject, @nodes.XamlValue) -> Unit raise)?
 pub fn XamlMember::should_serialize(Self) -> ((@nodes.XamlObject) -> Bool raise)?
 pub fn XamlMember::type_converter(Self) -> TypeConverter?
+pub fn XamlMember::value_cardinality(Self) -> @nodes.ValueCardinality
 pub fn XamlMember::value_serializer(Self) -> ValueSerializer?
 
 #derive(Eq, Hash, @debug.Debug)
@@ -419,6 +424,8 @@ pub(all) enum XamlMemberKind {
   Property
   Attached
   Directive
+  Event
+  AttachedEvent
 }
 
 #derive(Eq, @debug.Debug)
@@ -503,9 +510,11 @@ pub struct XamlTypeDefinition {
 pub fn XamlTypeDefinition::abstract_type(Self) -> Self
 pub fn XamlTypeDefinition::add_attached_member(Self, String, value_type? : @nodes.XamlTypeName, nullable? : Bool, setter? : (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise, getter? : (@nodes.XamlObject) -> @nodes.XamlValue raise, save_reader? : (@nodes.XamlObject) -> @nodes.XamlValue? raise, type_converter? : TypeConverter, value_serializer? : ValueSerializer, bracket_pairs? : ArrayView[(Char, Char)], default_value? : @nodes.XamlValue, should_serialize? : (@nodes.XamlObject) -> Bool raise, visibility? : SerializationVisibility) -> Self
 pub fn XamlTypeDefinition::add_constructor(Self, ArrayView[XamlParameter], (ReadOnlyArray[@nodes.XamlTypeName], ReadOnlyArray[@nodes.XamlValue]) -> @nodes.XamlValue raise) -> Self
+pub fn XamlTypeDefinition::add_event_member(Self, String, adder~ : (XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise, attached? : Bool) -> Self
 pub fn XamlTypeDefinition::add_factory_method(Self, String, ArrayView[XamlParameter], (ReadOnlyArray[@nodes.XamlTypeName], ReadOnlyArray[@nodes.XamlValue]) -> @nodes.XamlValue raise) -> Self
 pub fn XamlTypeDefinition::add_member(Self, String, value_type? : @nodes.XamlTypeName, nullable? : Bool, setter? : (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise, getter? : (@nodes.XamlObject) -> @nodes.XamlValue raise, save_reader? : (@nodes.XamlObject) -> @nodes.XamlValue? raise, type_converter? : TypeConverter, value_serializer? : ValueSerializer, bracket_pairs? : ArrayView[(Char, Char)], default_value? : @nodes.XamlValue, should_serialize? : (@nodes.XamlObject) -> Bool raise, visibility? : SerializationVisibility, depends_on? : ArrayView[String], constructor_argument? : String) -> Self
 pub fn XamlTypeDefinition::add_namespace(Self, String) -> Self
+pub fn XamlTypeDefinition::add_paired_event_member(Self, String, adder~ : (XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise) -> Self
 pub fn XamlTypeDefinition::add_static_member(Self, String, kind? : StaticMemberKind, value_type? : @nodes.XamlTypeName, value? : @nodes.XamlValue, getter? : () -> @nodes.XamlValue raise) -> Self
 pub fn XamlTypeDefinition::aliased_member(Self, AliasedDirective, String) -> Self
 pub fn XamlTypeDefinition::attached_member_store(Self, (@nodes.XamlObject) -> ReadOnlyArray[(@nodes.XamlMemberName, @nodes.XamlValue)] raise) -> Self
@@ -554,6 +563,8 @@ pub type ConstructorFunction = (ReadOnlyArray[@nodes.XamlTypeName], ReadOnlyArra
 pub type EntryAdder = (@nodes.XamlObject, @nodes.XamlValue, @nodes.XamlValue) -> Unit raise
 
 pub type EntryEnumerator = (@nodes.XamlObject) -> ReadOnlyArray[(@nodes.XamlValue, @nodes.XamlValue)] raise
+
+pub type EventAdder = (XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise
 
 pub type InitializationCallback = (@nodes.XamlObject) -> Unit raise
 

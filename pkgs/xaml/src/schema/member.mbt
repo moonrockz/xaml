@@ -7,6 +7,11 @@ pub(all) enum XamlMemberKind {
   Attached
   /// A member of the XAML language namespace or another namespace, such as `x:Name`.
   Directive
+  /// An event that a type declares, such as `Button.Click`, set through its event adder.
+  Event
+  /// An event that a type defines for other objects, such as `Mouse.Down`, set through its event
+  /// adder.
+  AttachedEvent
 }
 
 ///|
@@ -63,15 +68,28 @@ pub struct XamlMember {
   priv value_serializer : ValueSerializer?
   priv save_reader : SaveReader?
   priv should_serialize : ShouldSerialize?
+  priv event_adder : EventAdder?
+  /// Whether `add_paired_event_member` registered the member.
+  priv paired_registration : Bool
+  /// The other member of a pair, linked when the type is built.
+  priv paired : Ref[XamlMember?]
 }
 
 ///|
-/// The member name that start member nodes carry for this member.
+/// The member name that start member nodes carry for this member: `Member` for properties and
+/// events, `Attached` for attached properties and attached events, and `Directive` only for
+/// directives (design D3).
 pub fn XamlMember::member_name(self : XamlMember) -> @nodes.XamlMemberName {
-  match (self.kind, self.declaring_type) {
-    (Property, Some(owner)) => Member(owner~, name=self.name)
-    (Attached, Some(owner)) => Attached(owner~, name=self.name)
-    _ => Directive(namespace_uri=self.namespace_uri, name=self.name)
+  // Every member other than a directive is registered on a type, so it has a declaring type.
+  let owner = () => {
+    self.declaring_type.unwrap_or(
+      @nodes.XamlTypeName::new(self.namespace_uri, ""),
+    )
+  }
+  match self.kind {
+    Property | Event => Member(owner=owner(), name=self.name)
+    Attached | AttachedEvent => Attached(owner=owner(), name=self.name)
+    Directive => Directive(namespace_uri=self.namespace_uri, name=self.name)
   }
 }
 
@@ -100,8 +118,43 @@ pub fn XamlMember::value_serializer(self : XamlMember) -> ValueSerializer? {
 }
 
 ///|
+/// Whether the member is an attached property or an attached event.
 pub fn XamlMember::is_attached(self : XamlMember) -> Bool {
-  self.kind is Attached
+  self.kind is (Attached | AttachedEvent)
+}
+
+///|
+/// Whether the member is an event or an attached event, which an event adder sets.
+pub fn XamlMember::is_event(self : XamlMember) -> Bool {
+  self.kind is (Event | AttachedEvent)
+}
+
+///|
+/// The event adder of an event member, declared or inherited.
+pub fn XamlMember::event_adder(self : XamlMember) -> EventAdder? {
+  self.event_adder
+}
+
+///|
+/// The other member of a pair that `add_paired_event_member` registered: the attached event for the
+/// event and the event for the attached event, as the type that the member was found on has them.
+/// `None` for every other member, and for one whose partner a derived type replaced.
+pub fn XamlMember::paired_event(self : XamlMember) -> XamlMember? {
+  self.paired.val
+}
+
+///|
+/// How many values, start objects and get objects the member holds in a node stream (design D8):
+/// several for collection directives and event members, whose adder receives every value, and at
+/// most one for every other member.
+pub fn XamlMember::value_cardinality(
+  self : XamlMember,
+) -> @nodes.ValueCardinality {
+  if self.is_collection_directive() || self.is_event() {
+    Several
+  } else {
+    AtMostOne
+  }
 }
 
 ///|
@@ -150,5 +203,8 @@ pub fn XamlMember::directive(
     value_serializer: None,
     save_reader: None,
     should_serialize: None,
+    event_adder: None,
+    paired_registration: false,
+    paired: Ref(None),
   }
 }

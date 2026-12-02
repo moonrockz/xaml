@@ -177,6 +177,11 @@ fn XamlType::close(self : XamlType, name : @nodes.XamlTypeName) -> XamlType {
   for member_name, entry in self.attached {
     attached[member_name] = entry.substitute(arguments)
   }
+  let attached_events = Map([])
+  for member_name, entry in self.attached_events {
+    attached_events[member_name] = entry.substitute(arguments)
+  }
+  link_pairs(members, attached_events)
   let close_static = (fields : Map[String, XamlStaticMember]) => {
     let closed = Map([])
     for member_name, entry in fields {
@@ -201,6 +206,7 @@ fn XamlType::close(self : XamlType, name : @nodes.XamlTypeName) -> XamlType {
     base_type: self.base_type.map(t => substitute(t, arguments)),
     members,
     attached,
+    attached_events,
     item_type: self.item_type.map(t => substitute(t, arguments)),
     key_type: self.key_type.map(t => substitute(t, arguments)),
     static_fields: close_static(self.static_fields),
