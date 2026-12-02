@@ -4,9 +4,9 @@ XAML for MoonBit: XAML node streams, a schema context of registered types, and r
 that load and save object graphs.
 
 **Status:** in development and unpublished. `nodes` and `schema` are implemented. `reader` has a XAML
-text reader, which does not handle markup compatibility yet. The object reader, `writer` and the
-`parse`, `load` and `save` entry points of the root package do not exist yet. The rest of the
-`add-xaml-foundation` change in `openspec/changes/` adds all of these.
+text reader, which does not handle markup compatibility yet, and `writer` has a XAML text writer. The
+object reader, the object writer and the `parse`, `load` and `save` entry points of the root package do
+not exist yet. The rest of the `add-xaml-foundation` change in `openspec/changes/` adds all of these.
 
 The module depends on `Milky2018/xml`, which reads the XML. It does not depend on dependency objects:
 those are the separate module `moonrockz/dependency-object`, and the
@@ -17,7 +17,7 @@ those are the separate module `moonrockz/dependency-object`, and the
 | `moonrockz/xaml/nodes` | XAML node stream values, the reader and writer contracts, `transfer` and the balance rules |
 | `moonrockz/xaml/schema` | XAML schema context: registered types, members, directives, namespaces, type converters and value serializers |
 | `moonrockz/xaml/reader` | XAML readers: a [XAML text reader](src/reader/README.mbt.md) with diagnostics; an object reader (planned) |
-| `moonrockz/xaml/writer` | XAML writers: a XAML text writer and an object writer that constructs objects (planned) |
+| `moonrockz/xaml/writer` | XAML writers: a [XAML text writer](src/writer/README.mbt.md); an object writer that constructs objects (planned) |
 | `moonrockz/xaml` | `version()`; `parse`, `load` and `save` (planned) |
 
 ## The model
