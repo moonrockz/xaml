@@ -144,8 +144,7 @@ If no string-accepting content member applies, nothing has forced construction a
 converter, the reader SHALL emit the normalized text, or the `xml:space`-preserved text, as
 `x:_Initialization`. `<T></T>` with no content, a type converter and no zero-parameter constructor SHALL
 get `x:_Initialization` `""`; `<T/>` SHALL NOT, and neither SHALL a type without a converter, as
-System.Xaml `XamlPullParser` does. Primitive value types and `x:Object` have zero-parameter
-constructors.
+System.Xaml `XamlPullParser` does.
 
 #### Scenario: Primitive element
 - **WHEN** `<x:Int32>5</x:Int32>` is read
@@ -160,8 +159,8 @@ constructors.
 - **THEN** the `x:_Initialization` value is `" 1 2 "`
 
 #### Scenario: Empty element forms
-- **WHEN** `<local:Point></local:Point>`, `<local:Point/>` and `<x:Int32></x:Int32>` are read
-- **THEN** the first has `x:_Initialization` with `""`, and the second and third have no `x:_Initialization` member
+- **WHEN** `<local:Point></local:Point>`, `<local:Point/>`, `<x:Int32></x:Int32>` and `<x:Object></x:Object>` are read, and primitive value types and `x:Object` have zero-parameter constructors
+- **THEN** the first has `x:_Initialization` with `""`, and the others have no `x:_Initialization` member
 
 #### Scenario: Empty element without a converter
 - **WHEN** `<local:Size></local:Size>` is read and `Size` has no type converter and no zero-parameter constructor

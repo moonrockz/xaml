@@ -413,6 +413,7 @@ test "empty element forms with a type converter" {
   )
   assert_eq(tree("<local:Point/>"), "local:Point")
   assert_eq(tree("<x:Int32></x:Int32>"), "x:Int32")
+  assert_eq(tree("<x:Object></x:Object>"), "x:Object")
   assert_eq(tree("<x:Int32/>"), "x:Int32")
   // A property element is content.
   assert_eq(
