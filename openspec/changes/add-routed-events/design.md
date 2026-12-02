@@ -265,7 +265,7 @@ handler toggles `Width` between 0 and 1, and every effective change of `Width` r
 synchronously. The shared guard fails at the configured depth and the error reaches the first caller.
 After the failure the fixture disables its recursive branch and raises `Click` through a finite
 sequence that reaches exactly `nesting_limit`, which succeeds on all four targets (review item 2R14),
-so the guard's depth was restored. The provisional limit of 256 is calibrated against both event-only
+so the guard's depth was restored. The limit of 128 was measured for changes of properties only and is checked against both event-only
 and mixed recursion on all four targets (task 2.3).
 
 ### D8. Class handlers (Owner)
