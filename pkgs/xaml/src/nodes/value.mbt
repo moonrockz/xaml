@@ -207,7 +207,8 @@ pub struct XamlObject {
 
 ///|
 pub impl Eq for XamlObject with fn equal(self, other) {
-  self.type_name == other.type_name && (self.same_as)(other)
+  // A search through many objects mostly compares different ones, which the object tells faster than the name.
+  (self.same_as)(other) && self.type_name == other.type_name
 }
 
 ///|

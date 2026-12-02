@@ -91,7 +91,7 @@ name the value and its source span when available, else the node index.
 
 #### Scenario: Empty reference
 - **WHEN** `<Label Target="{x:Reference}"/>` is loaded
-- **THEN** loading fails with an error that names `x:Reference` and covers the `Target` value
+- **THEN** loading fails with an error that names `Reference` and covers `{x:Reference`
 
 ### Requirement: Nested name scopes
 
@@ -230,7 +230,7 @@ an error that names the extension types and states the cycle, as `ThrowProvideVa
 
 #### Scenario: Two arrays in a cycle
 - **WHEN** the `Tag` of the `Label` named `a` holds an `x:Array` with a reference to `b`, and the `Tag` of the `Label` named `b` holds an `x:Array` with a reference to `a`
-- **THEN** loading fails with an error that names `x:Array` and states the cycle, and no `Tag` is set
+- **THEN** loading fails with an error that names `ArrayExtension`, the type of `x:Array`, and states the cycle, and no `Tag` is set
 
 #### Scenario: Array that refers to an ancestor
 - **WHEN** the `Tag` of a `Label` inside the root `Panel` named `root` holds an `x:Array` with a reference to `root`
@@ -239,17 +239,17 @@ an error that names the extension types and states the cycle, as `ThrowProvideVa
 ### Requirement: Unresolved references
 
 Direct references whose names are not registered in their scope chain when the load ends SHALL fail
-the load with one error that names each such name with the source span of its reference, or its node
+the load with one error that names each such name with the line and column of its reference, or its node
 index when there is no span, as System.Xaml reports `UnresolvedForwardReferences`, before
-initialization completes.
+initialization completes. The error SHALL cover the first of these references.
 
 #### Scenario: Missing name
 - **WHEN** `<Label Target="{x:Reference nobody}"/>` is loaded and no object is named `nobody`
-- **THEN** loading fails with an error that names `nobody` and covers the `Target` value
+- **THEN** loading fails with an error that names `nobody` and covers `{x:Reference`
 
 #### Scenario: Two missing names
 - **WHEN** a panel contains `<Label Target="{x:Reference a}"/>` and `<Label Target="{x:Reference b}"/>` and neither name exists
-- **THEN** loading fails with one error that names `a` and `b`, each with the range of its reference
+- **THEN** loading fails with one error that names `a` and `b`, each with the line and column of its reference, and covers `{x:Reference` of `a`
 
 ### Requirement: Name resolver for extensions
 

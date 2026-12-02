@@ -257,7 +257,7 @@ test "load an object" {
 | Constructor or factory method | At the first member that is not a construction directive, `x:Key`, `xml:space` or an `x:Uid` without an alias, else at the end of the object |
 | Begin callback | Right after it. Objects from initialization text have none |
 | Assignment to the parent | At the end of the object, or after the begin callback when its type is usable during initialization. Dictionary entries and markup extensions are never early |
-| End callback | After the assignment. A markup extension has it before it gives its value |
+| End callback | After the assignment, when the members and items are complete. A markup extension has it before it gives its value |
 
 - The constructor is the one without parameters, the one that the types of the `x:Arguments` values select, or,
   for a markup extension in braces, the one with the number of its positional parameters. `x:FactoryMethod`
@@ -323,7 +323,8 @@ test "an error with its place" {
 
 The rest of the `add-xaml-foundation` change in `openspec/changes/` adds these:
 
-- `x:Reference` is an error.
+- Markup extensions and converters can wait for names only as `x:Reference` does, with a token for one name that
+  is assigned directly.
 - `x:Class` and `xml:base` are accepted and not checked or used, and no root object can be given.
 - The service context of converters and markup extensions has the prefixes and the names of types. The target
   object and member, the parents, the root object and the base URI are missing.

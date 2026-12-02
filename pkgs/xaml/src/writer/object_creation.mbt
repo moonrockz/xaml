@@ -18,16 +18,19 @@ fn XamlObjectWriter::create(
   object.initialize(object.runtime.begin_init(), "begin")
   if object.type_.is_usable_during_initialization() &&
     !object.runtime.is_markup_extension() &&
-    !self.is_dictionary_entry() {
+    !self.is_dictionary_entry(self.objects.length() - 1) {
     self.deliver(object, instance)
     object.is_assigned = true
   }
 }
 
 ///|
-/// Whether the innermost object is an item of a dictionary.
-fn XamlObjectWriter::is_dictionary_entry(self : XamlObjectWriter) -> Bool {
-  self.objects.get(self.objects.length() - 2)
+/// Whether the open object `index` is an item of a dictionary.
+fn XamlObjectWriter::is_dictionary_entry(
+  self : XamlObjectWriter,
+  index : Int32,
+) -> Bool {
+  self.objects.get(index - 1)
   is Some({ open_member: Some({ role: Items, .. }), type_, .. }) &&
   type_.is_dictionary()
 }
@@ -153,6 +156,7 @@ fn XamlObjectWriter::positional_arguments(
         self.convert_to(object, parameter_type, entry.value, entry.site, what)
       _ => entry.value
     }
+    self.check_is_complete(object, target, value, entry.site)
     if !self.types.context.accepts(
         parameter.type_name,
         value,

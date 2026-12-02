@@ -17,6 +17,17 @@ pub struct XamlObjectWriter {
   priv objects : Array[ObjectFrame]
   /// The name scopes of the document, the root scope first.
   priv scopes : Array[Scope]
+  /// The references that had to wait, in document order.
+  priv references : Array[Reference]
+  /// The objects that had to wait at their end node.
+  priv unfinished : Array[ObjectFrame]
+  priv queues : Queues
+  /// What objects that are complete now lead to. It is empty between nodes.
+  priv work : Array[Work]
+  /// Whether the root has ended, so that no name comes any more.
+  priv mut is_ending : Bool
+  /// Whether `close` writes the end nodes that are missing.
+  priv mut is_closing : Bool
   /// How many objects are open in a member that the writer skips. They are not in `objects`.
   priv mut skipped : Int32
   /// The namespaces for the next object, once a declaration came before it.
@@ -43,6 +54,12 @@ pub fn XamlObjectWriter::new(
     }),
     objects: [],
     scopes: [],
+    references: [],
+    unfinished: [],
+    queues: { hashed: Map([]), unhashed: [], },
+    work: [],
+    is_ending: false,
+    is_closing: false,
     skipped: 0,
     declared: None,
     span: None,
@@ -99,8 +116,10 @@ pub impl @nodes.XamlWriter for XamlObjectWriter with fn write_node(self, node) {
 }
 
 ///|
-/// Complete the open members and objects, innermost first, as System.Xaml `XamlObjectWriter.Dispose` does.
+/// Complete the open members and objects, innermost first, as System.Xaml `XamlObjectWriter.Dispose` does. That
+/// does not set references that still wait, and reports no names that are missing.
 pub impl @nodes.XamlWriter for XamlObjectWriter with fn close(self) {
+  self.is_closing = true
   for node in self.validator.closing_nodes() {
     @nodes.XamlWriter::write_node(self, node)
   }
@@ -151,7 +170,11 @@ fn XamlObjectWriter::add(
           Event(_, nodes) => nodes.push((node, site.span))
           Items => self.add_item(object, None, value, site)
           Ignored => ()
-          _ => target.values.push(self.node_value(object, target, value, site))
+          _ => {
+            let entry = self.node_value(object, target, value, site)
+            self.check_is_complete(object, target, entry.value, site)
+            target.values.push(entry)
+          }
         }
       }
     EndMember =>
@@ -160,7 +183,7 @@ fn XamlObjectWriter::add(
         self.end_member(object, target)
         object.open_member = None
       }
-    EndObject => {
+    EndObject =>
       if self.objects.last() is Some(object) {
         self.end_object(object)
         if self.objects.length() == 1 {
@@ -168,9 +191,12 @@ fn XamlObjectWriter::add(
             error => raise object.start.error(@schema.error_message(error))
           }
         }
+        ignore(self.objects.pop())
+        self.leave_stack(object)
+        if self.objects.is_empty() && !self.is_closing {
+          self.complete_references()
+        }
       }
-      ignore(self.objects.pop())
-    }
   }
 }
 
@@ -219,6 +245,7 @@ fn XamlObjectWriter::push_object(
     site,
     self.next_namespaces(),
     self.scope_index(type_, parent),
+    self.references.length(),
   )
   self.objects.push(object)
   object
@@ -283,6 +310,10 @@ fn XamlObjectWriter::start_member(
     role,
     site,
     naming: object.naming(name, target),
+    queue: match (role, object.instance) {
+      (Items, Some(Object(instance))) => self.queues.find(instance)
+      _ => None
+    },
     values: [],
   })
 }
@@ -301,12 +332,14 @@ fn XamlObjectWriter::end_member(
         } else {
           value
         }
-        self.set_member(object, definition, target.site, converted, site)
-        match target.naming {
-          No => ()
-          Text => self.register_name(object, value, site)
-          Converted => self.register_name(object, converted, site)
-        }
+        self.set_property(
+          object,
+          target,
+          definition,
+          converted,
+          site,
+          text=value,
+        )
       }
     Name =>
       if target.values is [{ value, site, .. }] {
@@ -321,13 +354,12 @@ fn XamlObjectWriter::end_member(
       )
     Key =>
       if target.values is [{ value, site, is_raw, }] {
-        object.key = Some(
-          if is_raw && value is String(_) {
-            self.convert_key(object, value, site)
-          } else {
-            value
-          },
-        )
+        let key = if is_raw && value is String(_) {
+          self.convert_key(object, value, site)
+        } else {
+          value
+        }
+        self.set_key(object, key, site)
       }
     Arguments =>
       object.arguments = Some(Bound(values_of(target.values), target.site))
@@ -346,27 +378,36 @@ fn XamlObjectWriter::end_member(
       if target.values is [{ value, site, .. }] {
         self.create_from_value(object, value, site)
       }
-    Items | Ignored => ()
+    Items =>
+      // An open queue belongs to a collection that this one is in. It cannot wait for its own content.
+      if target.queue is Some(queue) && !queue.is_complete && !queue.is_open {
+        object.wait_for(queue)
+      }
+    Ignored => ()
   }
 }
 
 ///|
 /// Create the object when no member did, give it to the member that holds it and end its initialization. A
-/// markup extension ends its initialization first, and the member gets its value.
+/// markup extension ends its initialization first, and the member gets its value. An object that waits ends
+/// later, and the member gets the value of a markup extension only then.
 fn XamlObjectWriter::end_object(
   self : XamlObjectWriter,
   object : ObjectFrame,
 ) -> Unit raise @nodes.XamlWriteError {
-  if object.retrieved_from is Some(_) {
-    return
-  }
-  if object.instance is None {
+  let is_own = object.retrieved_from is None
+  if is_own && object.instance is None {
     self.create(object)
   }
-  let end_init = object.runtime.end_init()
-  match object.instance {
-    Some(Object(extension)) if object.type_.is_markup_extension() => {
-      object.initialize(end_init, "end")
+  let waits = object.pending > 0
+  let is_extension = is_own &&
+    object.type_.is_markup_extension() &&
+    object.instance is Some(Object(_))
+  if is_extension && waits {
+    object.place = Some(self.place_of(object))
+  } else if is_extension {
+    self.finish(object)
+    if object.instance is Some(Object(extension)) {
       let value = self.provide_value(
         object,
         extension,
@@ -375,13 +416,21 @@ fn XamlObjectWriter::end_object(
       )
       self.deliver(object, value)
     }
-    Some(value) => {
+  } else {
+    if object.instance is Some(value) && is_own {
       if !object.is_assigned {
         self.deliver(object, value)
+      } else if self.objects.get(self.objects.length() - 2)
+        is Some({ open_member: Some(target), .. } as parent) {
+        self.check_is_complete(parent, target, value, object.start, object~)
       }
-      object.initialize(end_init, "end")
     }
-    None => ()
+    if !waits {
+      self.finish(object)
+    }
+  }
+  if waits && self.holder_of_innermost(is_extension~) is Some(holder) {
+    holder.wait_for(object)
   }
 }
 
@@ -395,20 +444,42 @@ fn XamlObjectWriter::deliver(
 ) -> Unit raise @nodes.XamlWriteError {
   let site = object.start
   match self.objects.get(self.objects.length() - 2) {
-    None => self.result = Some(value)
+    None => self.put(object, Result, value, site)
     Some({ open_member: Some(target), .. } as parent) =>
       match target.role {
-        Property(definition) => {
-          self.set_member(parent, definition, target.site, value, site)
-          if !(target.naming is No) {
-            self.register_name(parent, value, site)
-          }
-        }
+        Property(definition) =>
+          self.set_property(parent, target, definition, value, site, text=value)
         Items => self.add_item(parent, Some(object), value, site)
-        _ => target.values.push({ value, site, is_raw: false, })
+        _ => {
+          self.check_is_complete(parent, target, value, site, object~)
+          target.values.push({ value, site, is_raw: false, })
+        }
       }
     // An object is always in a member.
     Some(_) => ()
+  }
+}
+
+///|
+/// Set the open member `target` of `object` to `value`, which the node of `site` gives, and register the name when
+/// the member names the object. `text` is the value in the stream.
+fn XamlObjectWriter::set_property(
+  self : XamlObjectWriter,
+  object : ObjectFrame,
+  target : MemberFrame,
+  definition : @schema.XamlMember,
+  value : @nodes.XamlValue,
+  site : Site,
+  text~ : @nodes.XamlValue,
+) -> Unit raise @nodes.XamlWriteError {
+  self.check_is_complete(object, target, value, site)
+  self.put(object, Member(definition, target.site), value, site)
+  match target.naming {
+    Text => self.register_name(object, text, site)
+    // A member that waits for its value does not name the object later, as in System.Xaml.
+    Converted if fixup_of(value) is None =>
+      self.register_name(object, value, site)
+    _ => ()
   }
 }
 
@@ -421,6 +492,7 @@ fn XamlObjectWriter::services(
   let names = self.names(object)
   @schema.ServiceContext::for_load(
     self.types.context,
+    name_resolver=self.name_resolver(object.scope),
     resolve_prefix=names.namespace_of,
     prefixes=() => {
       ReadOnlyArray::from_array(

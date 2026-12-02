@@ -15,6 +15,15 @@ fn Site::error(self : Site, message : String) -> @nodes.XamlWriteError {
 }
 
 ///|
+/// Where the node is, for an error about several nodes.
+fn Site::position(self : Site) -> String {
+  match self.span {
+    Some(span) => "line \{span.start.line}, column \{span.start.column}"
+    None => "node \{self.index}"
+  }
+}
+
+///|
 /// The namespace URIs of the prefixes in scope. The map is immutable, so every object keeps its own.
 type Namespaces = @sorted_map.SortedMap[String, String]
 
@@ -41,14 +50,40 @@ priv struct ObjectFrame {
   mut is_assigned : Bool
   /// The member whose getter gave the instance of a get object.
   mut retrieved_from : @schema.XamlMember?
-  /// The value of `x:Key`, which can be `Null`.
-  mut key : @nodes.XamlValue?
+  key : ItemKey
   mut arguments : ConstructorArguments?
   /// The text of `x:FactoryMethod` and where it is.
   mut factory_method : (String, Site)?
   mut open_member : MemberFrame?
   /// The members that `x:Name`, `x:Uid` and `xml:lang` stand for and that the object already has.
   aliased : Array[@nodes.XamlMemberName]
+  /// The registered name with the index of its scope.
+  mut name : (Int32, String)?
+  /// Whether the object is on the stack.
+  mut is_open : Bool
+  /// Whether the object is off the stack and has ended.
+  mut is_complete : Bool
+  /// How many references and unfinished objects must come before the end.
+  mut pending : Int32
+  /// The objects that wait for this one.
+  waiters : Array[ObjectFrame]
+  /// The adds to this collection that wait, in document order.
+  adds : Array[PendingAdd]
+  /// Where the value of this extension goes, when it comes after the end node.
+  mut place : Place?
+  /// How many references there were before the object, so that the later ones are in it.
+  first_reference : Int32
+  /// The position of this collection in `Queues::unhashed`.
+  mut queue_index : Int32
+  /// The node of the end in the order of the last ends.
+  mut node : Int32
+}
+
+///|
+/// The value of `x:Key`, which can be `Null`. The item has it, and the add that waits for it.
+priv struct ItemKey {
+  mut value : @nodes.XamlValue?
+  mut is_pending : Bool
 }
 
 ///|
@@ -57,6 +92,7 @@ fn ObjectFrame::new(
   start : Site,
   namespaces : Namespaces,
   scope : Int32,
+  first_reference : Int32,
 ) -> ObjectFrame {
   {
     type_,
@@ -68,11 +104,21 @@ fn ObjectFrame::new(
     is_from_text: false,
     is_assigned: false,
     retrieved_from: None,
-    key: None,
+    key: { value: None, is_pending: false, },
     arguments: None,
     factory_method: None,
     open_member: None,
     aliased: [],
+    name: None,
+    is_open: true,
+    is_complete: false,
+    pending: 0,
+    waiters: [],
+    adds: [],
+    place: None,
+    first_reference,
+    queue_index: 0,
+    node: 0,
   }
 }
 
@@ -134,6 +180,8 @@ priv struct MemberFrame {
   role : MemberRole
   site : Site
   naming : Naming
+  /// The collection with earlier adds of the same object that are queued.
+  queue : ObjectFrame?
   /// The values of the member that wait for its end. An object goes to a property at its own end.
   values : Array[MemberValue]
 }

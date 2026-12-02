@@ -780,7 +780,25 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   that wait for their values are a cycle and fail (`GetRemainingObjectDependencies`,
   `ThrowProvideValueCycle`, checked with .NET 10). An array with a reference to its own ancestor is one.
   For objects that wait for each other without extensions, System.Xaml starts its walk of the remaining
-  end callbacks "at an arbitrary point"; this module starts at the first object in document order.
+  end callbacks "at an arbitrary point"; this module starts at the object with the first remaining
+  reference in document order and, as System.Xaml, takes the last need of each object first. It also assigns
+  the remaining direct references in document order, where System.Xaml groups them by name. The documents of
+  a generator gave the same errors and the same calls in both, in another order only after the document.
+- Queued adds: an add waits behind earlier ones of the same collection object, also one that another
+  member returned. The value of an extension keeps the position of its item. The items of a collection object
+  that does not wait are added at once. System.Xaml fails in these cases, with a `KeyNotFoundException`, an
+  `ArgumentOutOfRangeException` or an `ArgumentException`, or adds later items first (checked with .NET 10).
+  A queued item that is itself an extension is added as it is, as `ExecutePendingAdds` does
+  (`XamlObjectWriter.cs:2641-2690`). Collections with queued adds are found by key and hash, and linearly
+  when the key of their type has no hash.
+- A key that waits delays the dictionary and not its item (`Logic_PendKeyFixupToken`,
+  `Logic_DeferProvideValue`, `XamlObjectWriter.cs:1499-1513`). A key that no dictionary takes is dropped with
+  its reference. `x:Name` and `x:Uid` accept no reference that waits, and an alias member that gets its
+  text late does not register it.
+- When `close` writes the missing end nodes of a stream, references that still wait are not set, missing names are
+  not reported, and the objects that wait have no end callback, because `Dispose` skips
+  `CompleteNameReferences` (`XamlObjectWriter.cs:563, 957`, checked with .NET 10). `transfer` reports such a
+  stream before it closes the writer.
 - At the end of the document the writer marks name resolution complete, assigns the remaining
   direct tokens whose names are registered, and calls the remaining extensions once more; in that
   call a token request returns nothing, so the extension resolves or fails (`CompleteNameReferences`,

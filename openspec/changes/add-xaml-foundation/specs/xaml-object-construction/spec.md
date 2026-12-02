@@ -308,8 +308,8 @@ assigned early. Objects created from initialization text SHALL skip early assign
 ### Requirement: Pending adds
 
 An add SHALL wait while its item, its key or their descendants hold unresolved references, and later
-adds to the same collection SHALL queue behind it in document order. A child MAY finish initialization
-before its parent replays a queued add.
+adds to the same collection SHALL queue behind it in document order, also when another member gives that
+collection. A child MAY finish initialization before its parent replays a queued add.
 
 #### Scenario: Implicit key waiting for a forward reference
 - **WHEN** a dictionary holds `<local:Tagged Ref="{x:Reference later}"/>` whose `x:Key` alias `Ref` gives its key, then `<x:String x:Key="b">b</x:String>`, and `<Button x:Name="later"/>` follows the dictionary
@@ -322,6 +322,10 @@ before its parent replays a queued add.
 #### Scenario: Dictionary value waiting for a forward reference
 - **WHEN** a dictionary holds `<x:Reference x:Key="a" Name="later"/>`, then `<x:String x:Key="b">b</x:String>`, and `<Button x:Name="later"/>` follows the dictionary
 - **THEN** both entries are added after `later` resolves, first the `Button` under `"a"`
+
+#### Scenario: One collection of two members
+- **WHEN** the members `First` and `Second` of a root return the same collection, `First` holds `<x:Reference Name="later"/>`, `Second` holds `<x:String>b</x:String>`, and `<Button x:Name="later"/>` follows
+- **THEN** the items are the `Button` and then `"b"`
 
 ### Requirement: Initialization callbacks
 

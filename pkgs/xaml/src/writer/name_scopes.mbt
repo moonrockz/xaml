@@ -55,6 +55,12 @@ priv struct Scope {
   type_ : @schema.XamlType
   /// The operations, once there is an object to use them on.
   mut operations : LoadedNameScope?
+  /// The objects that this load named in the scope.
+  names : Map[String, ObjectFrame]
+  /// The references that wait for an object of this scope or, when its names are closed, of an enclosing one.
+  waiting : Map[String, Array[Reference]]
+  /// Whether the object that has the scope is off the stack.
+  mut is_closed : Bool
 }
 
 ///|
@@ -67,7 +73,14 @@ fn XamlObjectWriter::scope_index(
   match parent {
     Some(parent) if !type_.is_name_scope() => parent
     _ => {
-      self.scopes.push({ parent, type_, operations: None, })
+      self.scopes.push({
+        parent,
+        type_,
+        operations: None,
+        names: Map([]),
+        waiting: Map([]),
+        is_closed: false,
+      })
       self.scopes.length() - 1
     }
   }
@@ -226,4 +239,6 @@ fn XamlObjectWriter::register_name(
   operations.register(name, instance) catch {
     error => raise failed(error)
   }
+  self.scopes[index].names[name] = object
+  object.name = Some((index, name))
 }
