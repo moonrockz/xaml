@@ -192,7 +192,11 @@ test "nodes before a compatibility error" {
   assert_true(
     nodes.iter().any(entry => entry.0 == StartObject(ui_type("Button"))),
   )
-  assert_eq(diagnostics.map(d => d.code), ["malformed-alternate-content"])
+  assert_eq(diagnostics.map(d => (d.code, d.message)), [
+    (
+      "malformed-alternate-content", "mc:Fallback is valid only in AlternateContent",
+    ),
+  ])
 }
 
 ///|
@@ -634,10 +638,14 @@ test "removed root element" {
   )
   let root = "<d:Group\{marked_declarations} mc:Ignorable=\"d\" mc:ProcessContent=\"d:Group\">"
   for content in ["", " ", "<d:Note/>", "<d:Group/>"] {
-    expect_marked_error(wrapped(content), "missing-root", root, names=[])
+    expect_marked_error(wrapped(content), "missing-root", root, names=[
+      "removes every object",
+    ])
   }
   let skipped = "<d:Note mc:Ignorable=\"d\"/>"
-  expect_marked_error(skipped, "missing-root", marked(skipped), names=[])
+  expect_marked_error(skipped, "missing-root", marked(skipped), names=[
+    "removes every object",
+  ])
   for content in ["text", "text<Button>a</Button>"] {
     expect_marked_error(wrapped(content), "missing-root", "text", names=[])
   }

@@ -33,6 +33,14 @@ fn conversion_context(trace : Array[String]) -> @schema.SchemaContext raise {
     guard text == "one" else { raise @schema.ValueError("not one") }
     Int(1)
   })
+  let wide = @schema.TypeConverter::from_text((_, text) => {
+    guard text == "wide" else { raise @schema.ValueError("not wide") }
+    Double(10)
+  })
+  let span = @schema.TypeConverter::from_text((_, text) => {
+    guard text == "all" else { raise @schema.ValueError("not all") }
+    Int(-1)
+  })
   let from_point = @schema.TypeConverter::new(
     convert_from=(_, _) => String("converted"),
     can_convert_from=(_, source) => source == local_type("Point"),
@@ -52,6 +60,7 @@ fn conversion_context(trace : Array[String]) -> @schema.SchemaContext raise {
   for
     entry in [
       ("One", @schema.object_type, one),
+      ("Margin", @schema.double_type, wide),
       ("Declined", @schema.object_type, textless_converter),
       ("Size", local_type("Point"), textless_converter),
       ("FromPoint", @schema.object_type, from_point),
@@ -71,6 +80,12 @@ fn conversion_context(trace : Array[String]) -> @schema.SchemaContext raise {
     probe,
     recorded_type(trace, local_type("Point"), type_converter=point_converter),
     recorded_type(trace, local_type("Plain")),
+    @schema.XamlTypeDefinition::new("urn:ui", "Grid").add_attached_member(
+      "Span",
+      value_type=@schema.int32_type,
+      type_converter=span,
+      setter=recorded_setter("Grid.Span"),
+    ),
     @schema.XamlTypeDefinition::new("urn:local", "Edges").enumeration(Int32, [
       ("Left", 1L),
     ]),
@@ -94,7 +109,7 @@ test "conversion failure" {
   expect_load_error(
     context,
     "<Probe Width=\"wide\"/>",
-    ["Width", "\"wide\"", "{urn:ui}Probe"],
+    ["Width", "\"wide\"", "{urn:ui}Probe", "\"wide\" is not a valid x:Double"],
     "wide",
   )
   assert_eq(trace, ["new Probe"])
@@ -126,6 +141,13 @@ test "member converter on an object member" {
   let trace = []
   ignore(load(conversion_context(trace), "<Probe One=\"one\"/>"))
   assert_eq(trace, ["new Probe", "Probe.One = Int32 1"])
+  // It comes before the converter of the value type.
+  trace.clear()
+  let text = "<Probe Margin=\"wide\" Grid.Span=\"all\"/>"
+  ignore(load(conversion_context(trace), text))
+  assert_eq(trace, [
+    "new Probe", "Probe.Margin = Double 10", "Probe.Grid.Span = Int32 -1",
+  ])
 }
 
 ///|

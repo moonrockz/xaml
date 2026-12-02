@@ -243,6 +243,20 @@ test "late construction directives" {
       [name, "{urn:ui}Thickness"],
     )
   }
+  // The text reader keeps the directive after a property element.
+  let context = context_of([
+    recorded_type([], local_type("Brush")),
+    recorded_type([], ui("Pen"), members=[("Brush", local_type("Brush"))]).add_constructor(
+      [@schema.XamlParameter::new("thickness", @schema.double_type)],
+      (_, _) => Null,
+    ),
+  ])
+  expect_load_error(
+    context,
+    "<Pen><Pen.Brush><local:Brush/></Pen.Brush><x:Arguments><x:Double>1</x:Double></x:Arguments></Pen>",
+    ["Arguments", "{urn:ui}Pen"],
+    "<x:Arguments>",
+  )
 }
 
 ///|

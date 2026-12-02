@@ -184,14 +184,21 @@ test "empty initialization text" {
     "<local:Point></local:Point>",
   )
   let list = local_type("StringList")
+  let output = written(
+    object(list, [directive("_Items", [object(@schema.string_type, empty)])]),
+  )
   inspect(
-    written(
-      object(list, [directive("_Items", [object(@schema.string_type, empty)])]),
-    ),
+    output,
     content=(
       #|<local:StringList><x:String></x:String></local:StringList>
     ),
   )
+  let trace = []
+  let context = context_of([
+    recorded_list(trace, list, item=@schema.string_type),
+  ])
+  ignore(load(context, output))
+  assert_eq(trace, ["new StringList", "StringList adds \"\""])
   // `Button` has a zero-parameter constructor, so the reader gives a `Button` without members.
   expect_failure([..standard, ..object(button, empty)], 5, ["initialization"])
 }

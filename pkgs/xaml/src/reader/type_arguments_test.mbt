@@ -128,14 +128,14 @@ test "a type argument without a default namespace" {
           "Button(u:List(Button), x:String)", "{}Button(local:List({}Button), x:String)",
         ),
       ] {
-      let text = document_tree(
-        "<u:List \{declarations} \{x} x:TypeArguments=\"\{argument.0}\"/>",
-        generic_context(),
-      )
+      let text = "<u:List \{declarations} \{x} x:TypeArguments=\"\{argument.0}\"/>"
+      let tree = document_tree(text, generic_context())
       assert_eq(
-        text.split("\n").last().unwrap_or(""),
+        tree.split("\n").last().unwrap_or(""),
         "local:List(\{argument.1})",
       )
+      let name = @nodes.XamlTypeName::new("", "Button")
+      expect_unknown_type(text, generic_context(), name, text)
     }
   }
 }

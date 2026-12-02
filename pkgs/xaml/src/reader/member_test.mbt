@@ -257,6 +257,18 @@ test "a member set as an attribute and as an element" {
 
 ///|
 test "unknown members" {
+  let writer = @nodes.NodeListWriter::new()
+  let text = "<Button xmlns=\"urn:ui\" Colour=\"Red\"/>"
+  @nodes.transfer(@reader.XamlTextReader::new(text, fixture_context()), writer)
+  guard writer.nodes() is Some(nodes) else { fail("no node list") }
+  assert_eq(nodes.iter().collect(), [
+    NamespaceDeclaration(prefix="", namespace_uri="urn:ui"),
+    StartObject(ui_type("Button")),
+    StartMember(Member(owner=ui_type("Button"), name="Colour")),
+    Value(String("Red")),
+    EndMember,
+    EndObject,
+  ])
   assert_eq(
     tree("<Button Colour=\"Red\"/>"),
     (

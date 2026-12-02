@@ -16,6 +16,31 @@ fn document_tree(
 }
 
 ///|
+/// Check that loading `text` fails for the type `name`, which is not registered, with an error that covers `place`.
+fn expect_unknown_type(
+  text : String,
+  context : @schema.SchemaContext,
+  name : @nodes.XamlTypeName,
+  place : String,
+  local_scope? : String,
+) -> Unit raise {
+  let reader = @reader.XamlTextReader::new(text, context, local_scope?)
+  let writer = @writer.XamlObjectWriter::new(context)
+  let error = try @nodes.transfer(reader, writer) catch {
+    error => error
+  } noraise {
+    _ => fail("\{text} loads")
+  }
+  guard error is InvalidNode(message~, span=Some(span), ..) else {
+    fail(error.message())
+  }
+  assert_true(
+    message.has_prefix("unknown type ") && message.contains("\{name}"),
+  )
+  assert_eq(covered(text, span), place)
+}
+
+///|
 /// `Gauge` and `Dial` of `MyApp.Controls` in the scopes that `gauges` and `dials` name.
 fn controls_context(
   gauges~ : Array[String],
@@ -148,17 +173,14 @@ test "two scopes with one CLR namespace" {
 ///|
 test "unregistered assembly qualifier" {
   let context = controls_context(gauges=["MyApp", "Vendor"])
+  let uri = "clr-namespace:MyApp.Controls;assembly=Other"
+  let text = "<v:Gauge xmlns:v=\"\{uri}\"/>"
   assert_eq(
-    document_tree(
-      "<v:Gauge xmlns:v=\"clr-namespace:MyApp.Controls;assembly=Other\"/>",
-      context,
-      local_scope="MyApp",
-    ),
-    (
-      #|xmlns:v=clr-namespace:MyApp.Controls;assembly=Other
-      #|{clr-namespace:MyApp.Controls;assembly=Other}Gauge
-    ),
+    document_tree(text, context, local_scope="MyApp"),
+    "xmlns:v=\{uri}\n{\{uri}}Gauge",
   )
+  let name = @nodes.XamlTypeName::new(uri, "Gauge")
+  expect_unknown_type(text, context, name, text, local_scope="MyApp")
 }
 
 ///|
@@ -227,16 +249,12 @@ test "three spellings of one namespace" {
 
 ///|
 test "no local scope" {
-  assert_eq(
-    document_tree(
-      "<local:Gauge xmlns:local=\"clr-namespace:MyApp.Controls\"/>",
-      controls_context(gauges=["MyApp"]),
-    ),
-    (
-      #|xmlns:local=clr-namespace:MyApp.Controls
-      #|{clr-namespace:MyApp.Controls}Gauge
-    ),
-  )
+  let context = controls_context(gauges=["MyApp"])
+  let uri = "clr-namespace:MyApp.Controls"
+  let text = "<local:Gauge xmlns:local=\"\{uri}\"/>"
+  assert_eq(document_tree(text, context), "xmlns:local=\{uri}\n{\{uri}}Gauge")
+  let name = @nodes.XamlTypeName::new(uri, "Gauge")
+  expect_unknown_type(text, context, name, text)
 }
 
 ///|
@@ -285,24 +303,20 @@ test "ambiguous using namespace" {
 ///|
 test "unknown types of using namespaces" {
   let context = controls_context(gauges=["MyApp"])
-  assert_eq(
-    document_tree(
-      "<local:Gauge xmlns:local=\"using:Other.Controls\"/>", context,
-    ),
-    (
-      #|xmlns:local=using:Other.Controls
-      #|{using:Other.Controls}Gauge
-    ),
-  )
-  assert_eq(
-    document_tree(
-      "<local:Slider xmlns:local=\"using:MyApp.Controls\"/>", context,
-    ),
-    (
-      #|xmlns:local=using:MyApp.Controls
-      #|{using:MyApp.Controls}Slider
-    ),
-  )
+  for
+    entry in [
+      ("using:Other.Controls", "Gauge"),
+      ("using:MyApp.Controls", "Slider"),
+    ] {
+    let (uri, name) = entry
+    let text = "<local:\{name} xmlns:local=\"\{uri}\"/>"
+    assert_eq(
+      document_tree(text, context),
+      "xmlns:local=\{uri}\n{\{uri}}\{name}",
+    )
+    let name = @nodes.XamlTypeName::new(uri, name)
+    expect_unknown_type(text, context, name, text)
+  }
 }
 
 ///|

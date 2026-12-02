@@ -728,6 +728,51 @@ priv struct DialState {
 }
 
 ///|
+test "parse function and URI" {
+  // The converter writes a color, and only the parse function reads one.
+  let color = saved_type(
+    ui_type("Color"),
+    [("Name", @schema.string_type)],
+    type_converter=@schema.TypeConverter::from_text(
+      (_, _) => raise @schema.ValueError("not the parse function"),
+      format=(_, value) => {
+        guard element(value).values.get("Name") == Some(String("red")) else {
+          raise @schema.ValueError("not red")
+        }
+        "#FF0000"
+      },
+    ),
+  ).parse_function(text => {
+    guard text == "#FF0000" else { raise @schema.ValueError("not a color") }
+    ui_element("Color", [("Name", String("red"))])
+  })
+  let probe = saved_type(ui_type("Probe"), [
+    ("Fill", ui_type("Color")),
+    ("Link", @schema.uri_type),
+  ])
+  let context = saved_context([color, probe])
+  for
+    attribute in [
+      (
+        "Fill=\"#FF0000\"",
+        "Fill",
+        ui_element("Color", [("Name", String("red"))]),
+      ),
+      (
+        "Link=\"images/my photo.png\"",
+        "Link",
+        @schema.uri_value(@schema.XamlUri::parse("images/my photo.png")),
+      ),
+    ] {
+    let text = "<Probe xmlns=\"urn:ui\" \{attribute.0}/>"
+    let { root, .. } = @xaml.parse(text, context)
+    let expected = ui_element("Probe", [(attribute.1, attribute.2)])
+    expect_same_graph(expected, root, text)
+    assert_eq(round_trip(context, root), [text, text])
+  }
+}
+
+///|
 test "root with a key of its own and inherited members" {
   let gauge_key : @nodes.ObjectKey[GaugeState] = @nodes.ObjectKey::new()
   let dial_key : @nodes.ObjectKey[DialState] = @nodes.ObjectKey::new()
@@ -787,5 +832,36 @@ test "root with a key of its own and inherited members" {
     assert_eq(label, String("a"))
     assert_eq(gauge.value, Double(1.5))
     assert_true(gauge.is_ready)
+  }
+  // Getters of the base type and of the derived type give the same handle, so it is written once.
+  let shelf = saved_type(ui_type("Shelf"), [
+    ("First", ui_type("Gauge")),
+    ("Second", ui_type("Dial")),
+  ])
+  let context = saved_context([gauge, dial, shelf])
+  let value = @nodes.XamlValue::Object(new_dial(Double(1.5), String("a")))
+  for writer_mode in modes {
+    let settings = @xaml.SaveSettings::new(writer_mode~)
+    let text = @xaml.save(
+      ui_element("Shelf", [("First", value), ("Second", value)]),
+      context,
+      settings~,
+    )
+    inspect(
+      text,
+      content=(
+        #|<Shelf xmlns="urn:ui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Second="{x:Reference __ReferenceID0}">
+        #|  <Shelf.First>
+        #|    <Dial x:Name="__ReferenceID0" Label="a" Value="1.5"/>
+        #|  </Shelf.First>
+        #|</Shelf>
+      ),
+    )
+    let { root, .. } = @xaml.parse(text, context)
+    let { values, .. } = element(root)
+    guard values.get("First") is Some(Object(first)) else { fail("no First") }
+    assert_eq(first.type_name(), ui_type("Dial"))
+    assert_eq(values.get("Second"), Some(Object(first)))
+    assert_eq(dial_of(first).gauge.value, Double(1.5))
   }
 }

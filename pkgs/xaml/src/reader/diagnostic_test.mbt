@@ -46,6 +46,32 @@ test "spans of the nodes of an attribute" {
 }
 
 ///|
+test "one document at two positions" {
+  let text = "<Button xmlns=\"urn:ui\"/>"
+  let read = (text : String) => {
+    let (nodes, diagnostics) = drain(
+      @reader.XamlTextReader::new(text, fixture_context()),
+    )
+    assert_eq(diagnostics.length(), 0)
+    nodes
+  }
+  let moved = (position : @nodes.SourcePosition) => {
+    ..position,
+    line: position.line + 1,
+    offset: position.offset + 1,
+  }
+  let expected = read(text).map(entry => {
+    let span = entry.1.map(span => @nodes.SourceSpan::{
+      start: moved(span.start),
+      end: moved(span.end),
+    })
+    (entry.0, span)
+  })
+  assert_true(expected.iter().all(entry => entry.1 is Some(_)))
+  assert_eq(read("\n\{text}"), expected)
+}
+
+///|
 test "spans of implicit content" {
   assert_eq(spans("<Panel xmlns=\"urn:ui\"><Button/></Panel>"), [
     ("xmlns ", "xmlns=\"urn:ui\""),

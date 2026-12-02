@@ -12,6 +12,7 @@ fn simple_context(trace : Array[String]) -> @schema.SchemaContext raise {
       ("Width", @schema.double_type),
       ("Tag", @schema.object_type),
     ]),
+    recorded_type(trace, ui("Label")),
     recorded_type(trace, local_type("Box"), members=[
       ("Child", ui("Button")),
       ("Text", @schema.string_type),
@@ -311,6 +312,31 @@ test "two values in one member" {
     3,
     ["Tag"],
   )
+  let trace = []
+  expect_node_error(
+    simple_context(trace),
+    object(ui("Panel"), [
+      prop(ui("Panel"), "Tag", [
+        object(ui("Button"), []),
+        object(ui("Label"), []),
+      ]),
+    ]),
+    4,
+    ["Tag", "start object {urn:ui}Label"],
+  )
+  assert_eq(trace, ["new Panel", "new Button", "Panel.Tag = Button"])
+}
+
+///|
+test "several values in unknown content" {
+  let slider = object(ui("Slider"), [
+    directive("_UnknownContent", [text("a"), object(ui("Label"), []), text("b")]),
+  ])
+  inspect(written(slider), content="<Slider>a<Label/>b</Slider>")
+  // The object writer reports the type, which is not registered, and not the values.
+  expect_node_error(simple_context([]), slider, 0, [
+    "unknown type {urn:ui}Slider",
+  ])
 }
 
 ///|
@@ -327,6 +353,17 @@ test "effects that stay after a failure" {
   assert_eq(trace, [
     "new Box", "Box.Text = \"a\"", "new Button", "Button.Content = \"b\"", "Button.Tag = \"c\"",
   ])
+  trace.clear()
+  expect_node_error(
+    context,
+    object(ui("Button"), [
+      prop(ui("Button"), "Content", [text("b")]),
+      prop(ui("Button"), "Colour", [text("red")]),
+    ]),
+    4,
+    ["Colour"],
+  )
+  assert_eq(trace, ["new Button", "Button.Content = \"b\""])
 }
 
 ///|

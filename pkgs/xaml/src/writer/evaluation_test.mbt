@@ -167,7 +167,11 @@ test "type values without a default namespace" {
   for declaration in ["", "xmlns=\"\" "] {
     error("\{declaration}Kind=\"Gauge\"", ["Gauge"], "Gauge")
     error("\{declaration}Kind=\"{x:Type Gauge}\"", ["Gauge"], "Gauge")
-    error("\{declaration}Tag=\"{Binding}\"", ["Binding"], "{Binding")
+    error(
+      "\{declaration}Tag=\"{Binding a}\"",
+      ["unknown type", "Binding"],
+      "{Binding",
+    )
     error(
       "\{declaration}Tag=\"{u:List(Gauge)}\"",
       ["List", "Gauge"],
@@ -232,12 +236,16 @@ test "static extension" {
     @schema.enum_value({ type_name: local_type("Edges"), bits: 1, }),
   )
   for
-    name in [
-      "local:Colors.Teal", "local:Missing.Red", "local:Edges.Middle", "Red",
+    entry in [
+      ("local:Colors.Teal", "local:Colors.Teal"),
+      ("local:Missing.Red", "local:Missing"),
+      ("local:Edges.Middle", "local:Edges.Middle"),
+      ("Red", "Red"),
     ] {
+    let (name, named) = entry
     expect_extension_error(
       "<Probe Tag=\"{x:Static \{name}}\"/>",
-      ["x:Static", name.split(".").collect()[0].to_owned()],
+      ["x:Static", named],
       "{x:Static",
     )
   }

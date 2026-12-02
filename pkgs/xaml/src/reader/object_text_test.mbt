@@ -179,6 +179,24 @@ test "serializer of a member with the converter of the value" {
       #|    "1;2"
     ),
   )
+  // The member's converter reads the text of the member's serializer, so the text loads.
+  let spot = saved_type(ui_type("Spot"), []).add_member(
+    "Tag",
+    value_type=@schema.object_type,
+    getter=kept_getter("Tag"),
+    setter=kept_setter("Tag"),
+    value_serializer=point_serializer,
+    type_converter=point_converter(),
+  )
+  expect_saved(
+    point_context(more=[spot]),
+    ui_element("Spot", [("Tag", point(1.0, 2.0))]),
+    (
+      #|Spot
+      #|  Spot.Tag:
+      #|    "1 2"
+    ),
+  )
   assert_eq(
     saved(None),
     (

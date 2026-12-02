@@ -67,8 +67,8 @@ System.Xaml's `NodeStreamSorter`.
 - **THEN** the `x:Arguments` member precedes `Thickness` in the node stream, and loading constructs the `Pen` from the argument before setting `Thickness`
 
 #### Scenario: Construction directive element after a property element
-- **WHEN** `<Pen><Pen.Brush><local:Brush/></Pen.Brush><x:Arguments><x:Double>1</x:Double></x:Arguments></Pen>` is loaded
-- **THEN** the reader keeps `x:Arguments` after `Brush`, and the object writer reports a late construction-directive error for `x:Arguments`
+- **WHEN** `<Pen><Pen.Brush><local:Brush/></Pen.Brush><x:Arguments><x:Double>1</x:Double></x:Arguments></Pen>` is loaded, and `Pen` also has a constructor without parameters
+- **THEN** the reader keeps `x:Arguments` after `Brush`, and the object writer reports a late construction-directive error that covers `<x:Arguments>`
 
 #### Scenario: Construction directive element after implicit content
 - **WHEN** `<Panel><Button/><x:Arguments><x:Double>1</x:Double></x:Arguments></Panel>` is read

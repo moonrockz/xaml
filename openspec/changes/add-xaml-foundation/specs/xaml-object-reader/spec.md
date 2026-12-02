@@ -159,8 +159,8 @@ tracking. Content wrappers are out of scope for this release.
 - **THEN** the stream has no member `Children`
 
 #### Scenario: Container reachable through a getter-only member and another member
-- **WHEN** a `Panel`'s getter-only `Children` returns a `ButtonList` holding one `Button`, and the `Panel`'s `Tag` holds the same `ButtonList`
-- **THEN** `Children` holds a get object with the `Button` inline and no name for the container, `Tag` holds the `ButtonList` in full, and the `Button` is written once and referenced by `x:Reference` in the other place
+- **WHEN** a `Panel`'s getter-only `Children` returns a `ButtonList` holding one `Button`, the `Panel`'s `Tag`, which is registered before `Children`, holds the same `ButtonList`, and the stream has `Children` first
+- **THEN** `Tag` holds the `ButtonList` in full with the named `Button`, because it is read first, and `Children` holds a get object with an `x:Reference` to the `Button` and no name for the container
 
 #### Scenario: Collection without an enumerator
 - **WHEN** the type of `Children` registers an add operation and no item enumerator
@@ -187,8 +187,8 @@ container of that type (difference 33). Otherwise the start object SHALL be writ
 - **THEN** the stream has start object `ButtonList` under `Items`
 
 #### Scenario: Named collection kept
-- **WHEN** the same `Items` collection is reachable twice and must be referenced
-- **THEN** the stream has start member `Items` and a start object of the collection type with its `x:Name`, not a get object
+- **WHEN** a `Panel` has one `ButtonList` in the writable `Items` and in `Tag`, which is registered before `Items`, and the stream has `Items` first
+- **THEN** the stream has start member `Items` with an `x:Reference`, not a get object, and `Tag` with a start object `ButtonList` that has the `x:Name` and the items, because it is read first
 
 #### Scenario: Derived runtime type kept
 - **WHEN** the value of `Items` is a `SortedButtonList`, which derives from `ButtonList`

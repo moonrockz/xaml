@@ -49,8 +49,17 @@ fn unbalanced(
 
 ///|
 test "a balanced stream is accepted and kept" {
-  let writer = write_all(button_nodes())
-  assert_eq(writer.nodes(), Some(ReadOnlyArray::from_array(button_nodes())))
+  let panel = @nodes.XamlTypeName::new(ui, "Panel")
+  let typed : Array[@nodes.XamlNode] = [
+    StartObject(panel),
+    StartMember(Member(owner=panel, name="Width")),
+    Value(Double(10)),
+    EndMember,
+    EndObject,
+  ]
+  for nodes in [button_nodes(), typed] {
+    assert_eq(write_all(nodes).nodes(), Some(ReadOnlyArray::from_array(nodes)))
+  }
 }
 
 ///|
