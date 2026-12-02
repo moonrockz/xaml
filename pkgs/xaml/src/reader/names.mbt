@@ -218,6 +218,21 @@ fn Names::dotted_member(
       name.span,
     )
   }
+  // A dotted name cannot give type arguments, so on an object of a generic type the owner can be that
+  // type, closed as the object is.
+  let is_own_generic_type = target.definition is Some(_) &&
+    target.name.arity() > 0 &&
+    self.type_of(
+      namespace_uri,
+      owner_name,
+      target.name.type_arguments.iter().collect(),
+      name.span,
+    ).name ==
+    target.name
+  if is_own_generic_type &&
+    own_or_attachable(target, member_name) is Some(found) {
+    return known_member(found)
+  }
   let owner = self.type_of(namespace_uri, owner_name, [], name.span)
   // Every object is an `x:Object`, an object of an unknown type too.
   let is_owner = owner.name == @schema.object_type ||
@@ -229,6 +244,8 @@ fn Names::dotted_member(
   }
   match found {
     Some(found) => known_member(found)
+    None if is_own_generic_type =>
+      { name: Member(owner=target.name, name=member_name), definition: None, }
     None if is_owner =>
       { name: Member(owner=owner.name, name=member_name), definition: None, }
     None =>
