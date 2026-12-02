@@ -379,6 +379,58 @@ test "member without a namespace" {
 }
 
 ///|
+test "names in text without a namespace" {
+  let no_default = " xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:u=\"urn:ui\""
+  for
+    text in [
+      "<u:Button\{no_default} Tag=\"{Binding}\"/>",
+      "<u:Button\{no_default} Tag=\"{Binding a, Path={Label}}\"/>",
+      "<u:Button\{no_default} x:TypeArguments=\"Missing(u:Label), Label\"/>",
+      "<u:Button\{no_default}><u:Button.Tag><Label Tag=\"{Label(Label) a}\"/></u:Button.Tag></u:Button>",
+      "<Button xmlns=\"urn:ui\"><Button.Tag><u:Button xmlns=\"\" xmlns:u=\"urn:ui\" Tag=\"{Binding a}\"/></Button.Tag></Button>",
+    ] {
+    let context = fixture_context()
+    let nodes = read_text(text, context)
+    expect_same_nodes(write_all(nodes, context~), nodes, context)
+  }
+  // The elements get a prefix of their own when the stream has no declarations.
+  let binding = @nodes.XamlTypeName::new("", "Binding")
+  let context = fixture_context()
+  let bound = object(button, [
+    prop(button, "Tag", [
+      object(binding, [directive("_PositionalParameters", [text("a")])]),
+    ]),
+  ])
+  let written = write_all(bound, context~)
+  inspect(
+    written,
+    content=(
+      #|<p:Button xmlns:p="urn:ui" Tag="{Binding a}"/>
+    ),
+  )
+  expect_same_nodes(written, bound, context)
+  // So do those of a type argument and of the owner of a member.
+  let missing = @nodes.XamlTypeName::new("", "Missing")
+  let held = @nodes.XamlTypeName::new("", "Dock", type_arguments=[missing])
+  for
+    nodes in [
+      object(
+        @nodes.XamlTypeName::new("urn:ui", "Button", type_arguments=[
+          @nodes.XamlTypeName::new("urn:local", "Pair", type_arguments=[held]),
+        ]),
+        [],
+      ),
+      object(button, [attached(missing, "Side", [text("a")])]),
+    ] {
+    expect_same_nodes(write_all(nodes, context~), nodes, context)
+  }
+  // The default namespace hides the name.
+  expect_failure([declare_ns("", "urn:ui"), ..bound], 3, [
+    "Binding", "default namespace",
+  ])
+}
+
+///|
 test "declaration of another namespace of the type" {
   let context = fixture_context(more=[
     plain_type(ui("Gadget")).add_namespace("urn:ui-legacy"),

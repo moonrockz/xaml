@@ -199,6 +199,10 @@ when another name in its start tag uses the one in scope.
 - **WHEN** start object `Button` with the declaration (`""`, `urn:ui`) holds `Attached(Dock, Side)`, where `Dock` has no namespace
 - **THEN** the writer returns an error that names `Dock.Side` and no document, because the name of the owner is read in the default namespace, and on a `local:Point` element the same member is written as `Dock.Side` with `xmlns=""`
 
+#### Scenario: Markup extension without a namespace
+- **WHEN** a stream without declarations has start object `Button` in `urn:ui`, whose `Tag` holds start object `Binding` without a namespace with the positional parameter `"a"`
+- **THEN** the output is `<p:Button xmlns:p="urn:ui" Tag="{Binding a}"/>`, and with the declaration (`""`, `urn:ui`) on `Button` the writer returns an error that names `Binding`
+
 ### Requirement: Directive prefixes
 
 Directive attributes, `x:TypeArguments` and directives inside `{…}` SHALL use a non-empty prefix,

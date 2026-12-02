@@ -500,13 +500,14 @@ Consequences:
   `GenericTypeNameParser`): after markup compatibility, an unprefixed simple attribute names a member
   of the enclosing element's type. Unprefixed object elements, dotted attributes and property
   elements, markup extension names and type names (type arguments and `Type.Member` values included)
-  resolve in the default namespace. With none in scope, elements and dotted names use the empty
+  resolve in the default namespace. With none in scope, they are in the empty
   namespace and so are unknown names: `XmlReader` gives `NamespaceURI` and `LookupNamespace("")` as
   `""`, `XamlScanner` and `XamlContext` reject only `null`, and MAUI (`XamlParser.cs:183-191`) and
-  XamlX (`XDocumentXamlParser.cs:69, 237`) also carry the empty namespace. Markup extension names and
-  type names are an error, because `GenericTypeNameParser.ParseIfTrivalName` rejects an empty
-  namespace (`GenericTypeNameParser.cs:55-60`). System.Xaml accepts an empty namespace for a name that
-  has type arguments of its own; ours rejects both, so one rule covers every type name (Call).
+  XamlX (`XDocumentXamlParser.cs:69, 237`) also carry the empty namespace. This holds for `{Binding}` and
+  `x:TypeArguments="B"` too (checked with .NET 10): `GenericTypeNameParser.ParseIfTrivalName` rejects an empty
+  namespace, but `XamlTypeName.ParseInternal` then calls `ParseName`, which rejects only `null`. While loading,
+  `IXamlNamespaceResolver` gives null for `""` without a declaration and `""` after `xmlns=""`
+  (`ObjectWriterContext.FindNamespaceByPrefix`), and type values and `x:Type` fail in both cases.
   A name that resolves to nothing, in any namespace that markup compatibility does not ignore, is an
   unknown type, member or directive that the reader emits and loading reports (D17).
 - Preferred prefixes are registered per URI; several for one URI choose the shortest, then the

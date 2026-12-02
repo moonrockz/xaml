@@ -96,7 +96,7 @@ test "prefixes are looked up in the scope of the last element" {
   assert_eq(source.namespace_of("p"), Some("urn:p"))
   assert_eq(source.namespace_of("xml"), Some(@schema.xml_namespace))
   assert_true(source.read() is Empty(_))
-  assert_eq(source.namespace_of(""), None)
+  assert_eq(source.namespace_of(""), Some(""))
   assert_eq(source.namespace_of("p"), Some("urn:q"))
   assert_true(source.read() is Empty(_))
   assert_eq(source.namespace_of(""), Some("urn:1"))

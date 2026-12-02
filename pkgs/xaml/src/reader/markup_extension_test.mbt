@@ -357,9 +357,35 @@ test "names in braces" {
   assert_true(tag("{x:Type Panel}").has_prefix("x:TypeExtension\n"))
   // A name without a prefix is in the default namespace.
   assert_eq(tag("{Panel}"), "Panel")
-  expect_error(
-    "<a:Probe xmlns:a=\"urn:ui\" Tag=\"{Panel}\"/>", "undeclared-prefix", "{Panel}",
-  )
+}
+
+///|
+test "names in braces without a default namespace" {
+  // The results of `XamlXmlReader`, also when the namespace is declared away.
+  for declarations in ["xmlns:a=\"urn:ui\"", "xmlns:a=\"urn:ui\" xmlns=\"\""] {
+    let held = (value : String) => {
+      let text = document_tree(
+        "<a:Probe \{declarations} Tag=\"\{value}\"/>",
+        markup_context(),
+      )
+      text.split("Probe.Tag:\n").last().unwrap_or("").to_owned()
+    }
+    assert_eq(held("{Panel}"), "    {}Panel")
+    assert_eq(
+      held("{Binding a, Path=b, Grid.Row=1, Next={Panel(a:Panel)}}"),
+      (
+        #|    {}Binding
+        #|      directive x:_PositionalParameters:
+        #|        "a"
+        #|      {}Binding.Path:
+        #|        "b"
+        #|      attached {}Grid.Row:
+        #|        "1"
+        #|      {}Binding.Next:
+        #|        {}Panel(Panel)
+      ),
+    )
+  }
 }
 
 ///|

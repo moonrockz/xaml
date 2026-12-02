@@ -119,6 +119,66 @@ test "null extension" {
 }
 
 ///|
+test "type values without a default namespace" {
+  let trace = []
+  let seen = []
+  let resolving = @schema.TypeConverter::from_text((context, _) => {
+    guard context is Some({ resolve_prefix: Some(prefix), .. }) else {
+      raise @schema.ValueError("no services")
+    }
+    seen.push(prefix(""))
+    Null
+  })
+  let context = context_of([
+    recorded_type(trace, ui("Gauge")),
+    @schema.XamlTypeDefinition::new("urn:ui", "List", type_parameters=["T"]).collection((
+        _,
+        _,
+      ) => (),
+    ),
+    recorded_type(trace, ui("Probe"), members=[
+      ("Tag", @schema.object_type),
+      ("Kind", @schema.type_value_type),
+    ]).add_member(
+      "Seen",
+      value_type=@schema.object_type,
+      type_converter=resolving,
+      setter=recorded_setter("Seen"),
+    ),
+  ])
+  let error = (attributes : String, names : Array[String], place : String) => {
+    let text = "<u:Probe xmlns:u=\"urn:ui\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" \{attributes}/>"
+    let writer = @writer.XamlObjectWriter::new(context)
+    let (message, span) = try
+      @nodes.transfer(@reader.XamlTextReader::new(text, context), writer)
+    catch {
+      InvalidNode(message~, span=Some(span), ..) => (message, span)
+      error => raise error
+    } noraise {
+      _ => fail(text)
+    }
+    for name in names {
+      assert_true(message.contains(name))
+    }
+    assert_eq(text[span.start.offset:span.end.offset].to_owned(), place)
+  }
+  // `IXamlNamespaceResolver` of System.Xaml gives null for the first one and `""` for the second one, and
+  // `IXamlTypeResolver` finds no type with either.
+  for declaration in ["", "xmlns=\"\" "] {
+    error("\{declaration}Kind=\"Gauge\"", ["Gauge"], "Gauge")
+    error("\{declaration}Kind=\"{x:Type Gauge}\"", ["Gauge"], "Gauge")
+    error("\{declaration}Tag=\"{Binding}\"", ["Binding"], "{Binding")
+    error(
+      "\{declaration}Tag=\"{u:List(Gauge)}\"",
+      ["List", "Gauge"],
+      "{u:List(Gauge)",
+    )
+    error("\{declaration}Seen=\"a\" Tag=\"{Gauge}\"", ["Gauge"], "{Gauge")
+  }
+  assert_eq(seen, [None, Some("")])
+}
+
+///|
 test "type extension" {
   let gauge = @schema.type_value(local_type("Gauge"))
   for

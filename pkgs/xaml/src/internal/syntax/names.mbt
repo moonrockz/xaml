@@ -326,10 +326,8 @@ pub fn Names::named_argument(
       span,
     )
   }
-  let namespace_uri = match (self.namespace_of)(prefix) {
-    Some(namespace_uri) => namespace_uri
-    None if prefix == "" => ""
-    None => raise undeclared_prefix(prefix, span)
+  guard (self.namespace_of)(prefix) is Some(namespace_uri) else {
+    raise undeclared_prefix(prefix, span)
   }
   self.named_argument_of(target, { prefix, local_name, namespace_uri, span, })
 }

@@ -107,9 +107,14 @@ fn XmlSource::new(
 
 ///|
 /// The namespace that `prefix` names for the last event, or `None` when it is not declared. The
-/// prefix `""` names the default namespace.
+/// prefix `""` names the default namespace, which is the empty one without a declaration, as
+/// `XmlReader.LookupNamespace` gives it.
 fn XmlSource::namespace_of(self : XmlSource, prefix : String) -> String? {
-  self.scope.get(prefix).map(bound => bound.namespace_uri)
+  match self.scope.get(prefix) {
+    Some(bound) => Some(bound.namespace_uri)
+    None if prefix == "" => Some("")
+    None => None
+  }
 }
 
 ///|

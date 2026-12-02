@@ -36,6 +36,24 @@ priv struct OpenObject {
 }
 
 ///|
+/// Whether a type that the nodes of `object` name, or one of its type arguments, has no namespace.
+fn has_name_without_namespace(object : ObjectNode) -> Bool {
+  let names = [object.type_.name]
+  for m in object.members {
+    if m.target.name is (Member(owner~, ..) | Attached(owner~, ..)) {
+      names.push(owner)
+    }
+  }
+  while names.pop() is Some(name) {
+    if name.namespace_uri == "" {
+      return true
+    }
+    names.append(name.type_arguments.iter().collect())
+  }
+  false
+}
+
+///|
 /// The text of `document`, of which the root object has ended.
 fn write_document(
   document : Document,
@@ -67,9 +85,7 @@ fn write_document(
         output.use_prefix(declaration.0, declaration.1)
       }
     }
-    if document.objects
-      .iter()
-      .any(object => object.type_.name.namespace_uri == "") {
+    if document.objects.iter().any(has_name_without_namespace) {
       output.use_prefix("", "")
     }
   }

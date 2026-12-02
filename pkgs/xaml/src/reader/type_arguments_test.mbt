@@ -118,11 +118,24 @@ test "malformed type arguments" {
 
 ///|
 test "a type argument without a default namespace" {
-  expect_error(
-    "<u:List xmlns:u=\"urn:ui\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" x:TypeArguments=\"Button\"/>",
-    "malformed-type-arguments",
-    "x:TypeArguments=\"Button\"",
-    names=["no default namespace", "Button"],
-    context=generic_context(),
-  )
+  let x = "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\""
+  // `Button` is registered in `urn:ui` only.
+  for declarations in ["xmlns:u=\"urn:ui\"", "xmlns:u=\"urn:ui\" xmlns=\"\""] {
+    for
+      argument in [
+        ("Button", "{}Button"),
+        (
+          "Button(u:List(Button), x:String)", "{}Button(local:List({}Button), x:String)",
+        ),
+      ] {
+      let text = document_tree(
+        "<u:List \{declarations} \{x} x:TypeArguments=\"\{argument.0}\"/>",
+        generic_context(),
+      )
+      assert_eq(
+        text.split("\n").last().unwrap_or(""),
+        "local:List(\{argument.1})",
+      )
+    }
+  }
 }

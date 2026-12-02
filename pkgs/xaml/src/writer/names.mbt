@@ -110,7 +110,6 @@ fn Writing::type_name_in(
     .find_first(name => {
       name != "" &&
       !(place is Element && self.is_other_element(namespace_uri, name)) &&
-      !(place is (Braces | Argument) && namespace_uri == "") &&
       self.type_back(type_, namespace_uri, name, place) is Some(_)
     })
   }

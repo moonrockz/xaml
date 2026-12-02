@@ -75,6 +75,7 @@ let element_names : Array[String] = [
   "local:Note", "local:Spaced", "local:Page", "local:Spot", "local:SpotExtension",
   "local:Unknown", "x:String", "x:Int32", "x:Null", "x:Type", "x:Array", "x:Unknown",
   "q:Thing", "y:Thing", "local:Pair x:TypeArguments='x:String, Button'", "local:Wrap x:TypeArguments='local:Pair(x:String, local:Unknown)'",
+  "local:Pair x:TypeArguments='Missing(x:String), Button'",
 ]
 
 ///|
@@ -105,6 +106,8 @@ let values : Array[String] = [
   "{local:Unknown a, Foo=1, Dock.Side=b}", "{q:Thing local:Custom=a}", "{x:Type TypeName=Button}",
   "{x:Type Button}", "{local:Echo Dock.Side='{}{', x:Custom=1}", "{local:Mixed}",
   "{local:Point X=1}", "{local:Spot}", "{local:Point}", "{local:Echo x:FactoryMethod=a, Count=b}",
+  "{Binding}", "{Binding a, Path={Label}}", "{local:Echo {Binding}, Dock.Side=a}",
+  "{local:Wrap(Missing(Label))}",
 ]
 
 ///|
@@ -139,51 +142,89 @@ let removed_tags : Array[(String, String)] = [
 ]
 
 ///|
-fn random_attributes(state : Ref[UInt32], output : StringBuilder) -> Unit {
+/// `name` with the prefix `u` when it has none, in some of the documents that declare this prefix for the fixture
+/// types.
+fn with_prefix(state : Ref[UInt32], style : Style, name : String) -> String {
+  if !style.has_default &&
+    !name.split(" ").next().unwrap_or("").contains(":") &&
+    chance(state, 70) {
+    "u:\{name}"
+  } else {
+    name
+  }
+}
+
+///|
+/// What all elements of a random document have in common.
+priv struct Style {
+  /// Whether the root has markup compatibility.
+  has_markup : Bool
+  /// Whether the fixture types are in the default namespace of the root, which else has none.
+  has_default : Bool
+}
+
+///|
+fn random_attributes(
+  state : Ref[UInt32],
+  output : StringBuilder,
+  style : Style,
+) -> Unit {
   let seen = []
   while chance(state, 45) {
     let name = pick(state, attribute_names)
+    let name = if name.contains(".") {
+      with_prefix(state, style, name)
+    } else {
+      name
+    }
     guard !seen.contains(name) else { continue }
     seen.push(name)
     let value = if name == "xml:space" {
       pick(state, ["preserve", "preserve", "default", "other", "{x:Null}"])
     } else {
-      pick(state, values)
+      let value = pick(state, values)
+      if value.has_prefix("{Label") || value.has_prefix("{Button") {
+        "{\{with_prefix(state, style, value[1:].to_owned())}"
+      } else {
+        value
+      }
     }
     output.write_string(" \{name}=\"\{value}\"")
   }
 }
 
 ///|
-/// Write a random element with elements in it up to the depth `depth`. With `has_markup` the document has markup
-/// compatibility.
+/// Write a random element with elements in it up to the depth `depth`.
 fn random_element(
   state : Ref[UInt32],
   output : StringBuilder,
   depth : Int32,
   is_root : Bool,
-  has_markup : Bool,
+  style : Style,
 ) -> Unit {
-  let start = pick(state, element_names)
+  let start = with_prefix(state, style, pick(state, element_names))
   let name = start.split(" ").next().unwrap_or("").to_owned()
   output.write_string("<\{start}")
   if is_root {
-    output.write_string(
-      standard_declarations + " xmlns:q=\"urn:q\" xmlns:y=\"urn:y\"",
-    )
-    if has_markup {
+    let declared = if style.has_default {
+      standard_declarations
+    } else {
+      standard_declarations.replace(old=" xmlns=", new=" xmlns:u=")
+    }
+    output.write_string(declared + " xmlns:q=\"urn:q\" xmlns:y=\"urn:y\"")
+    if style.has_markup {
       output.write_string(markup_declarations)
     }
   } else if chance(state, 15) {
     output.write_string(" \{pick(state, inner_declarations)}")
   }
-  random_attributes(state, output)
+  random_attributes(state, output, style)
   if chance(state, 25) {
     output.write_string("/>")
     return
   }
   output.write_char('>')
-  random_content(state, output, depth, Some(name), has_markup)
+  random_content(state, output, depth, Some(name), style)
   output.write_string("</\{name}>")
 }
 
@@ -194,17 +235,17 @@ fn random_content(
   output : StringBuilder,
   depth : Int32,
   owner : String?,
-  has_markup : Bool,
+  style : Style,
 ) -> Unit {
   while chance(state, 65) {
-    if has_markup && chance(state, 25) {
+    if style.has_markup && chance(state, 25) {
       if chance(state, 30) {
         output.write_string("<d:Note Tag='a'>b</d:Note>")
       } else {
         let (start, end) = pick(state, removed_tags)
         let declaration = pick(state, ["", ..inner_declarations])
         output.write_string(start.replace(old="?", new=declaration))
-        random_content(state, output, depth - 1, owner, has_markup)
+        random_content(state, output, depth - 1, owner, style)
         output.write_string(end)
       }
       continue
@@ -218,10 +259,10 @@ fn random_content(
         "\{owner}.\{pick(state, member_names)}"
       }
       output.write_string("<\{name}>")
-      random_content(state, output, depth, None, has_markup)
+      random_content(state, output, depth, None, style)
       output.write_string("</\{name}>")
     } else if depth > 0 && chance(state, 60) {
-      random_element(state, output, depth - 1, false, has_markup)
+      random_element(state, output, depth - 1, false, style)
     } else {
       output.write_string(pick(state, texts))
     }
@@ -264,7 +305,8 @@ fn check_random_documents(
   }
   for _ in 0..<count {
     let output = StringBuilder()
-    random_element(state, output, 3, true, has_markup)
+    let style = { has_markup, has_default: chance(state, 75), }
+    random_element(state, output, 3, true, style)
     let text = output.to_string()
     let nodes = @nodes.read_all(@reader.XamlTextReader::new(text, context)) catch {
       _ => continue
