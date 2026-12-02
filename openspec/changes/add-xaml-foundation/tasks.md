@@ -136,7 +136,7 @@ Bead: `xaml-nm4.11` (epic `xaml-nm4`). Closes the serialization milestone.
 - [x] 9.2 Add round-trip property tests: generate reconstructible graphs, with built-in markup extensions only (3F2), for `parse(save(graph))` equality in both writer modes, with graphs that are reconstructible by how they are made, so that a failing save or parse fails the test, with authored alias values kept and absent aliases allowed to receive generated names (2F63), and add separate cases for a direct and a transitive constructor cycle, a load-only type, sibling-scope sharing and a separately keyed derived root with an inherited setter, getter and callback (F10); compare cyclic graphs with an explicit work list and visited pairs; for generated documents, `save(parse(text))` parses to an equivalent graph; all on wasm, wasm-gc, js and native (F2)
 - [x] 9.3 Run repeated parse-and-drop checks for a strongly cyclic graph on all four targets; document any target where callers must break the cycle (2F64)
 - [x] 9.4 Add an `mbt check` example of `parse` and `save` to `pkgs/xaml/src/README.mbt.md`, which `moon test` runs and `pkgs/xaml/README.mbt.md` links, because examples outside the source directory of the module do not run, update the implementation status in `README.md` and `pkgs/xaml/README.mbt.md`, and verify the example runs
-- [ ] 9.5 Run `mise run format`, `mise run lint`, `mise run validate`, `mise run check` and `mise run test:scripts`
+- [x] 9.5 Run `mise run format`, `mise run lint`, `mise run validate`, `mise run check` and `mise run test:scripts`
 
 ## 10. Markup compatibility
 
