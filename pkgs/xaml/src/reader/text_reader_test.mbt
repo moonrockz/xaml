@@ -517,3 +517,103 @@ test "reader state before the first node and after the last" {
   assert_false(reader.read())
   assert_eq(reader.diagnostics().length(), 0)
 }
+
+///|
+test "text in a writable collection content property with a type converter" {
+  let context = fixture_context(more=[
+    with_members(plain_type(local_type("Route"), content="Stops"), [
+      ("Stops", local_type("PointCollection")),
+    ]),
+  ])
+  assert_eq(
+    tree("<local:Route>1 2</local:Route>", context~),
+    (
+      #|local:Route
+      #|  local:Route.Stops:
+      #|    "1 2"
+    ),
+  )
+}
+
+///|
+test "the element after a text decides for a writable collection without a type converter" {
+  assert_eq(
+    tree(
+      "<local:Shape><local:Shape.Buttons>a<Button/></local:Shape.Buttons></local:Shape>",
+    ),
+    (
+      #|local:Shape
+      #|  local:Shape.Buttons:
+      #|    get object
+      #|      directive x:_Items:
+      #|        "a"
+      #|        Button
+    ),
+  )
+  // System.Xaml does not see an element behind its namespace declarations.
+  assert_eq(
+    tree(
+      "<local:Shape><local:Shape.Buttons>a<Button xmlns:a=\"urn:a\"/></local:Shape.Buttons></local:Shape>",
+    ),
+    (
+      #|local:Shape
+      #|  local:Shape.Buttons:
+      #|    "a"
+      #|    get object
+      #|      directive x:_Items:
+      #|        xmlns:a=urn:a
+      #|        Button
+    ),
+  )
+}
+
+///|
+test "an empty element of an abstract type with a type converter" {
+  let context = fixture_context(more=[
+    plain_type(local_type("Figure"), converts=true).abstract_type(),
+  ])
+  assert_eq(
+    tree("<local:Figure></local:Figure>", context~),
+    (
+      #|local:Figure
+      #|  directive x:_Initialization:
+      #|    ""
+    ),
+  )
+}
+
+///|
+test "neither the name nor a directive forces the constructor, an attached event does" {
+  let context = fixture_context(more=[
+    with_members(plain_type(local_type("Mark"), converts=true), [
+      ("Name", @schema.string_type),
+    ]).aliased_member(Name, "Name"),
+    plain_type(local_type("Mouse")).add_event_member(
+      "Down",
+      adder=(_, _, _, _, _) => (),
+      attached=true,
+    ),
+  ])
+  assert_eq(
+    tree("<local:Mark Name=\"n\" x:Uid=\"u\">a</local:Mark>", context~),
+    (
+      #|local:Mark
+      #|  directive x:_Initialization:
+      #|    "a"
+      #|  directive x:Uid:
+      #|    "u"
+      #|  local:Mark.Name:
+      #|    "n"
+    ),
+  )
+  assert_eq(
+    tree("<local:Mark local:Mouse.Down=\"d\">a</local:Mark>", context~),
+    (
+      #|local:Mark
+      #|  attached local:Mouse.Down:
+      #|    "d"
+      #|  directive x:_UnknownContent:
+      #|    "a"
+    ),
+  )
+}
