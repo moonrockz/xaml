@@ -85,10 +85,14 @@ cannot be its own parent." and change nothing.
 - **WHEN** `Panel1` adds `Panel1` as a logical child
 - **THEN** the call fails with the message "Element cannot be its own parent." and `Panel1` has no logical parent
 
+#### Scenario: Self parent that has a parent
+- **WHEN** `Panel1` is a logical child of `Root` and adds itself
+- **THEN** the call fails with the "already the logical child of another element" message, which WPF checks first
+
 ### Requirement: Order of tree edits
 
-A tree edit SHALL validate first, changing nothing on failure; `clear` and content transfers check
-each stage as it runs. A committed link SHALL make both sides agree before its walk. A walk,
+A tree edit SHALL validate first, changing nothing on failure; collection removals and content transfers
+check each stage as it runs. A committed link SHALL make both sides agree before its walk. A walk,
 callback or stage failure SHALL return the first error, stop later stages and walks, and keep
 committed stages. A resumed walk SHALL resolve pending descendants against the latest committed
 source; descendants a failed walk did not reach SHALL keep their stored values until a later walk.
@@ -108,6 +112,10 @@ source; descendants a failed walk did not reach SHALL keep their stored values u
 #### Scenario: Nested source change during a walk
 - **WHEN** `Root` has `FontSize` 20 and children `A` and `B`, and `A`'s `FontSize` handler sets `Root`'s `FontSize` to 40 the first time it sees 30, while `Root`'s `FontSize` is set to 30
 - **THEN** the call succeeds, `A` and `B` both end with 40, `B` is never written 30 after the nested change committed 40, and every notification on `B` reports a value that differs from its previous one
+
+#### Scenario: Source change during a coercion in a walk
+- **WHEN** `Root` has `FontSize` 20 and child `A`, the coercion of `A` returns what it gets and sets `Root`'s `FontSize` to 60 the first time it gets 50, and `Root`'s `FontSize` is set to 50
+- **THEN** `A` and `Root` end with 60, and `A` notifies one change from 20 to 60
 
 ### Requirement: Tree loops
 
@@ -174,13 +182,21 @@ change nothing.
 - **WHEN** `FontSize` is inheritable, `Root` has children `A` and `B`, `A`'s `FontSize` change callback adds a logical child to `Root`, and `FontSize` changes on `Root`
 - **THEN** the `add_logical_child` call fails with the message "Cannot modify the logical children for this node at this time because a tree walk is in progress." and `Root`'s children are unchanged
 
+#### Scenario: Child added to the element that is notified
+- **WHEN** `Root` has `FontSize` 20 and children `A` and `B`, `A`'s `FontSize` handler adds `X`, which has the default 12, to `A`, and `Root`'s `FontSize` is set to 30
+- **THEN** the add succeeds, because the walk is not iterating the children of `A` yet, `X` notifies one change from 12 to 30, and `B` notifies after it
+
+#### Scenario: Walk in progress is checked before the parent
+- **WHEN** in a walk over the children of `Root` a callback adds `C`, a child of `Panel2`, to `Root`, and removes `C` from `Root`
+- **THEN** both calls fail with the walk-in-progress message, as in WPF, although `C` has another parent
+
 ### Requirement: Element collection
 
 An `ElementCollection` owned by a parent element SHALL link each element it gains and unlink each it
-loses, on add, insert, remove, remove at an index, replace at an index and clear. Adding, inserting
-or replacing with an element already in another slot SHALL fail with an error naming that index, and
-with any other parented element with the "already the logical child" error. Replacing a slot with its
-current element SHALL change nothing.
+loses, on add, insert, remove, remove at an index, replace at an index and clear. Gaining an element
+that is in another slot SHALL fail with an error naming that index, and one with another parent with the
+"already the logical child" error. An element that the owner parents without a slot SHALL get the slot
+and keep its link. Replacing a slot with its current element SHALL change nothing.
 
 #### Scenario: Replace an item
 - **WHEN** a `Panel`'s collection holds `A` and item 0 is replaced with `B`
@@ -198,13 +214,30 @@ current element SHALL change nothing.
 - **WHEN** slot 0 of `Panel1`'s collection holds `A` and is replaced with `A`
 - **THEN** the call succeeds, the collection still holds `A`, `B`, `A`'s parent is `Panel1`, and nothing is notified
 
+#### Scenario: Element that the owner has without a slot
+- **WHEN** `Panel1` has the logical child `A` from `add_logical_child`, and `A` is added to its collection
+- **THEN** the collection holds `A`, `Panel1`'s logical children contain `A` once, and nothing is notified
+
+#### Scenario: Remove an element without a slot
+- **WHEN** `Panel1` has the logical child `A` from `add_logical_child`, and its collection, which does not hold `A`, removes `A` and then `B`, a child of `Panel2`
+- **THEN** `A` has no logical parent, as WPF `UIElementCollection.Remove` clears the parent of any element that it is given, and `B` keeps its parent
+
+### Requirement: Collection items among the logical children
+
+An element that a collection links SHALL come in the owner's logical children directly before the
+element of the nearest later slot that the owner parents, or else at the end.
+
+#### Scenario: Insert between items
+- **WHEN** `Panel1`'s collection holds `A`, `B` and `C`, `Panel1` removes `B` with `remove_logical_child`, and `D` is inserted at index 1
+- **THEN** the collection holds `A`, `D`, `B`, `C`, and `Panel1`'s logical children are `A`, `D`, `C`
+
 ### Requirement: Element collection edit order
 
 Pre-edit validation failures SHALL leave state unchanged; later failures keep committed stages.
-`add`/`insert` SHALL store the slot, then link and walk; `remove`/`remove_at` SHALL remove the slot,
-then unlink and walk. `replace` SHALL unlink and walk the old element while the slot holds it, assign
-the slot, then link and walk the new one. `clear` SHALL empty the slots, then per element in order
-check the walk guard, unlink and walk; if the guard fails at the first unlink, all links remain.
+`add`/`insert` SHALL store the slot, then link and walk. `remove`/`remove_at` SHALL remove the slot, then
+check the walk guard, unlink and walk, and `clear` SHALL empty the slots and then do so for each element
+in order; when the guard fails, the remaining links stay. `replace` SHALL unlink and walk the old element while the
+slot holds it, assign the slot, then link and walk the new one.
 
 #### Scenario: Add stores the slot before linking
 - **WHEN** the inheritable `TextElement.FontSize` has default 12, `Panel1` has `FontSize` 20, and `A`'s `FontSize` handler records `Panel1`'s collection while `A` is added to it
@@ -225,6 +258,10 @@ check the walk guard, unlink and walk; if the guard fails at the first unlink, a
 #### Scenario: Walk error during replace
 - **WHEN** `Panel1` has the inheritable `FontSize` 20, slot 0 of its collection holds `A`, `A`'s change handler for `FontSize` fails, and slot 0 is replaced with `B`, which has no parent
 - **THEN** `replace` returns the handler's error, slot 0 still holds `A`, `A` has no logical parent, `B` has no logical parent, and `B` notifies nothing
+
+#### Scenario: Remove during a walk
+- **WHEN** `Panel1`'s collection holds `A` and `B`, and a change callback that runs during an inheritance walk over `Panel1`'s children removes `A` from that collection
+- **THEN** the call fails with the walk-in-progress message, the collection holds `B`, and `A`'s logical parent is still `Panel1`, as in WPF, whose `RemoveInternal` removes the slot first
 
 #### Scenario: Failed clear during a walk
 - **WHEN** `Panel1`'s collection holds `A` and `B`, and a change callback that runs during an inheritance walk over `Panel1`'s children calls `clear` on that collection
@@ -293,6 +330,14 @@ value is stored. A stage error SHALL skip the later stages and keep the value an
 #### Scenario: Guarded receiver without its old content
 - **WHEN** `C1` has a logical child `E` and `Content` `A`, `A` has since become the `Content` of `C2`, and `E`'s `FontSize` change callback, running during an inheritance walk over `C1`'s children, sets `C1`'s `Content` to `D`, which has no parent
 - **THEN** the set fails in the first stage with the walk-in-progress message, although `C1` no longer parents `A`, `Content` of `C1` is `D`, `A`'s parent is still `C2`, and `D` has no parent
+
+#### Scenario: Guarded receiver without content
+- **WHEN** `C1` has a logical child `E` and no content, `B` is a child of `Panel2`, and `E`'s `FontSize` change callback, running during an inheritance walk over `C1`'s children, sets `C1`'s `Content` to `B`
+- **THEN** the set fails in the link stage with the walk-in-progress message, `Content` of `C1` is `B`, and `B` has no logical parent, because the detach stage has run
+
+#### Scenario: Content set again during the transfer
+- **WHEN** `C` has `FontSize` 30 and `Content` `A`, `A`'s `FontSize` handler sets `C`'s `Content` to `D`, and `Content` is set to `B`, where `B` and `D` have no parent
+- **THEN** `Content` of `C` is `D`, and `C` is the logical parent of `D` and of `B`, because the outer transfer goes on with its stages, as in WPF
 
 #### Scenario: Incoming element already linked to the receiver
 - **WHEN** the inheritable `FontSize` has default 12, `C` has `FontSize` 30 and no content, `B` was linked to `C` with `add_logical_child`, `B`'s handler records each `FontSize` change with `B`'s parent, and `Content` of `C` is set to `B`

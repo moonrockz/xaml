@@ -53,8 +53,8 @@ recommend attached registration for inheritance across unrelated types.
 
 An override that omits `inherits` SHALL keep the base setting, and an override that sets
 `inherits(false)` SHALL turn inheritance off on that type. An element of such a type SHALL neither
-take nor supply the inherited value. A value-change walk SHALL pass through it to its descendants;
-an attach or detach walk SHALL drop the property there, as "Re-evaluation on reparenting" states.
+take nor supply the inherited value. Walks for a changed value and for a detach SHALL pass through it to
+its descendants; an attach walk SHALL drop the property there, as "Re-evaluation on reparenting" states.
 
 #### Scenario: Intermediate element that does not inherit
 - **WHEN** `Border` overrides `FontSize` with `inherits(false)`, `Button` overrides it with default 14, `Root` has child `Middle`, a `Border` at its default, which has child `Leaf`, a `Button`, and `Root` sets `FontSize` to 20
@@ -105,6 +105,10 @@ The inherited base SHALL be resolved while a current value overlays it, and a ne
 SHALL discard that current value. A local base SHALL keep precedence over a new inherited value, so a
 current value over a local base stays. `clear_value` SHALL remove both the local and the current value.
 
+#### Scenario: Current value is the one that is read and supplied
+- **WHEN** `Root` has `FontSize` 20, its child `A` inherits it, `A1` is `A`'s child, and `set_current_value(FontSize, 16)` is called on `A`
+- **THEN** `A` and `A1` each notify one change from 20 to 16, and `get_value(FontSize)` and `read_local_value(FontSize)` on `A` return 16 (Owner difference O4: WPF loses the current value when `A` has no inheritance cache)
+
 #### Scenario: New inherited base discards the current value
 - **WHEN** `Root` has `FontSize` 20, its child `A` inherits it and holds a current value of 16, and `Root`'s `FontSize` changes to 30
 - **THEN** `A` notifies one change from 16 to 30 and `read_local_value(FontSize)` on `A` is unset
@@ -124,11 +128,11 @@ SHALL re-evaluate and notify its descendants as for any change of the value it s
 
 ### Requirement: Re-evaluation on reparenting
 
-On attach or detach, the properties supplied by the former or destination ancestry, read from the
-parent's stored state, SHALL be compared, with old values captured before the edit. After the
-commit the walk SHALL visit the whole subtree depth-first in child order, notify each changed element
-and track per level the properties still invalidated: disabled inheritance drops one; an unchanged
-effective value and supplying status ends it on that branch; a changed coerced value is a new source.
+After the commit a walk SHALL visit the whole subtree depth-first in child order and notify each changed
+element. An attach SHALL offer what the new parent's stored state supplies: disabled inheritance drops a
+property, an unchanged effective value and supplying status ends it on that branch, a changed coerced
+value is a new source. A detach SHALL replace each inherited value whose source is outside the subtree,
+also below disabled inheritance.
 
 #### Scenario: Reparent notifies
 - **WHEN** `Root1` has `FontSize` 20, `Root2` has `FontSize` 30, `A` with child `A1` is removed from `Root1` and added to `Root2`
@@ -149,6 +153,14 @@ effective value and supplying status ends it on that branch; a changed coerced v
 #### Scenario: Attach across an element with inheritance disabled
 - **WHEN** `Border` overrides `FontSize` with `inherits(false)`, `Middle`, a `Border` with child `Leaf`, a `Button`, has no parent, and `Middle` is added to `Root5`, which has `FontSize` 20; then `Root5` sets `FontSize` to 30
 - **THEN** the add notifies nothing and `Middle` and `Leaf` read 12, because the attach walk drops `FontSize` at `Middle` (Owner difference O2: in WPF `Leaf` reads 20 or 12, depending on `Middle`'s inheritance cache); the later set passes through `Middle` and `Leaf` notifies one change from 12 to 30
+
+#### Scenario: Attach to an element with inheritance disabled
+- **WHEN** that `Border` type has the element `Middle`, a child of `Root5`, which has `FontSize` 20, and `Leaf`, a `Button` with default 12, is added to `Middle`
+- **THEN** `Leaf` reads 12 and nothing is notified, because `Middle` supplies nothing
+
+#### Scenario: Detach across an element with inheritance disabled
+- **WHEN** `Middle`, of that `Border` type, is a child of `Root` and has the children `Leaf1` and `Leaf2`, `Root`'s `FontSize` is set to 20, then `Middle` removes `Leaf1`, and then `Root` removes `Middle`
+- **THEN** the set notifies `Leaf1` and `Leaf2` from 12 to 20, the first removal `Leaf1` from 20 to 12 and the second `Leaf2` from 20 to 12, so no element keeps the value of an ancestor that it does not have any more
 
 #### Scenario: Attach walk continues below a local value
 - **WHEN** `A`, with no parent and local `FontSize` 14, has child `A1`, which has child `A2`, and `A` is added to `Root6`, whose `FontSize` is 20 and whose inheritable attached `TextElement.Foreground` (default `"Black"`) is `"Red"`

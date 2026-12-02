@@ -561,16 +561,21 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   `CannotModifyLogicalChildrenDuringTreeWalk` ("Cannot modify the logical children for this node at
   this time because a tree walk is in progress."), checked in `AddLogicalChild` and
   `RemoveLogicalChild`.
-- Order of a tree edit (review D10): the shared nesting guard is entered (D9, 2D12), then validation
-  (element types, self-parenting, an existing parent, a walk in progress, the index, the registry); a
-  pre-edit validation failure leaves state unchanged. Then the old inherited values of
-  the affected subtrees are captured, the link is committed so that both sides agree, and only then
+- The guard belongs to the element whose children are iterated, not to the whole tree. A callback of `A` can change the
+  children of `A` during a walk over the children of its parent, because the walk enumerates the children of `A` after
+  that callback (checked with .NET 10, source check of groups 5 and 6).
+- Order of a tree edit (review D10): the shared nesting guard is entered (D9, 2D12), then validation in the
+  order of `AddLogicalChild` and `ChangeLogicalParent` (`dl-wpf/Gen_FrameworkElement.cs:184-307`): element types, a walk in
+  progress, an existing parent, self-parenting, and then the index and the registry, which WPF does not have here; a
+  pre-edit validation failure leaves state unchanged. Then the link is
+  committed so that both sides agree, and only then
   do the inheritance walks and their notifications run. Collection slots follow the order of D12.
   An edit made of several stages (a collection `replace` or `clear`, a content transfer) runs each
-  stage's link change and walk before the next stage starts (D12). A collection `clear` and a content
+  stage's link change and walk before the next stage starts (D12). A collection `remove`, `remove_at` or `clear` and a content
   transfer make the walk-in-progress check in each unlink or link stage, as WPF's
   `RemoveLogicalChild` and `AddLogicalChild` do (`dl-wpf/Gen_FrameworkElement.cs:184-193, 232-241`),
-  so that check can fail after earlier stages have committed (4D-OD3).
+  so that check can fail after earlier stages have committed (4D-OD3, which named `clear`; `RemoveInternal` and `RemoveAt` have
+  the same order, `dl-wpf/UIElementCollection.cs:202-207, 296-313`).
 - Failure semantics (2D9, completing review D10; 3D1): a walk or callback failure returns the first
   error, stops the remaining stages and walks of that edit and keeps the stages already committed, as
   WPF's staged edits do: a `UIElementCollection` replace whose old-element walk throws leaves the old
@@ -578,7 +583,9 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   `vc[index] = value` (`dl-wpf/UIElementCollection.cs:119-127`). A walk resumed after a nested
   change (a callback that changes a source value or the tree mid-walk) resolves its pending
   descendants against the latest committed source before writing their stored inherited values, so
-  it never writes a value captured before the nested change. Descendants that a failed walk did not
+  it never writes a value captured before the nested change. That includes a coercion callback that changes the source: when the
+  inherited base has changed while the coercion of an element ran, the nested walk has updated that element, and the outer walk
+  writes nothing to it. WPF writes and notifies the old value here. Descendants that a failed walk did not
   reach keep their last stored values until a later walk reaches them or a tree edit re-evaluates
   them (Owner, 3D-OD1; difference O3 under "Owner differences from WPF").
 - `route_parent(element)` returns the logical parent, or nothing at the root (review D17).
@@ -602,7 +609,12 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   already in another slot of it, with an error naming the element and that index, and an element
   with any other logical parent link with the `HasLogicalParent` message, as `Panel.Children` rejects
   a parented element (WPF raises its visual-parent error there; this collection has no visual tree).
-  Replacing a slot with its current element is a no-op.
+  Replacing a slot with its current element is a no-op. An element whose logical parent is the owner, but which has no slot (after a
+  failed `clear` or a direct `add_logical_child`), can be added: `ChangeLogicalParent` accepts the same parent. `remove` of an
+  element without a slot unlinks it when the owner is its parent, as `RemoveInternal` calls `ClearLogicalParent` for any element.
+- Call: WPF's `Panel` enumerates its `Children`, so its logical children have the order of the slots. Here the list is stored (deliberate
+  difference 9), and a linked element is put before the element of the nearest later slot that the owner parents, or at the end.
+  The two orders are the same as long as only the collection changes the children.
 - Collection edit order (2D7, correcting the review D10 wording; conflict check K6). All edits
   validate first. `add` and `insert` store the slot, then link the element and walk its subtree:
   MAUI `Layout.Add`/`Insert` insert and then call `AddLogicalChild` (`dl-maui/Layout.cs:65-90,
@@ -612,7 +624,9 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   subtree while the slot still holds it, then assigns the slot, then links the new element and walks
   its subtree: WPF's indexer order (`ClearLogicalParent(old)`, `vc[index] = value`,
   `SetLogicalParent(value)`, `dl-wpf/UIElementCollection.cs:120-126`), because MAUI and Avalonia differ
-  from each other on the intermediate state. `clear` empties the collection, then unlinks one former
+  from each other on the intermediate state. In WPF an occupied slot then fails with "Specified index is already in use", an error of
+  its visual tree that leaves the old element without a parent (checked with .NET 10). This collection has no visual tree, and MAUI and Avalonia
+  both replace an occupied slot, so the replacement succeeds here. `clear` empties the collection, then unlinks one former
   element and walks its subtree before it unlinks the next, in index order, and stops at the first
   error (Owner, 3D-OD2). This is WPF `ClearInternal`, which copies the children, calls `vc.Clear()`
   and then calls `ClearLogicalParent(e)` per element (`dl-wpf/UIElementCollection.cs:244-273`);
@@ -663,6 +677,10 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
      then walk its subtree (`dl-wpf/Gen_FrameworkElement.cs:184-207, 296-307`).
   Nothing is checked before the commit. A stage error returns the first error, skips the later
   stages and the rest of that notification, and keeps the value and the completed stages (2D9).
+  When there was no old content, the receiver is checked only in stage 3, after the incoming element was detached. A handler that
+  sets the content again during a stage does not stop the outer transfer, which then links its own element too, so the
+  object has two children (WPF does the same, checked with .NET 10). The notifications are those of logical links: in WPF an element that is
+  taken from a `Panel` can keep inheriting through its visual parent in between, and this module has no visual tree.
   WPF has no registry check (deliberate difference 1); placing it before the detach keeps the
   isolation rule of D2 that a cross-registry operation changes no link of the other registry. Call:
   the stages run first in the notification, before the property's metadata change callbacks and
@@ -685,7 +703,8 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   a local value, a current value, a stored coercion result or an inherited value. The nearest
   supplying ancestor wins; elements on which the property does not inherit are passed through without
   taking or supplying a value (review D15). When no ancestor supplies an entry, the element uses its
-  own metadata default, not the parent's. Coercion then applies. This is WPF's lookup through
+  own metadata default, not the parent's. An operation on one element, such as a clear, climbs past ancestors on
+  which the property does not inherit, for at most 4,096 of them, and takes the stored state of the first one on which it does. Coercion then applies. This is WPF's lookup through
   `InheritanceParent.LookupEntry` with `RequestFlags.SkipDefault` and Avalonia's
   `ValueStore.TryGetInheritedValue`.
 - Inherited values are stored on each element (Call, review D11; kept by Owner decision 3D-OD1
@@ -698,7 +717,7 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   (`MergeInheritableProperties`, `:2985-3017`). The Owner chose stored values because WPF's model
   makes reads depend on that cache state and changes some reads without notification, which the
   settled results of `add-property-paths` cannot observe. Every element whose stored value changes
-  notifies. The three resulting differences are O1 to O3 under "Owner differences from WPF".
+  notifies. The four resulting differences are O1 to O4 under "Owner differences from WPF".
 - Value change (review D4): an inheritance walk starts when the value an element supplies to its
   descendants changes, including when an entry starts or stops supplying it, even if the element's own
   effective value is unchanged (a local value equal to the default). Public change callbacks run only
@@ -719,9 +738,10 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   change of source at the origin starts the walk even when the origin's value is equal, as WPF
   notifies an inherited property whose base value source changed
   (`wpfsrc/DependencyObject.cs:1519-1521`).
-- Tree change (review D5, 2D22): for each attach or detach, the properties compared are those supplied
-  by either the former or the destination ancestry. Old values are captured before the link changes;
-  after it is committed, affected nodes are processed depth-first in child order and each element
+- Tree change (review D5, 2D22): an attach concerns the properties that the new parent supplies. A detach concerns the
+  stored inherited values of the subtree whose source is outside it. The values of the former parent are not enough for that: below an
+  element with inheritance disabled a value change has passed through, so a descendant can hold a value that its parent does not supply.
+  After the link is committed, affected nodes are processed depth-first in child order and each element
   whose effective value differs notifies (WPF `TreeChangeInfo` and `TreeWalkHelper.InvalidateOnTreeChange`,
   Avalonia `SetInheritanceParent`). The walk tracks per level the properties still being invalidated,
   as WPF's `InheritablePropertiesStack` (`InvalidateTreeDependentProperties`, same file, 229-266): an element whose metadata
@@ -730,7 +750,8 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   Avalonia propagates without the metadata check and MAUI has no general rule, so they do not agree
   against WPF. Unlike value-change walks, an attach therefore does not carry a property through an
   element with inheritance disabled, and the descendants below it keep their stored values (Owner,
-  3D-OD1; difference O2).
+  3D-OD1; difference O2). A detach does pass through it (source check of groups 5 and 6). In WPF such a descendant reads its own default
+  after the detach, with and without a cache on the element between, and by 3D-OD1 each changed stored value notifies.
 - The attach and detach traversal itself does not prune (2D20): it visits the whole subtree even where
   every property has been dropped or a local value blocks a property, as WPF's `OnAncestorChanged`
   visitor always continues. Call: the subtree walk runs on every add and insert, even when no
@@ -739,7 +760,8 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   come from its stored state (2D11, D11), so the walk never climbs to the root.
 - As WPF documents, a property inherited across unrelated types should be registered attached; the
   README says so.
-- Notifications during a walk may change values, which nest (D9). They may not change the tree (D11).
+- Notifications during a walk may change values, which nest (D9). They may not change the children of an element whose
+  children a walk is iterating (D11).
 - WPF's `FlowDirection` re-coercion on a tree change is out of scope (review D17).
 
 ## Outside the compatibility contract
@@ -758,7 +780,7 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
 ## Deliberate differences
 
 Items 1 to 9 are forced by MoonBit; the module README repeats this list together with the two choices
-that follow MAUI and Avalonia and the Owner differences O1 to O3 below.
+that follow MAUI and Avalonia and the Owner differences O1 to O4 below.
 
 1. **Registry type with a global default.** WPF and Avalonia keep registrations in hidden static
    tables. MoonBit has no static constructors per type, and tests need isolation, so the registry is a
@@ -813,7 +835,7 @@ Two further choices are not forced by MoonBit; they follow MAUI and Avalonia, wh
 Owner decision 3D-OD1 (option B, 2026-12-01) keeps stored inherited values (D13) and notifies
 wherever a stored value changes. It is not forced by MoonBit; it keeps every read deterministic and
 notified, which `add-property-paths` observers rely on. It differs from WPF's inheritance-parent
-model (`wpfsrc/DependencyObject.cs:234-249, 2957-3017`) in three observable ways. The README lists
+model (`wpfsrc/DependencyObject.cs:234-249, 2957-3017`) in four observable ways. The README lists
 them with the differences above.
 
 - **O1. Notification below an element that starts supplying.** In "Eligible intermediate element at
@@ -836,6 +858,10 @@ them with the differences above.
   20 until a later walk reaches it. In WPF an element without its own cached entry reads through
   its inheritance parent (`wpfsrc/DependencyObject.cs:234-249`), so such a sibling reads the new
   value at once.
+- **O4. Current value over an inherited value.** It stays until the base changes, and `read_local_value` gives it. WPF does so only
+  when the element is a self-inheritance parent. Otherwise it notifies the current value and then removes the entry
+  (`unsetValue`, `wpfsrc/DependencyObject.cs:1470-1502`), so that the element still reads the inherited value (checked with .NET 10).
+  This change gives the deterministic one of WPF's two results.
 
 ## Risks / Trade-offs
 
@@ -846,6 +872,9 @@ them with the differences above.
   verify the four shapes of D4 before the host API is frozen. `release_host`,
   `remove_change_handler` and detaching subtrees (`remove_logical_child`, clearing the
   `ElementCollection`) break each cycle; the README states which steps each backend needs.
+- A pair of linked elements stays allocated on native and linear wasm when a program drops it, and on native also when only the slots are
+  cleared, because `Array::remove` and `Array::clear` leave the element in the buffer (probe of the source check). So an unlink removes both directions and
+  leaves no reference in a buffer, and a program that drops a tree has to unlink every element of it, not only its root.
 - Packaging of the reclamation checks (2D18): `pkgs/dependency-object/src` stays pure MoonBit. The probes are in the
   unpublished module `pkgs/dependency-object-probes`, because a package outside `src` cannot belong to the module. On native an
   external object counts the markers of a fixture that still exist after it. On linear wasm a fixture runs 16,000 times with
@@ -945,7 +974,7 @@ The verification pass of 2026-12-01 for this change, with the Owner's answers of
 | 3D1 failure guarantees of collection edits | D11, D12 | Order of tree edits; Element collection edit order ("Walk error during replace") | 5.4, 6.2 |
 | 3D2 override validation, inheritance qualifier | D7 | Validation ("Override without a default"); Inheritance through elements of any type | 4.1, 6.1 |
 | 3D3 framework descriptions | D8; difference 2 | none | none |
-| 3D-OD1 stored inherited values (Owner, B) | D11, D13; Owner differences O1 to O3 | Propagation of value changes; Re-evaluation on reparenting; Order of tree edits | 6.1, 6.2, 6.4 |
+| 3D-OD1 stored inherited values (Owner, B) | D11, D13; Owner differences O1 to O4 | Propagation of value changes; Re-evaluation on reparenting; Order of tree edits | 6.1, 6.2, 6.4 |
 | 3D-OD2 `clear` one element at a time (Owner, A) | D12 | Element collection edit order ("Walk error during clear") | 6.2 |
 | 3D-OD3 content transfer in WPF order (Owner, A) | D12 | Logical content property; Logical content transfer order; Registry of linked elements | 5.2, 6.2 |
 | 3X3 identity APIs and handler tokens | D2, D10 | Identity accessors ("Erased keys as table keys"); Change handler tokens ("Minted tokens", "Token of another object") | 2.3, 3.4 |
