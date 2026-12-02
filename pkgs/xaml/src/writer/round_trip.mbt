@@ -465,7 +465,18 @@ fn Trial::lay_out(
   attributes.append(
     Array::makei(last - body_start, offset => body_start + offset),
   )
-  self.read_back(attributes, positions)
+  // White space before the element of a key is no text. The reader puts the key behind a text after it when there is
+  // an attribute.
+  let has_space = positions is [first, second] &&
+    is_key(self.at(second)) &&
+    self.at(first).target.name == @syntax.initialization_directive &&
+    self.at(first).values is [Text(text, _)] &&
+    text != "" &&
+    @syntax.is_space(text)
+  if has_space {
+    positions.swap(0, 1)
+  }
+  self.read_back(attributes, positions, needs_space=has_space)
 }
 
 ///|
@@ -484,6 +495,7 @@ fn Trial::read_back(
   self : Trial,
   attributes : Array[Int32],
   positions : Array[Int32],
+  needs_space~ : Bool,
 ) -> Layout raise Misfit {
   let document = self.writing.document
   for position in positions {
@@ -507,7 +519,7 @@ fn Trial::read_back(
     trial: self,
     content,
     can_add_space: own_space is None && !preserves_space,
-    adds_space: false,
+    adds_space: needs_space && own_space is None,
     attributes,
   }
   let mut keeps_end_tag = false

@@ -140,6 +140,43 @@ test "text that element form loses" {
 }
 
 ///|
+test "white space beside the element of a key" {
+  let initialization = directive("_Initialization", [text("\t")])
+  let number = object(@schema.int32_type, [
+    directive("_Initialization", [text("5")]),
+  ])
+  let key = directive("Key", [number])
+  // White space before the element would be no text.
+  let output = "<x:String xml:space=\"preserve\"><x:Key><x:Int32>5</x:Int32></x:Key>\t</x:String>"
+  let nodes = object(@schema.string_type, [initialization, key])
+  assert_eq(written(nodes), output)
+  let found = read_text(document(output), fixture_context())
+  assert_eq(
+    found[standard.length():].to_owned(),
+    object(@schema.string_type, [initialization, space("preserve"), key]),
+  )
+  // Without an attribute, the reader would give the key first.
+  let list = local_type("ElementList")
+  let items = directive("_Items", [nodes])
+  assert_eq(
+    written(object(list, [space("preserve"), items])),
+    "<local:ElementList xml:space=\"preserve\">\{output}</local:ElementList>",
+  )
+  expect_failure(
+    [
+      ..standard,
+      ..object(@schema.string_type, [
+        space("default"),
+        directive("_Initialization", [text("\t")]),
+        key,
+      ]),
+    ],
+    8,
+    ["white space"],
+  )
+}
+
+///|
 test "empty initialization text" {
   let empty = [directive("_Initialization", [text("")])]
   expect_written(

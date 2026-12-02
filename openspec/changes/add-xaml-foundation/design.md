@@ -1501,7 +1501,9 @@ that `AGENTS.md` requires decides (difference 27):
   normalization would change a text in it, in property elements, later items and text beside trimming
   elements too. `XamlXmlWriter.HasSignificantWhitespace` does not look at trimming elements, and
   `XamlXmlWriter` fails for property elements and later items. Descendants keep their text in the preserved
-  scope, because the writer adds no indentation there.
+  scope, because the writer adds no indentation there. An initialization text of white space goes behind the
+  element of an `x:Key`, before which it would be dropped. With an attribute, which the writer adds if there is
+  none, the reader still gives the text first.
 - Curly arguments are quoted for registered brackets and a leading `{` as well (D13).
 - The writer fails for a spelling that names another member, for a get object that would be assigned, for
   an empty text value that cannot be an attribute and for a second text value in a row. `XamlXmlWriter`

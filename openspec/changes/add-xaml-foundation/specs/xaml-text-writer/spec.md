@@ -387,6 +387,10 @@ or, where it cannot be one, a property element if that keeps the text, else an e
 - **WHEN** a `Paragraph` whose `Inlines` collection is white-space significant holds the items `Run` and `"a  b"` and no `xml:space` is in scope
 - **THEN** the `Paragraph` element has `xml:space="preserve"`, and reading the output gives the same items
 
+#### Scenario: White space beside the element of a key
+- **WHEN** start object `x:String` holds `x:_Initialization` with a tab and then `x:Key` with an `x:Int32` object, and no `xml:space` is in scope
+- **THEN** the output has `xml:space="preserve"` and the tab behind the `x:Key` element, and reading it gives the same text and key
+
 ### Requirement: Text that element form loses
 
 Two text values in a row, and an empty text value that cannot be an attribute, SHALL be errors, because
