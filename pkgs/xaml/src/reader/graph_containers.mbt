@@ -255,7 +255,8 @@ fn GraphWalk::array_of(
 ///|
 /// Write the container of a settable member as a get object where the loaded object has the same one: the container
 /// has the type of the member and nothing but items, and the first item is no markup extension, which could stand for
-/// the container (System.Xaml `MemberMarkupInfo.RemoveObjectNodesForCollectionOrDictionary`).
+/// the container (System.Xaml `MemberMarkupInfo.RemoveObjectNodesForCollectionOrDictionary`). A first item that the member
+/// takes keeps the container too, because the text reader would give the item as the value of the member.
 fn GraphWalk::retrieve_containers(self : GraphWalk) -> Unit {
   for object in self.objects {
     for member_ in object.members {
@@ -270,7 +271,11 @@ fn GraphWalk::retrieve_containers(self : GraphWalk) -> Unit {
           container.members is [{ name, children, .. }] &&
           name == @syntax.items_directive &&
           children is [Object(first), ..] &&
-          !self.objects[first].type_.is_markup_extension() {
+          !self.objects[first].type_.is_markup_extension() &&
+          !self.types.context.is_assignable(
+            self.objects[first].type_.name,
+            type_.name,
+          ) {
           container.is_retrieved = true
         }
       }

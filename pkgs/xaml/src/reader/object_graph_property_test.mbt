@@ -327,14 +327,7 @@ test "random graphs" {
     check(direct, show(nodes))
     for mode in [@writer.WriterMode::RoundTrip, SystemXaml] {
       let text = saved_text(context, nodes, mode) catch {
-        error => {
-          // A collection whose first item could be the value of the member itself has no text (design D26).
-          let message = load_error(error)
-          if !message.contains("the reader would not give this as the value of") {
-            fail("seed \{seed}: \{message} in \{show(nodes)}")
-          }
-          break
-        }
+        error => fail("seed \{seed}: \{load_error(error)} in \{show(nodes)}")
       }
       let reader = @reader.XamlTextReader::new(text, context)
       let value = loaded_from(context, reader) catch {

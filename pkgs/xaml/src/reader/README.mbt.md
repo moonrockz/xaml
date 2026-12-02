@@ -292,6 +292,8 @@ one of these:
 - References are checked: each one must get its object when the document loads.
 - A name scope that has a name keeps it when something refers to it. System.Xaml writes a second one, and the
   document does not load.
+- A collection whose first item is a collection that the member takes as well has its own element. In the text of
+  System.Xaml the inner one is read as the value of the member, and the outer one is lost.
 - A key in a dictionary of name scopes belongs to the scope of its item, as when loading.
 - An extension that does not fit in braces is written in `x:Arguments`. System.Xaml writes a reference to
   an extension that is not in the document.

@@ -1255,7 +1255,8 @@ pull-reader trait, with no line information.
   key whose runtime type differs from the declared key type is an object node; otherwise the key
   type's text rules apply (F55, 2F60). A writable collection's `StartObject` is elided only when its
   runtime type equals the member type, the only member is nonempty `x:_Items`, the first item is not a
-  markup extension and no name is needed (2F60); content wrappers are out of scope for this release
+  markup extension and no name is needed (2F60), and the member type does not take the first item, which
+  `XamlXmlReader` would give as the value of the member (difference 33, checked with .NET 10); content wrappers are out of scope for this release
   (F31).
 - Null is `x:Null`. A type value in a member declared with `TypeValue` is `prefix:Name` text, and
   `x:Type` only in an `x:Object` position (2F9). An `XamlArray` keeps its declared item type; a plain
@@ -1683,8 +1684,8 @@ Difference 33 comes from task group 8 (Call, the owner has not confirmed it):
 
 33. Where `XamlObjectReader` writes a document that does not load or that loses a value or a name, the object
     reader writes another one: a name scope with an `x:Name` alias has only that name (D24), the key of a
-    name scope in a dictionary is read in the scope of the item, as it is loaded, and the construction
-    cases in D23. Other output of `XamlObjectReader` that does not load stays the same, such as arrays in a
+    name scope in a dictionary is read in the scope of the item, as it is loaded, a container whose first item
+    the member takes has its own element (D20), and the construction cases in D23. Other output of `XamlObjectReader` that does not load stays the same, such as arrays in a
     cycle and an object that its own arguments hold.
 
 Decided by the tie-break rule, not differences: the name of a root that is a name scope in its own scope

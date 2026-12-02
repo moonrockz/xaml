@@ -161,8 +161,8 @@ tracking. Content wrappers are out of scope for this release.
 
 The `StartObject` of a writable collection or dictionary member's value SHALL be elided to a get
 object, as System.Xaml does, only when the value's runtime type equals the member type, its only member
-is a nonempty `x:_Items`, the first item is not a markup extension and no name is needed. Otherwise the
-start object of the container's type SHALL be written.
+is a nonempty `x:_Items`, the first item is neither a markup extension nor assignable to the member type
+and no name is needed. Otherwise the start object of the container's type SHALL be written.
 
 #### Scenario: Writable collection elided
 - **WHEN** a `Panel` has a writable `Items` collection member of type `ButtonList` whose value is a `ButtonList` holding two `Button` objects and has no name
@@ -179,6 +179,10 @@ start object of the container's type SHALL be written.
 #### Scenario: Markup extension as the first item
 - **WHEN** the first item of `Items` is null, written as `x:Null`
 - **THEN** the stream has start object `ButtonList` under `Items`, not a get object
+
+#### Scenario: Container as the first item
+- **WHEN** the first item of `Items` is a `SortedButtonList`, which derives from `ButtonList`
+- **THEN** the stream has start object `ButtonList` under `Items`, because text with a get object is read as `Items` holding the `SortedButtonList` itself (System.Xaml elides it and loses the outer collection, deliberate difference 33)
 
 ### Requirement: Dictionary keys on save
 

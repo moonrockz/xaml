@@ -181,6 +181,40 @@ test "elided collection that a new object has" {
 }
 
 ///|
+test "container whose first item could be its value" {
+  // In the text of System.Xaml the inner container is read as the value of the member.
+  expect_saved(
+    container_context(),
+    ui_element("Panel", [
+      (
+        "Items",
+        ui_list("ButtonList", [ui_list("SortedButtonList", []), button()]),
+      ),
+      (
+        "Table",
+        ui_dictionary("ResourceDictionary", [
+          (String("a"), ui_dictionary("ResourceDictionary", [])),
+        ]),
+      ),
+    ]),
+    (
+      #|Panel
+      #|  Panel.Items:
+      #|    ButtonList
+      #|      directive x:_Items:
+      #|        SortedButtonList
+      #|        Button
+      #|  Panel.Table:
+      #|    ResourceDictionary
+      #|      directive x:_Items:
+      #|        ResourceDictionary
+      #|          directive x:Key:
+      #|            "a"
+    ),
+  )
+}
+
+///|
 test "explicit key" {
   let panel = ui_element("Panel", [
     (
