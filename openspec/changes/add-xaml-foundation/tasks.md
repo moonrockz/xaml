@@ -170,5 +170,5 @@ Bead: `xaml-nm4.14` (epic `xaml-nm4`)
 Bead: `xaml-nm4.15` (epic `xaml-nm4`)
 
 - [x] 13.1 Parse a sample document that uses every language feature of this change, save it, parse the result and compare the graphs across object save and reload, and compare node streams only across text reader → text writer → text reader (2F63), on wasm, wasm-gc, js and native
-- [ ] 13.2 Check the "not verified" cells of the design's compliance table against the framework sources and update the design (the directive-location rule was decided in task 3.2, Owner 3F-OD3)
+- [x] 13.2 Check the "not verified" cells of the design's compliance table against the framework sources and update the design (the directive-location rule was decided in task 3.2, Owner 3F-OD3)
 - [ ] 13.3 Run `mise run check` and `mise run test:scripts`
