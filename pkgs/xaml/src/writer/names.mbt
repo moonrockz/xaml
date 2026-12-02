@@ -152,9 +152,59 @@ fn type_namespaces(type_ : @syntax.NamedType) -> ReadOnlyArray[String] {
 }
 
 ///|
+/// The spelling of the element of `object`. It has a prefix when the element would declare the default namespace for a
+/// directive, which cannot use it.
+fn Writing::element_spelling(self : Writing, object : ObjectNode) -> Spelling {
+  let spelling = self.fitting_spelling(object)
+  guard self.mode is RoundTrip &&
+    self.lookup(spelling) is None &&
+    spelling is Qualified(local_name~, namespaces~, ..) &&
+    namespaces.iter().find_first(uri => local_name(uri) is Some(_))
+    is Some(namespace_uri) &&
+    self.has_directive_in(object, namespace_uri) else {
+    return spelling
+  }
+  Qualified(local_name~, namespaces~, needs_prefix=true)
+}
+
+///|
+/// Whether the start tag of `object` can have the name of a directive in `namespace_uri`, also in braces.
+fn Writing::has_directive_in(
+  self : Writing,
+  object : ObjectNode,
+  namespace_uri : String,
+) -> Bool {
+  let is_language = @syntax.is_language_namespace(namespace_uri)
+  if is_language && object.type_.name.arity() > 0 {
+    return true
+  }
+  let pending = [object]
+  while pending.pop() is Some(object) {
+    for m in object.members {
+      if m.target.name
+        is (Directive(namespace_uri=uri, ..)
+        | UnknownDirective(namespace_uri=uri, ..)) &&
+        !is_implicit(m.target) &&
+        (
+          uri == namespace_uri ||
+          (is_language && @syntax.is_language_namespace(uri))
+        ) {
+        return true
+      }
+      for item in m.values {
+        if item is Object(child) && self.braces[child] != NoBraces {
+          pending.push(self.document.objects[child])
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
 /// The spelling of the element of `object`. When it has directives in namespaces of its own, the element
 /// needs a namespace in which they are not read as members.
-fn Writing::element_spelling(self : Writing, object : ObjectNode) -> Spelling {
+fn Writing::fitting_spelling(self : Writing, object : ObjectNode) -> Spelling {
   let type_ = object.type_
   let directives = if self.mode is SystemXaml {
     []

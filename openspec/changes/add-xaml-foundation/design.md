@@ -530,7 +530,9 @@ Consequences:
   prefix defined in current scope.", `Strings.resx:1065`). Both apply to explicit declaration nodes;
   generated declarations never conflict, because `FindPrefix` reuses an in-scope prefix of the URI
   before it defines one (`XamlXmlWriter.cs:407-424`), except for a directive on an element that declares
-  its URI as the default, which is an error in the mode `RoundTrip`. The prefix `xml` is an error ("The prefix 'xml'
+  its URI as the default, which is an error in the mode `RoundTrip`. When the stream has no declaration for
+  the two, the element gets a prefix instead of the default namespace, as in `<x:Array x:Uid="a"/>`.
+  `XamlXmlWriter` writes `<Array Uid="a"/>` there (checked with .NET 10), and so does the mode `SystemXaml`. The prefix `xml` is an error ("The prefix 'xml'
   is reserved.", `XamlXmlWriter.cs:238-241`), as are `xmlns` and an empty URI for a non-empty prefix
   (Namespaces in XML 1.0). One URI under different prefixes on different elements, and a prefix
   declared again on a nested element, are allowed, because each element has its own maps. A document

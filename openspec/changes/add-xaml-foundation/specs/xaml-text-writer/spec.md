@@ -205,11 +205,11 @@ when another name in its start tag uses the one in scope.
 
 ### Requirement: Directive prefixes
 
-Directive attributes, `x:TypeArguments` and directives inside `{…}` SHALL use a non-empty prefix,
-because an unprefixed attribute has no namespace (Namespaces in XML 1.0 §6.2). The writer SHALL reuse
-an in-scope non-empty prefix whose URI resolves the directive to the same identity, else declare `x`
-for the XAML language namespace, else `p`, numbered `1`, `2`, … past prefixes used for other namespaces.
-It SHALL fail if the element itself declares that URI as the default.
+Directive attributes, `x:TypeArguments` and directives inside `{…}` SHALL use a non-empty prefix, because
+an unprefixed attribute has no namespace. The writer SHALL reuse an in-scope one whose URI resolves the
+directive to the same identity, else declare `x` for the XAML language namespace, else `p`, numbered past
+prefixes used for other namespaces. An element in the same undeclared namespace SHALL get that prefix.
+The writer SHALL fail if the stream declares the URI as the default there.
 
 #### Scenario: Directive under the 2009 URI
 - **WHEN** the stream declares `x` for `http://schemas.microsoft.com/winfx/2009/xaml` and holds the directive `x:Name` of the XAML language namespace
@@ -218,6 +218,10 @@ It SHALL fail if the element itself declares that URI as the default.
 #### Scenario: XAML language namespace only as the default
 - **WHEN** the stream declares only `""` for the 2006 XAML language namespace, `x` for `urn:other` and `ui` for `urn:ui` before the root start object `Button`, whose member `Tag` holds start object `x:String` with `x:_Initialization` `"b"` and then the directive `x:Uid` `"a"`
 - **THEN** the `String` element inherits the default declaration, the output declares `p` for the 2006 XAML language namespace on it, not on the element that declares `""`, and writes the directive as `p:Uid="a"`, and reading it gives the same node stream with the added declaration of `p`
+
+#### Scenario: Element in the namespace of its directive
+- **WHEN** a stream with no namespace declarations has start object `x:Array`, which holds `x:Uid` with `"a"`
+- **THEN** the output is `<x:Array xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Uid="a"/>`, and without the directive it is `<Array xmlns="http://schemas.microsoft.com/winfx/2006/xaml"/>`
 
 #### Scenario: Default declaration on the same element
 - **WHEN** the stream declares only `""` for the 2006 XAML language namespace before the root start object `x:String`, which holds `x:Uid` with `"a"`

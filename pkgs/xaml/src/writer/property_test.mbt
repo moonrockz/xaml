@@ -348,6 +348,34 @@ fn check_random_documents(
 }
 
 ///|
+test "random streams without declarations" {
+  let state = Ref(2U)
+  let context = random_context()
+  let mut written = 0
+  for _ in 0..<3000 {
+    let output = StringBuilder()
+    random_element(state, output, 3, true, {
+      has_markup: false,
+      has_default: true,
+    })
+    let text = output.to_string()
+    let nodes = @nodes.read_all(@reader.XamlTextReader::new(text, context)) catch {
+      _ => continue
+    }
+    let nodes = nodes.filter(node => !(node is NamespaceDeclaration(..)))
+    let writer = @writer.XamlTextWriter::new(context)
+    @nodes.transfer(@nodes.NodeListReader::new(nodes), writer) catch {
+      UnbalancedStream(reason=DuplicateMember | SecondValueInMember(_), ..) =>
+        continue
+      error => fail("\{error.message()} for \{text}")
+    }
+    written += 1
+    expect_same_nodes(writer.text().unwrap_or(""), nodes, context)
+  }
+  assert_true(written > 500)
+}
+
+///|
 test "random documents keep their nodes" {
   for has_markup in [false, true] {
     let (written, failures) = check_random_documents(1, 3000, has_markup)

@@ -505,6 +505,41 @@ test "XAML language namespace only as the default" {
 }
 
 ///|
+test "directive on an element in an undeclared namespace" {
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(plain_type(ui("Button")))
+    .add_type(with_members(extension_type("EchoExtension"), []))
+    .add_directive("urn:ui", "Custom")
+    .build()
+  let expect = (nodes : Array[@nodes.XamlNode], output : String) => {
+    let written = write_all(nodes, context~)
+    assert_eq(written, output)
+    expect_same_nodes(written, nodes, context)
+  }
+  let uid = directive("Uid", [text("a")])
+  let array = @schema.array_extension_type
+  expect(object(array, [uid]), "<x:Array xmlns:x=\"\{language}\" x:Uid=\"a\"/>")
+  // The name can be in braces.
+  let echo = object(local_type("EchoExtension"), [uid])
+  expect(
+    object(array, [prop(array, "Type", [echo])]),
+    "<x:Array xmlns=\"urn:local\" xmlns:x=\"\{language}\" Type=\"{Echo x:Uid=a}\"/>",
+  )
+  let custom = member_of(Directive(namespace_uri="urn:ui", name="Custom"), [
+    text("a"),
+  ])
+  expect(
+    object(button, [custom]),
+    "<p:Button xmlns:p=\"urn:ui\" p:Custom=\"a\"/>",
+  )
+  // A directive in another element needs no prefix here.
+  expect(
+    object(array, [prop(array, "Items", [got([object(array, [uid])])])]),
+    "<Array xmlns=\"\{language}\"><Array xmlns:x=\"\{language}\" x:Uid=\"a\"/></Array>",
+  )
+}
+
+///|
 test "directive on an element that declares its namespace as the default" {
   expect_failure(
     [

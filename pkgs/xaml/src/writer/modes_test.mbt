@@ -493,12 +493,15 @@ test "directive under the default namespace in both modes" {
     ..object(@schema.string_type, [directive("Uid", [text("a")])]),
   ]
   expect_failure(nodes, 2, ["Uid"])
-  inspect(
-    write_all(nodes, mode=SystemXaml),
-    content=(
-      #|<String xmlns="http://schemas.microsoft.com/winfx/2006/xaml" Uid="a"/>
-    ),
-  )
+  // `DefinePrefix` gives the element the empty prefix also when the stream declares nothing.
+  for nodes in [nodes, nodes[1:].to_owned()] {
+    inspect(
+      write_all(nodes, mode=SystemXaml),
+      content=(
+        #|<String xmlns="http://schemas.microsoft.com/winfx/2006/xaml" Uid="a"/>
+      ),
+    )
+  }
 }
 
 ///|
