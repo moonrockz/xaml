@@ -617,3 +617,17 @@ test "neither the name nor a directive forces the constructor, an attached event
     ),
   )
 }
+
+///|
+test "a property element does not force the constructor for the text before it" {
+  assert_eq(
+    tree("<local:Dot>1 2<local:Dot.Width>3</local:Dot.Width></local:Dot>"),
+    (
+      #|local:Dot
+      #|  directive x:_Initialization:
+      #|    "1 2"
+      #|  local:Dot.Width:
+      #|    "3"
+    ),
+  )
+}

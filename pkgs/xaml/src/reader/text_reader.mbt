@@ -249,9 +249,6 @@ fn XamlTextReader::start_property_element(
     start.name,
     start.name.namespace_uri,
   )
-  if found.name is Member(..) {
-    frame.forced_constructor = true
-  }
   self.start_member_element(frame, found, start.span, is_empty)
 }
 
@@ -299,6 +296,10 @@ fn XamlTextReader::start_member_element(
   self.flush_text(frame, None)
   self.close_implicit_member(frame)
   frame.has_content = true
+  // The text before the element did not need the constructor yet.
+  if target.name is Member(..) {
+    frame.forced_constructor = true
+  }
   self.start_member(frame, target.name, span)
   if is_empty {
     self.emit(EndMember, span)
