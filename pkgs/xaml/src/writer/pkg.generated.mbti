@@ -20,6 +20,13 @@ pub struct LoadSettings {
 }
 pub fn LoadSettings::new(local_scope? : String, max_depth? : Int32, max_extension_depth? : Int32, event_handlers? : @nodes.XamlObject) -> Self
 
+pub struct LoadedNameScope {
+  object : @nodes.XamlObject
+  // private fields
+}
+pub fn LoadedNameScope::find(Self, String) -> @nodes.XamlValue? raise
+pub fn LoadedNameScope::register(Self, String, @nodes.XamlValue) -> Unit raise
+
 #derive(Eq, @debug.Debug)
 pub(all) enum WriterMode {
   RoundTrip
@@ -31,6 +38,7 @@ pub struct XamlObjectWriter {
 }
 pub fn XamlObjectWriter::new(@schema.SchemaContext, settings? : LoadSettings) -> Self
 pub fn XamlObjectWriter::result(Self) -> @nodes.XamlValue?
+pub fn XamlObjectWriter::root_name_scope(Self) -> LoadedNameScope?
 pub impl @nodes.XamlWriter for XamlObjectWriter
 
 pub struct XamlTextWriter {

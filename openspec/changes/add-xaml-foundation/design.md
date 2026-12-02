@@ -734,6 +734,10 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
 - Scopes hold any XAML value, as `INameScope` holds any `object`: `<x:Int32 x:Name="n">5</x:Int32>` can be
   referenced. Values are equal but never the same object, so a second one with the name is a duplicate, as
   two boxes are in .NET. The name of a markup extension names the extension object.
+- The scope of an object does not exist before the object. Names and references in the `x:Arguments` of a
+  name scope, or of a root with a name-scope property, are an error, as in System.Xaml
+  (`HuntAroundForARootNameScope`, `NameScopeDictionary(null)`, checked with .NET 10). In those of any other
+  object they work.
 - `x:Name` and the registered `x:Name` alias both register; `x:Name` also sets the alias member, as
   `XamlObjectWriter` does; setting both is an error. Names must be nonempty and valid under System.Xaml's
   `NameValidationHelper` rules, which accept modifier letters that the published `XamlName` grammar

@@ -15,6 +15,8 @@ pub struct XamlObjectWriter {
   priv validator : @nodes.NodeStreamValidator
   /// The open objects, the root first.
   priv objects : Array[ObjectFrame]
+  /// The name scopes of the document, the root scope first.
+  priv scopes : Array[Scope]
   /// How many objects are open in a member that the writer skips. They are not in `objects`.
   priv mut skipped : Int32
   /// The namespaces for the next object, once a declaration came before it.
@@ -40,6 +42,7 @@ pub fn XamlObjectWriter::new(
       types.member_rule(name)
     }),
     objects: [],
+    scopes: [],
     skipped: 0,
     declared: None,
     span: None,
@@ -55,6 +58,19 @@ pub fn XamlObjectWriter::new(
 pub fn XamlObjectWriter::result(self : XamlObjectWriter) -> @nodes.XamlValue? {
   if self.closed && self.error is None {
     self.result
+  } else {
+    None
+  }
+}
+
+///|
+/// The name scope of the document once `close` has succeeded, else `None`, as System.Xaml
+/// `XamlObjectWriter.RootNameScope`. It finds the named objects that no nested name scope has.
+pub fn XamlObjectWriter::root_name_scope(
+  self : XamlObjectWriter,
+) -> LoadedNameScope? {
+  if self.closed && self.error is None && self.scopes is [root, ..] {
+    root.operations
   } else {
     None
   }
@@ -147,6 +163,11 @@ fn XamlObjectWriter::add(
     EndObject => {
       if self.objects.last() is Some(object) {
         self.end_object(object)
+        if self.objects.length() == 1 {
+          ignore(self.scope_operations(0)) catch {
+            error => raise object.start.error(@schema.error_message(error))
+          }
+        }
       }
       ignore(self.objects.pop())
     }
@@ -182,7 +203,25 @@ fn XamlObjectWriter::start_object(
   let type_ = self.types.resolve_type(name) catch {
     error => raise site.error(unknown_type(name, error))
   }
-  self.objects.push(ObjectFrame::new(type_, site, self.next_namespaces()))
+  ignore(self.push_object(type_, site))
+}
+
+///|
+/// Open an object of type `type_`, which the stream names.
+fn XamlObjectWriter::push_object(
+  self : XamlObjectWriter,
+  type_ : @schema.XamlType,
+  site : Site,
+) -> ObjectFrame {
+  let parent = self.objects.last().map(object => object.scope)
+  let object = ObjectFrame::new(
+    type_,
+    site,
+    self.next_namespaces(),
+    self.scope_index(type_, parent),
+  )
+  self.objects.push(object)
+  object
 }
 
 ///|
@@ -218,7 +257,8 @@ fn XamlObjectWriter::start_member(
   if name == @syntax.unknown_content_directive {
     raise site.error("\{object.type_.name} has no content property")
   }
-  let role = member_role(object.start_aliased(definition, site))
+  let target = object.start_aliased(definition, site)
+  let role = member_role(target)
   if role is Items &&
     !object.type_.is_collection() &&
     !object.type_.is_dictionary() {
@@ -239,7 +279,12 @@ fn XamlObjectWriter::start_member(
       "\{member_text(name)} cannot be set on an object of \{object.type_.name} that text creates",
     )
   }
-  object.open_member = Some({ role, site, values: [], })
+  object.open_member = Some({
+    role,
+    site,
+    naming: object.naming(name, target),
+    values: [],
+  })
 }
 
 ///|
@@ -257,6 +302,15 @@ fn XamlObjectWriter::end_member(
           value
         }
         self.set_member(object, definition, target.site, converted, site)
+        match target.naming {
+          No => ()
+          Text => self.register_name(object, value, site)
+          Converted => self.register_name(object, converted, site)
+        }
+      }
+    Name =>
+      if target.values is [{ value, site, .. }] {
+        self.register_name(object, value, site)
       }
     Event(definition, nodes) =>
       object.add_event(
@@ -344,8 +398,12 @@ fn XamlObjectWriter::deliver(
     None => self.result = Some(value)
     Some({ open_member: Some(target), .. } as parent) =>
       match target.role {
-        Property(definition) =>
+        Property(definition) => {
           self.set_member(parent, definition, target.site, value, site)
+          if !(target.naming is No) {
+            self.register_name(parent, value, site)
+          }
+        }
         Items => self.add_item(parent, Some(object), value, site)
         _ => target.values.push({ value, site, is_raw: false, })
       }

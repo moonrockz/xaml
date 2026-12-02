@@ -38,11 +38,11 @@ fn XamlObjectWriter::start_get_object(
       }
     None => self.runtime_type(value, parent.type_)
   }
-  let object = ObjectFrame::new(declared, site, self.next_namespaces())
+  let object = self.push_object(declared, site)
   object.instance = Some(value)
   object.runtime = self.runtime_type(value, declared)
   object.retrieved_from = Some(definition)
-  self.objects.push(object)
+  self.bind_scope(object)
 }
 
 ///|

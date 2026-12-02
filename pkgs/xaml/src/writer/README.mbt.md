@@ -323,8 +323,7 @@ test "an error with its place" {
 
 The rest of the `add-xaml-foundation` change in `openspec/changes/` adds these:
 
-- `x:Name` and its alias member register no name, and `x:Name` does not set the alias member. There are no name
-  scopes, and `x:Reference` is an error.
+- `x:Reference` is an error.
 - `x:Class` and `xml:base` are accepted and not checked or used, and no root object can be given.
 - The service context of converters and markup extensions has the prefixes and the names of types. The target
   object and member, the parents, the root object and the base URI are missing.

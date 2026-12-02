@@ -29,6 +29,8 @@ priv struct ObjectFrame {
   type_ : @schema.XamlType
   start : Site
   namespaces : Namespaces
+  /// The index of the scope that has the names of the members and items.
+  scope : Int32
   /// The object, once it is created. It is never `Null`.
   mut instance : @nodes.XamlValue?
   /// The type of the instance, which can derive from `type_`. Its operations take the instance.
@@ -45,7 +47,7 @@ priv struct ObjectFrame {
   /// The text of `x:FactoryMethod` and where it is.
   mut factory_method : (String, Site)?
   mut open_member : MemberFrame?
-  /// The members that `x:Uid` and `xml:lang` stand for and that the object already has.
+  /// The members that `x:Name`, `x:Uid` and `xml:lang` stand for and that the object already has.
   aliased : Array[@nodes.XamlMemberName]
 }
 
@@ -54,11 +56,13 @@ fn ObjectFrame::new(
   type_ : @schema.XamlType,
   start : Site,
   namespaces : Namespaces,
+  scope : Int32,
 ) -> ObjectFrame {
   {
     type_,
     start,
     namespaces,
+    scope,
     instance: None,
     runtime: type_,
     is_from_text: false,
@@ -73,8 +77,8 @@ fn ObjectFrame::new(
 }
 
 ///|
-/// The member that the start of `definition` sets: the member that `x:Uid` or `xml:lang` stands for on this
-/// type, and else `definition`. The directive and its member are one member of the object (System.Xaml
+/// The member that the start of `definition` sets: the member that `x:Name`, `x:Uid` or `xml:lang` stands for on
+/// this type, and else `definition`. The directive and its member are one member of the object (System.Xaml
 /// `XamlObjectWriter.Logic_ApplyPropertyValue`).
 fn ObjectFrame::start_aliased(
   self : ObjectFrame,
@@ -82,19 +86,38 @@ fn ObjectFrame::start_aliased(
   site : Site,
 ) -> @schema.XamlMember raise @nodes.XamlWriteError {
   let name = definition.member_name()
-  for alias_ in [@schema.AliasedDirective::Uid, Lang] {
+  for alias_ in [@schema.AliasedDirective::Name, Uid, Lang] {
     guard self.type_.aliased_member(alias_) is Some(target) else { continue }
     let target_name = target.member_name()
     if name != alias_.member_name() && name != target_name {
       continue
     }
     if self.aliased.contains(target_name) {
-      raise site.error("duplicate member \{member_text(target_name)}")
+      raise site.error(
+        "duplicate member \{member_text(target_name)} of \{self.type_.name}",
+      )
     }
     self.aliased.push(target_name)
     return target
   }
   definition
+}
+
+///|
+/// Whether the member `name` of the stream, which sets `target`, names the object.
+fn ObjectFrame::naming(
+  self : ObjectFrame,
+  name : @nodes.XamlMemberName,
+  target : @schema.XamlMember,
+) -> Naming {
+  if name == @schema.AliasedDirective::Name.member_name() {
+    Text
+  } else if self.type_.aliased_member(Name) is Some(alias_) &&
+    alias_.member_name() == target.member_name() {
+    Converted
+  } else {
+    No
+  }
 }
 
 ///|
@@ -110,8 +133,19 @@ priv enum ConstructorArguments {
 priv struct MemberFrame {
   role : MemberRole
   site : Site
+  naming : Naming
   /// The values of the member that wait for its end. An object goes to a property at its own end.
   values : Array[MemberValue]
+}
+
+///|
+/// Whether a member names the object, and with which value.
+priv enum Naming {
+  No
+  /// `x:Name`, with the value of the stream.
+  Text
+  /// The `x:Name` alias, with the value that the member receives.
+  Converted
 }
 
 ///|
@@ -142,6 +176,8 @@ priv enum MemberRole {
   PositionalParameters
   FactoryMethod
   Initialization
+  /// Names the object, which has no `x:Name` alias.
+  Name
   /// Nothing: its content is skipped, without creating objects.
   Ignored
 }
@@ -164,6 +200,7 @@ fn member_role(definition : @schema.XamlMember) -> MemberRole {
     "_PositionalParameters" => PositionalParameters
     "FactoryMethod" => FactoryMethod
     "_Initialization" => Initialization
+    "Name" => Name
     _ => Ignored
   }
 }

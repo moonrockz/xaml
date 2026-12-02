@@ -14,6 +14,7 @@ fn XamlObjectWriter::create(
   }
   object.instance = Some(instance)
   object.runtime = self.runtime_type(instance, object.type_)
+  self.bind_scope(object)
   object.initialize(object.runtime.begin_init(), "begin")
   if object.type_.is_usable_during_initialization() &&
     !object.runtime.is_markup_extension() &&
@@ -187,6 +188,7 @@ fn XamlObjectWriter::create_from_value(
     instance => {
       object.instance = Some(instance)
       object.runtime = self.runtime_type(instance, type_)
+      self.bind_scope(object)
     }
   }
 }
