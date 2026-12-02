@@ -9,6 +9,8 @@ pub struct XamlTextReader {
   priv names : Names
   /// How many object elements can be open, as System.Xaml `XamlPullParser.MaxXamlNestingDepth`.
   priv max_depth : Int32
+  /// How many markup extensions can be open, as System.Xaml `MePullParser.MaxMarkupExtensionDepth`.
+  priv max_extension_depth : Int32
   /// The object elements that are open, the innermost last.
   priv frames : Array[ObjectFrame]
   priv text : PendingText
@@ -76,18 +78,21 @@ priv struct FirstValue {
 /// A reader of the XAML document `text` that resolves names with `schema_context`. The namespaces
 /// `clr-namespace:N` and `clr-namespace:N;assembly=` are in the scope `local_scope`, the scope of the
 /// application that reads the document. Without one they resolve to nothing. An object element in
-/// `max_depth` others is an error.
+/// `max_depth` others is an error, and so is a markup extension in `max_extension_depth` others of one
+/// attribute value.
 pub fn XamlTextReader::new(
   text : String,
   schema_context : @schema.SchemaContext,
   local_scope? : String,
   max_depth~ : Int32 = 512,
+  max_extension_depth~ : Int32 = 128,
 ) -> XamlTextReader {
   let xml = XmlSource::new(text)
   {
     xml,
     names: { context: schema_context, local_scope, xml, },
     max_depth,
+    max_extension_depth,
     frames: [],
     text: { content: StringBuilder(), span: None, },
     pool: NodePool::new(),
@@ -336,7 +341,9 @@ fn XamlTextReader::start_object(
     type_arguments,
     start.name.span,
   )
-  let attributes = self.attributes_in_order(type_, start)
+  let attributes = self
+    .attributes_in_order(type_, start)
+    .map(entry => (entry.0, entry.1, self.attribute_value(entry.1)))
   if self.frames.last() is Some(parent) {
     let value = {
       type_name: type_.name,
@@ -378,7 +385,7 @@ fn XamlTextReader::start_object(
   }
   self.frames.push(frame)
   for entry in attributes {
-    let (target, attribute) = entry
+    let (target, attribute, value) = entry
     if forces_constructor(target) && !is_name_alias(type_, target) {
       frame.forced_constructor = true
     }
@@ -386,7 +393,7 @@ fn XamlTextReader::start_object(
       frame.route = frame.held
     }
     self.emit(StartMember(target.name), attribute.span)
-    self.emit_attribute_value(attribute)
+    self.pool.append(self.route(), value)
     self.emit(EndMember, attribute.span)
   }
   if is_empty {
@@ -441,15 +448,6 @@ fn forces_constructor(target : NamedMember) -> Bool {
       !(definition.is_attached() || definition.is_directive())
     None => target.name is Member(..)
   }
-}
-
-///|
-/// The value of an attribute. Group 4 of the change reads markup extensions here.
-fn XamlTextReader::emit_attribute_value(
-  self : XamlTextReader,
-  attribute : XmlAttribute,
-) -> Unit {
-  self.emit(Value(String(attribute.value)), attribute.value_span)
 }
 
 ///|
@@ -738,6 +736,11 @@ let initialization_directive : @nodes.XamlMemberName = language_directive(
 ///|
 let unknown_content_directive : @nodes.XamlMemberName = language_directive(
   "_UnknownContent",
+)
+
+///|
+let positional_parameters_directive : @nodes.XamlMemberName = language_directive(
+  @schema.directive_positional_parameters,
 )
 
 ///|

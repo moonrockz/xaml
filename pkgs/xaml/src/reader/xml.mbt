@@ -91,6 +91,7 @@ fn XmlStart::first_attribute(self : XmlStart) -> (String, @nodes.SourceSpan)? {
 ///|
 /// The XML events of one document.
 priv struct XmlSource {
+  document : String
   reader : @xml.Reader
   /// The namespace of each prefix in scope. The default namespace has the prefix `""`, and no entry
   /// where there is none.
@@ -104,6 +105,7 @@ priv struct XmlSource {
 ///|
 fn XmlSource::new(text : String) -> XmlSource {
   {
+    document: text,
     reader: @xml.Reader::from_string(text),
     scope: { "xml": @schema.xml_namespace },
     replaced: [],
@@ -250,19 +252,26 @@ fn XmlSource::resolve(
 }
 
 ///|
+/// The prefix and the local name of `name`, or `None` when it is not a QName.
+fn split_qname(name : String) -> (String, String)? {
+  let (prefix, local_name) = match name.find(":") {
+    None => (None, name)
+    Some(index) => (Some(name[:index].to_owned()), name[index + 1:].to_owned())
+  }
+  if @nodes.is_ncname(local_name) && prefix.map(@nodes.is_ncname) != Some(false) {
+    Some((prefix.unwrap_or(""), local_name))
+  } else {
+    None
+  }
+}
+
+///|
 /// The prefix and the local name of `name`, or an error when it is not a QName.
 fn split_name(
   name : String,
   span : @nodes.SourceSpan,
 ) -> XmlName raise ReadError {
-  let (prefix, local_name, valid) = match name.find(":") {
-    None => ("", name, true)
-    Some(index) => {
-      let prefix = name[:index].to_owned()
-      (prefix, name[index + 1:].to_owned(), @nodes.is_ncname(prefix))
-    }
-  }
-  if !valid || !@nodes.is_ncname(local_name) {
+  guard split_qname(name) is Some((prefix, local_name)) else {
     raise read_error(
       "xml-namespace",
       "\{quoted(name)} is not a qualified XML name",

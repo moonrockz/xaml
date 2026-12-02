@@ -107,6 +107,36 @@ fn Names::type_of(
 }
 
 ///|
+/// The type that `text` names in braces: `NameExtension` first. `span` is the range of an error.
+fn Names::type_in_braces(
+  self : Names,
+  text : String,
+  span : @nodes.SourceSpan,
+) -> NamedType raise ReadError {
+  let name = @nodes.XamlTypeName::parse(text, prefix => {
+    self.xml.namespace_of(prefix)
+  }) catch {
+    UnknownTypeNamePrefix(..) as error =>
+      raise read_error("undeclared-prefix", error.message(), span)
+    error =>
+      raise read_error("malformed-markup-extension", error.message(), span)
+  }
+  let type_arguments = name.type_arguments
+    .iter()
+    .collect()
+    .map(argument => self.identity(argument, span))
+  let namespace_uri = self.normalized(name.namespace_uri, span)
+  let found = self.context.lookup_type_in_braces(
+    namespace_uri,
+    name.name,
+    arity=type_arguments.length(),
+  ) catch {
+    error => raise namespace_error(error, span)
+  }
+  self.closed(found, namespace_uri, name.name, type_arguments)
+}
+
+///|
 /// The type that a document names as `name` in `namespace_uri` with `type_arguments`. `found` is its
 /// registered type, open when it is generic.
 fn Names::closed(
@@ -227,13 +257,70 @@ fn Names::attribute(
     return self.dotted_member(target, name, namespace_uri)
   }
   // An unprefixed attribute is a member of the element, never a directive.
-  let local_name = name.local_name
   let namespace_uri = if name.prefix == "" {
     target.namespace_uri
   } else {
     self.normalized(name.namespace_uri, name.span)
   }
-  let own_namespace = namespace_uri == target.namespace_uri
+  self.simple_member(
+    target,
+    name,
+    namespace_uri,
+    own_namespace=namespace_uri == target.namespace_uri,
+  )
+}
+
+///|
+/// The member that the named argument `text` sets on the markup extension `target`. `span` is the range
+/// of an error.
+fn Names::named_argument(
+  self : Names,
+  target : NamedType,
+  text : String,
+  span : @nodes.SourceSpan,
+) -> NamedMember raise ReadError {
+  guard split_qname(text) is Some((prefix, local_name)) &&
+    local_name.find(".") != Some(local_name.length() - 1) else {
+    raise read_error(
+      "malformed-markup-extension",
+      "\{quoted(text)} is not the name of an argument",
+      span,
+    )
+  }
+  let namespace_uri = match self.xml.namespace_of(prefix) {
+    Some(namespace_uri) => namespace_uri
+    None if prefix == "" => ""
+    None => raise undeclared_prefix(prefix, span)
+  }
+  let name = { prefix, local_name, namespace_uri, span, }
+  if is_dotted(name) {
+    return self.dotted_member(target, name, namespace_uri)
+  }
+  let namespace_uri = if prefix == "" {
+    target.namespace_uri
+  } else {
+    self.normalized(namespace_uri, span)
+  }
+  // `XamlType.GetXamlNamespaces` gives all the namespaces that a known type is in.
+  let own_namespace = namespace_uri == target.namespace_uri ||
+    (
+      target.definition is Some(definition) &&
+      definition.namespaces.contains(namespace_uri)
+    )
+  self.simple_member(target, name, namespace_uri, own_namespace~)
+}
+
+///|
+/// The member that `name`, which has no dot and is in `namespace_uri`, names on an object of type
+/// `target`. `own_namespace` tells whether that is a namespace of `target`.
+fn Names::simple_member(
+  self : Names,
+  target : NamedType,
+  name : XmlName,
+  namespace_uri : String,
+  own_namespace~ : Bool,
+) -> NamedMember {
+  let local_name = name.local_name
   if own_namespace && own_or_attachable(target, local_name) is Some(found) {
     return known_member(found)
   }
