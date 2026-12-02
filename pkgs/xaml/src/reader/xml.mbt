@@ -6,25 +6,6 @@
 // are text.
 
 ///|
-/// The namespace of the `xmlns` prefix, which no document may bind.
-const XmlnsNamespace = "http://www.w3.org/2000/xmlns/"
-
-///|
-/// Reading cannot go on.
-priv suberror ReadError {
-  ReadError(@nodes.Diagnostic)
-}
-
-///|
-/// The name of an element or an attribute. `prefix` and `namespace_uri` are `""` for none.
-priv struct XmlName {
-  prefix : String
-  local_name : String
-  namespace_uri : String
-  span : @nodes.SourceSpan
-}
-
-///|
 /// An `xmlns` attribute. The prefix is `""` for the default namespace.
 priv struct XmlDeclaration {
   prefix : String
@@ -59,16 +40,6 @@ priv enum XmlEvent {
   End(@nodes.SourceSpan)
   Text(String, @nodes.SourceSpan)
   Eof
-}
-
-///|
-/// The name as the document writes it.
-fn XmlName::qualified(self : XmlName) -> String {
-  if self.prefix == "" {
-    self.local_name
-  } else {
-    "\{self.prefix}:\{self.local_name}"
-  }
 }
 
 ///|
@@ -182,7 +153,9 @@ fn XmlSource::enter(
       }
     }
     let namespace_uri = attribute.value
-    check_declaration(prefix, namespace_uri, name.span)
+    if @syntax.declaration_problem(prefix, namespace_uri) is Some(problem) {
+      raise read_error("xml-namespace", problem, name.span)
+    }
     replaced.push((prefix, self.scope.get(prefix)))
     if namespace_uri == "" {
       self.scope.remove(prefix)
@@ -246,23 +219,9 @@ fn XmlSource::resolve(
     )
   }
   guard self.scope.get(name.prefix) is Some(namespace_uri) else {
-    raise undeclared_prefix(name.prefix, name.span)
+    raise @syntax.undeclared_prefix(name.prefix, name.span)
   }
   { ..name, namespace_uri, }
-}
-
-///|
-/// The prefix and the local name of `name`, or `None` when it is not a QName.
-fn split_qname(name : String) -> (String, String)? {
-  let (prefix, local_name) = match name.find(":") {
-    None => (None, name)
-    Some(index) => (Some(name[:index].to_owned()), name[index + 1:].to_owned())
-  }
-  if @nodes.is_ncname(local_name) && prefix.map(@nodes.is_ncname) != Some(false) {
-    Some((prefix.unwrap_or(""), local_name))
-  } else {
-    None
-  }
 }
 
 ///|
@@ -279,54 +238,6 @@ fn split_name(
     )
   }
   { prefix, local_name, namespace_uri: "", span, }
-}
-
-///|
-/// Check that a document may bind `prefix` to `namespace_uri`.
-fn check_declaration(
-  prefix : String,
-  namespace_uri : String,
-  span : @nodes.SourceSpan,
-) -> Unit raise ReadError {
-  let problem = if prefix == "xmlns" {
-    "the prefix \"xmlns\" cannot be declared"
-  } else if prefix == "xml" {
-    if namespace_uri == @schema.xml_namespace {
-      return
-    }
-    "the prefix \"xml\" always names the namespace \{quoted(@schema.xml_namespace)}"
-  } else if namespace_uri == @schema.xml_namespace ||
-    namespace_uri == XmlnsNamespace {
-    "the namespace \{quoted(namespace_uri)} is reserved and cannot be declared here"
-  } else if prefix != "" && namespace_uri == "" {
-    "the prefix \{quoted(prefix)} cannot be bound to the empty namespace name"
-  } else {
-    return
-  }
-  raise read_error("xml-namespace", problem, span)
-}
-
-///|
-fn read_error(
-  code : String,
-  message : String,
-  span : @nodes.SourceSpan,
-) -> ReadError {
-  ReadError(@nodes.Diagnostic::error(code, message, span~))
-}
-
-///|
-fn undeclared_prefix(prefix : String, span : @nodes.SourceSpan) -> ReadError {
-  read_error(
-    "undeclared-prefix",
-    "the namespace prefix \{quoted(prefix)} is not declared",
-    span,
-  )
-}
-
-///|
-fn quoted(text : String) -> String {
-  "\"\{text}\""
 }
 
 ///|

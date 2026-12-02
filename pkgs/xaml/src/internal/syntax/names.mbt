@@ -3,7 +3,7 @@
 
 ///|
 /// A type that a document names. `definition` is `None` for an unknown type.
-priv struct NamedType {
+pub(all) struct NamedType {
   name : @nodes.XamlTypeName
   definition : @schema.XamlType?
   /// The namespace that the document names it in.
@@ -12,21 +12,21 @@ priv struct NamedType {
 
 ///|
 /// Whether the type trims the white space around its objects.
-fn NamedType::trims(self : NamedType) -> Bool {
+pub fn NamedType::trims(self : NamedType) -> Bool {
   self.definition is Some(definition) &&
   definition.trims_surrounding_whitespace()
 }
 
 ///|
 /// A member that a document names. `definition` is `None` for an unknown member.
-priv struct NamedMember {
+pub(all) struct NamedMember {
   name : @nodes.XamlMemberName
   definition : @schema.XamlMember?
 }
 
 ///|
 /// The member for a message: `Button.Content`, or the name of a directive.
-fn NamedMember::label(self : NamedMember) -> String {
+pub fn NamedMember::label(self : NamedMember) -> String {
   match self.name {
     Member(owner~, name~) | Attached(owner~, name~) => "\{owner.name}.\{name}"
     Directive(name~, ..) | UnknownDirective(name~, ..) => name
@@ -34,19 +34,24 @@ fn NamedMember::label(self : NamedMember) -> String {
 }
 
 ///|
-/// The names of one document, in the scope of its last XML event.
-priv struct Names {
+/// The names of one document.
+pub(all) struct Names {
   context : @schema.SchemaContext
   /// The scope of `clr-namespace:` URIs without an assembly.
   local_scope : String?
-  xml : XmlSource
+  /// The namespace of a prefix in the current scope, or `None` when it is not declared. The prefix `""`
+  /// names the default namespace.
+  namespace_of : (String) -> String?
 }
 
 ///|
 /// The namespace that a declaration node gives for `namespace_uri`: CLR-style namespaces are in the
 /// local scope, as `XamlXmlReader` maps them to the local assembly. A malformed one stays as written,
 /// because only the names that use it are errors.
-fn Names::declared_namespace(self : Names, namespace_uri : String) -> String {
+pub fn Names::declared_namespace(
+  self : Names,
+  namespace_uri : String,
+) -> String {
   @schema.normalize_clr_namespace(namespace_uri, local_scope?=self.local_scope) catch {
     _ => namespace_uri
   }
@@ -70,7 +75,7 @@ fn Names::normalized(
 }
 
 ///|
-fn is_language_namespace(namespace_uri : String) -> Bool {
+pub fn is_language_namespace(namespace_uri : String) -> Bool {
   namespace_uri == @nodes.xaml_language_namespace ||
   namespace_uri == @schema.xaml_language_namespace_2009
 }
@@ -92,7 +97,7 @@ fn namespace_error(
 /// their identities. A name outside braces is the type `name`, else the type `nameExtension`, for an
 /// element, the owner of a member and a type argument alike (System.Xaml `XamlNamespace.GetXamlType`).
 /// `span` is the range of an error.
-fn Names::type_of(
+pub fn Names::type_of(
   self : Names,
   namespace_uri : String,
   name : String,
@@ -115,14 +120,12 @@ fn Names::type_of(
 
 ///|
 /// The type that `text` names in braces: `NameExtension` first. `span` is the range of an error.
-fn Names::type_in_braces(
+pub fn Names::type_in_braces(
   self : Names,
   text : String,
   span : @nodes.SourceSpan,
 ) -> NamedType raise ReadError {
-  let name = @nodes.XamlTypeName::parse(text, prefix => {
-    self.xml.namespace_of(prefix)
-  }) catch {
+  let name = @nodes.XamlTypeName::parse(text, self.namespace_of) catch {
     UnknownTypeNamePrefix(..) as error =>
       raise read_error("undeclared-prefix", error.message(), span)
     error =>
@@ -132,15 +135,27 @@ fn Names::type_in_braces(
     .iter()
     .collect()
     .map(argument => self.identity(argument, span))
-  let namespace_uri = self.normalized(name.namespace_uri, span)
+  self.type_in_braces_of(name.namespace_uri, name.name, type_arguments, span)
+}
+
+///|
+/// The type that `name` in the namespace `namespace_uri` names in braces, as `type_of` does elsewhere.
+pub fn Names::type_in_braces_of(
+  self : Names,
+  namespace_uri : String,
+  name : String,
+  type_arguments : Array[@nodes.XamlTypeName],
+  span : @nodes.SourceSpan,
+) -> NamedType raise ReadError {
+  let namespace_uri = self.normalized(namespace_uri, span)
   let found = self.context.lookup_type_in_braces(
     namespace_uri,
-    name.name,
+    name,
     arity=type_arguments.length(),
   ) catch {
     error => raise namespace_error(error, span)
   }
-  self.closed(found, namespace_uri, name.name, type_arguments)
+  self.closed(found, namespace_uri, name, type_arguments)
 }
 
 ///|
@@ -186,29 +201,30 @@ fn Names::closed(
 }
 
 ///|
-/// Whether `name` is the directive `x:TypeArguments`.
-fn is_type_arguments(name : XmlName) -> Bool {
-  name.local_name == "TypeArguments" &&
-  is_language_namespace(name.namespace_uri)
+/// Whether the name is the directive `x:TypeArguments`.
+pub fn XmlName::is_type_arguments(self : XmlName) -> Bool {
+  self.local_name == "TypeArguments" &&
+  is_language_namespace(self.namespace_uri)
 }
 
 ///|
-/// The types that the value of the `x:TypeArguments` attribute `attribute` names, by their identities.
-fn Names::type_arguments(
+/// The types that `value`, the value of the `x:TypeArguments` attribute `attribute`, names, by their
+/// identities. `span` is the range of the attribute.
+pub fn Names::type_arguments(
   self : Names,
-  attribute : XmlAttribute,
+  attribute : XmlName,
+  value : String,
+  span : @nodes.SourceSpan,
 ) -> Array[@nodes.XamlTypeName] raise ReadError {
-  let names = @nodes.XamlTypeName::parse_list(attribute.value, prefix => {
-    self.xml.namespace_of(prefix)
-  }) catch {
+  let names = @nodes.XamlTypeName::parse_list(value, self.namespace_of) catch {
     error =>
       raise read_error(
         "malformed-type-arguments",
-        "\{attribute.name.qualified()}: \{error.message()}",
-        attribute.span,
+        "\{attribute.qualified()}: \{error.message()}",
+        span,
       )
   }
-  names.map(name => self.identity(name, attribute.span))
+  names.map(name => self.identity(name, span))
 }
 
 ///|
@@ -249,19 +265,29 @@ fn Names::identity(
 
 ///|
 /// The member that the attribute `name` sets on an object of type `target`.
-fn Names::attribute(
+pub fn Names::attribute(
   self : Names,
   target : NamedType,
   name : XmlName,
 ) -> NamedMember raise ReadError {
-  if is_dotted(name) {
-    // An unprefixed attribute has no XML namespace, but its owner is in the default namespace.
-    let namespace_uri = if name.prefix == "" {
-      self.xml.namespace_of("").unwrap_or("")
-    } else {
-      name.namespace_uri
-    }
-    return self.dotted_member(target, name, namespace_uri)
+  // An unprefixed attribute has no XML namespace, but its owner is in the default namespace.
+  if name.is_dotted() && name.prefix == "" {
+    let namespace_uri = (self.namespace_of)("").unwrap_or("")
+    return self.dotted_member(target, { ..name, namespace_uri, })
+  }
+  self.attribute_of(target, name)
+}
+
+///|
+/// The member that the attribute `name` sets on an object of type `target`. An unprefixed name with a
+/// dot is in the default namespace here.
+pub fn Names::attribute_of(
+  self : Names,
+  target : NamedType,
+  name : XmlName,
+) -> NamedMember raise ReadError {
+  if name.is_dotted() {
+    return self.dotted_member(target, name)
   }
   // An unprefixed attribute is a member of the element, never a directive.
   let namespace_uri = if name.prefix == "" {
@@ -281,7 +307,7 @@ fn Names::attribute(
 ///|
 /// The member that the named argument `text` sets on the markup extension `target`. `span` is the range
 /// of an error.
-fn Names::named_argument(
+pub fn Names::named_argument(
   self : Names,
   target : NamedType,
   text : String,
@@ -295,19 +321,29 @@ fn Names::named_argument(
       span,
     )
   }
-  let namespace_uri = match self.xml.namespace_of(prefix) {
+  let namespace_uri = match (self.namespace_of)(prefix) {
     Some(namespace_uri) => namespace_uri
     None if prefix == "" => ""
     None => raise undeclared_prefix(prefix, span)
   }
-  let name = { prefix, local_name, namespace_uri, span, }
-  if is_dotted(name) {
-    return self.dotted_member(target, name, namespace_uri)
+  self.named_argument_of(target, { prefix, local_name, namespace_uri, span, })
+}
+
+///|
+/// The member that the named argument `name` sets on the markup extension `target`. An unprefixed name
+/// is in the default namespace here.
+pub fn Names::named_argument_of(
+  self : Names,
+  target : NamedType,
+  name : XmlName,
+) -> NamedMember raise ReadError {
+  if name.is_dotted() {
+    return self.dotted_member(target, name)
   }
-  let namespace_uri = if prefix == "" {
+  let namespace_uri = if name.prefix == "" {
     target.namespace_uri
   } else {
-    self.normalized(namespace_uri, span)
+    self.normalized(name.namespace_uri, name.span)
   }
   // `XamlType.GetXamlNamespaces` gives all the namespaces that a known type is in.
   let own_namespace = namespace_uri == target.namespace_uri ||
@@ -322,7 +358,7 @@ fn Names::named_argument(
     name,
     namespace_uri,
     own_namespace~,
-    unknown_is_member=prefix == "",
+    unknown_is_member=name.prefix == "",
   )
 }
 
@@ -358,14 +394,14 @@ fn Names::simple_member(
 }
 
 ///|
-/// The member that `name`, which is `Owner.Member` with the owner in `namespace_uri`, names on an
-/// object of type `target`, as System.Xaml `XamlContext.GetDottedProperty` finds it (2F21).
-fn Names::dotted_member(
+/// The member that `name`, which is `Owner.Member` with the owner in the namespace of the name, names on
+/// an object of type `target`, as System.Xaml `XamlContext.GetDottedProperty` finds it (2F21).
+pub fn Names::dotted_member(
   self : Names,
   target : NamedType,
   name : XmlName,
-  namespace_uri : String,
 ) -> NamedMember raise ReadError {
+  let namespace_uri = name.namespace_uri
   let dot = name.local_name.find(".").unwrap_or(0)
   let owner_name = name.local_name[:dot].to_owned()
   let member_name = name.local_name[dot + 1:].to_owned()
@@ -422,12 +458,6 @@ fn own_or_attachable(target : NamedType, name : String) -> @schema.XamlMember? {
 }
 
 ///|
-fn known_member(definition : @schema.XamlMember) -> NamedMember {
+pub fn known_member(definition : @schema.XamlMember) -> NamedMember {
   { name: definition.member_name(), definition: Some(definition), }
-}
-
-///|
-/// Whether `name` has the form `Owner.Member`.
-fn is_dotted(name : XmlName) -> Bool {
-  name.local_name.contains(".")
 }

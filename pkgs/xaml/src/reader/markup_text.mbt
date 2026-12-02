@@ -57,18 +57,6 @@ priv struct MarkupArgument {
 }
 
 ///|
-/// Whether a `{}` at the start of `text` makes the rest of it literal.
-fn is_escaped(text : String) -> Bool {
-  text.has_prefix("{}")
-}
-
-///|
-/// Whether the attribute value or quoted argument `text` is a markup extension.
-fn is_markup_extension(text : String) -> Bool {
-  text.has_prefix("{") && !is_escaped(text)
-}
-
-///|
 /// The text of the value of `attribute`, which is in `document`.
 fn MarkupText::of_attribute(
   attribute : XmlAttribute,
@@ -161,17 +149,6 @@ fn units(text : String, start : Int32, end : Int32) -> String {
   let part = StringBuilder()
   part.write_substring(text, start, end - start)
   part.to_string()
-}
-
-///|
-/// System.Xaml `KnownStrings.WhitespaceChars`.
-fn is_markup_space(unit : UInt16) -> Bool {
-  unit is (' ' | '\t' | '\n' | '\r' | '\u{0C}')
-}
-
-///|
-fn is_quotation_mark(unit : UInt16) -> Bool {
-  unit is ('\'' | '"')
 }
 
 ///|

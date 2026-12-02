@@ -3,7 +3,7 @@
 
 ///|
 /// The tag after a run of text.
-priv enum NextTag {
+pub(all) enum NextTag {
   EndTag
   /// The start tag of a property element or directive element.
   MemberTag
@@ -12,7 +12,7 @@ priv enum NextTag {
 
 ///|
 /// What the text before an object element asks about it.
-priv struct NextObject {
+pub(all) struct NextObject {
   value : FirstValue
   is_empty : Bool
   has_declarations : Bool
@@ -30,18 +30,17 @@ fn NextTag::visible_object(self : NextTag) -> NextObject? {
 }
 
 ///|
-/// `text`, the text in `frame` before `next`, as content. `None` when it is white space that is not
-/// content.
-fn XamlTextReader::content_text(
-  self : XamlTextReader,
-  frame : ObjectFrame,
+/// `text`, the text before `next`, as content. `None` when it is white space that is not content.
+pub fn Content::text(
+  self : Content,
+  context : @schema.SchemaContext,
   text : String,
   next : NextTag,
 ) -> String? {
-  if is_space(text) && !self.keeps_space(frame, next) {
+  if is_space(text) && !self.keeps_space(context, next) {
     return None
   }
-  if frame.preserves_space {
+  if self.preserves_space {
     return Some(text)
   }
   let trims_end = match next {
@@ -50,7 +49,7 @@ fn XamlTextReader::content_text(
   }
   let collapsed = collapse_space(
     text,
-    trims_start=frame.previous_trims.unwrap_or(true),
+    trims_start=self.previous_trims.unwrap_or(true),
     trims_end~,
   )
   if collapsed == "" {
@@ -61,30 +60,30 @@ fn XamlTextReader::content_text(
 }
 
 ///|
-/// Whether white space alone in `frame` before `next` is content.
-fn XamlTextReader::keeps_space(
-  self : XamlTextReader,
-  frame : ObjectFrame,
+/// Whether white space alone before `next` is content.
+fn Content::keeps_space(
+  self : Content,
+  context : @schema.SchemaContext,
   next : NextTag,
 ) -> Bool {
-  let definition = frame.type_.definition
+  let definition = self.type_.definition
   let content_member = definition.bind(t => t.content_member())
   let own_type_is_significant = definition
     .map(t => t.is_whitespace_significant_collection())
     .unwrap_or(true)
-  let open_member = match frame.open {
-    UnknownContent(_) => return true
-    Items(_) => return own_type_is_significant
-    ContentItems(_) | Content(_) =>
-      return content_member.map(t => self.holds_significant_space(t)) ==
+  let open_member = match self.open {
+    UnknownContent => return true
+    Items => return own_type_is_significant
+    ContentItems | Content =>
+      return content_member.map(t => holds_significant_space(context, t)) ==
         Some(true)
-    ExplicitItems(target, _) | Explicit(target) => {
+    ExplicitItems(target) | Explicit(target) => {
       guard target.definition is Some(found) &&
         target.name != unknown_content_directive else {
         return true
       }
-      if frame.open is ExplicitItems(_, _) {
-        return self.holds_significant_space(found)
+      if self.open is ExplicitItems(_) {
+        return holds_significant_space(context, found)
       }
       if found.is_collection_directive() {
         return target.name == items_directive && own_type_is_significant
@@ -99,17 +98,17 @@ fn XamlTextReader::keeps_space(
       !next.is_empty &&
       (match (open_member, content_member) {
         (Some(target), _) | (None, Some(target)) =>
-          self.holds_significant_space(target)
+          holds_significant_space(context, target)
         (None, None) => own_type_is_significant
       })
-    EndTag if frame.preserves_space =>
+    EndTag if self.preserves_space =>
       if open_member is Some(_) {
-        frame.previous_trims is None
+        self.previous_trims is None
       } else if content_member is Some(target) {
         target.value_type == Some(@schema.string_type) ||
-        self.holds_significant_space(target)
+        holds_significant_space(context, target)
       } else {
-        !frame.forced_constructor &&
+        !self.forced_constructor &&
         definition is Some(t) &&
         converts_from_text(t)
       }
@@ -120,12 +119,12 @@ fn XamlTextReader::keeps_space(
 ///|
 /// Whether the type of `target` is a collection in which white space is significant. System.Xaml takes
 /// each unknown type for one (`TypeReflector.UnknownReflector`).
-fn XamlTextReader::holds_significant_space(
-  self : XamlTextReader,
+fn holds_significant_space(
+  context : @schema.SchemaContext,
   target : @schema.XamlMember,
 ) -> Bool {
   guard target.value_type is Some(value_type) else { return false }
-  match self.names.context.get_type(value_type) {
+  match context.get_type(value_type) {
     Some(found) => found.is_whitespace_significant_collection()
     None => true
   }
@@ -138,7 +137,7 @@ fn is_space_unit(unit : UInt16) -> Bool {
 }
 
 ///|
-fn is_space(text : String) -> Bool {
+pub fn is_space(text : String) -> Bool {
   for offset in 0..<text.length() {
     if !is_space_unit(text.at(offset)) {
       return false

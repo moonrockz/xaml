@@ -1,4 +1,26 @@
 ///|
+using @syntax {
+  is_construction_directive,
+  is_escaped,
+  is_language_namespace,
+  is_markup_extension,
+  is_markup_space,
+  is_quotation_mark,
+  known_member,
+  quoted,
+  read_error,
+  split_qname,
+  type Content,
+  type FirstValue,
+  type NamedMember,
+  type NamedType,
+  type Names,
+  type NextTag,
+  type ReadError,
+  type XmlName,
+}
+
+///|
 /// A pull reader of the nodes of a XAML document, in the style of System.Xaml `XamlXmlReader`.
 ///
 /// It reads the document as `read` asks for nodes. At the first XML or XAML error `read` returns false
@@ -25,12 +47,12 @@ pub struct XamlTextReader {
 ///|
 /// An open object element.
 priv struct ObjectFrame {
-  type_ : NamedType
-  mut open : OpenMember
+  content : Content
+  /// The range of the content that opened the implicit member that is open, or the get object in the
+  /// open property element.
+  mut opened : @nodes.SourceSpan
   /// Whether the element has a property element or content. Attributes are neither.
   mut has_content : Bool
-  /// Whether a member is set that text cannot replace, so that the object needs its constructor.
-  mut forced_constructor : Bool
   /// The queue that the nodes of the element go to.
   sink : NodeQueue
   /// The instancing attributes, held back while a construction directive element can come before
@@ -40,30 +62,6 @@ priv struct ObjectFrame {
   mut route : NodeQueue
   /// Whether a construction directive element moved ahead of the attributes.
   mut moved : Bool
-  /// Whether `xml:space` is `preserve`, here or on the nearest ancestor that sets it.
-  preserves_space : Bool
-  /// Whether the last object in the open member trims the white space around it. `None` when no object
-  /// came before.
-  mut previous_trims : Bool?
-}
-
-///|
-/// The member of an object element that is open. The spans are those of the content that opened an
-/// implicit member.
-priv enum OpenMember {
-  Nothing
-  /// `x:_Items`, which holds all content up to a property element or the end.
-  Items(@nodes.SourceSpan)
-  /// `x:_UnknownContent`, which holds as much.
-  UnknownContent(@nodes.SourceSpan)
-  /// The content property with one object.
-  Content(@nodes.SourceSpan)
-  /// The content property with a get object and its `x:_Items`.
-  ContentItems(@nodes.SourceSpan)
-  /// A property element.
-  Explicit(NamedMember)
-  /// A property element with a get object and its `x:_Items`.
-  ExplicitItems(NamedMember, @nodes.SourceSpan)
 }
 
 ///|
@@ -71,14 +69,6 @@ priv enum OpenMember {
 priv struct PendingText {
   content : StringBuilder
   mut span : @nodes.SourceSpan?
-}
-
-///|
-/// What the choice between a get object and an assignment asks about a first value.
-priv struct FirstValue {
-  type_name : @nodes.XamlTypeName
-  is_markup_extension : Bool
-  has_key : Bool
 }
 
 ///|
@@ -97,7 +87,11 @@ pub fn XamlTextReader::new(
   let xml = XmlSource::new(text)
   {
     xml,
-    names: { context: schema_context, local_scope, xml, },
+    names: {
+      context: schema_context,
+      local_scope,
+      namespace_of: prefix => xml.namespace_of(prefix),
+    },
     max_depth,
     max_extension_depth,
     frames: [],
@@ -170,7 +164,7 @@ fn XamlTextReader::start_member(
   if is_construction_directive(name) {
     frame.route = frame.sink
     frame.moved = true
-  } else if name != key_directive {
+  } else if name != @syntax.key_directive {
     self.release_attributes(frame)
   } else if !frame.moved && !frame.held.is_empty() {
     frame.route = frame.held
@@ -207,7 +201,7 @@ fn XamlTextReader::start_element(
   is_empty : Bool,
 ) -> Unit raise ReadError {
   let name = start.name
-  if is_dotted(name) {
+  if name.is_dotted() {
     self.start_property_element(start, is_empty)
   } else if self.names.context.directive(name.namespace_uri, name.local_name)
     is Some(directive) {
@@ -256,11 +250,7 @@ fn XamlTextReader::start_property_element(
   is_empty : Bool,
 ) -> Unit raise ReadError {
   let frame = self.parent_of_member(start)
-  let found = self.names.dotted_member(
-    frame.type_,
-    start.name,
-    start.name.namespace_uri,
-  )
+  let found = self.names.dotted_member(frame.content.type_, start.name)
   self.start_member_element(frame, found, start.span, is_empty)
 }
 
@@ -279,7 +269,7 @@ fn XamlTextReader::parent_of_member(
       start.span,
     )
   }
-  if frame.open is (Explicit(outer) | ExplicitItems(outer, _)) {
+  if frame.content.open is (Explicit(outer) | ExplicitItems(outer)) {
     raise read_error(
       "misplaced-property-element",
       "\{name} names a member, so it cannot be directly in the element of the member \{outer.label()}",
@@ -308,15 +298,11 @@ fn XamlTextReader::start_member_element(
   self.flush_text(frame, MemberTag)
   self.close_implicit_member(frame)
   frame.has_content = true
-  // The text before the element did not need the constructor yet.
-  if target.name is Member(..) {
-    frame.forced_constructor = true
-  }
+  frame.content.open_element(target)
   self.start_member(frame, target.name, span)
   if is_empty {
     self.emit(EndMember, span)
-  } else {
-    frame.open = Explicit(target)
+    frame.content.close_member()
   }
 }
 
@@ -336,10 +322,13 @@ fn XamlTextReader::start_object(
   }
   // `x:TypeArguments` is part of the type name, not a member.
   let type_argument_index = start.attributes.search_by(attribute => {
-    is_type_arguments(attribute.name)
+    attribute.name.is_type_arguments()
   })
   let type_arguments = match type_argument_index {
-    Some(index) => self.names.type_arguments(start.attributes.remove(index))
+    Some(index) => {
+      let attribute = start.attributes.remove(index)
+      self.names.type_arguments(attribute.name, attribute.value, attribute.span)
+    }
     None => []
   }
   let type_ = self.names.type_of(
@@ -352,11 +341,13 @@ fn XamlTextReader::start_object(
     .attributes_in_order(type_, start)
     .map(entry => (entry.0, entry.1, self.attribute_value(entry.1)))
   if self.frames.last() is Some(parent) {
-    let value = {
+    let value : FirstValue = {
       type_name: type_.name,
       is_markup_extension: type_.definition is Some(t) &&
       t.is_markup_extension(),
-      has_key: attributes.iter().any(entry => entry.0.name == key_directive),
+      has_key: attributes
+      .iter()
+      .any(entry => entry.0.name == @syntax.key_directive),
     }
     self.flush_text(
       parent,
@@ -367,7 +358,9 @@ fn XamlTextReader::start_object(
         trims: type_.trims(),
       }),
     )
-    self.open_content_for_object(parent, value, start.span)
+    parent.has_content = true
+    let opening = parent.content.open_for_object(self.names.context, value)
+    self.open_implicit(parent, opening, start.span)
   }
   for declaration in start.declarations {
     self.emit(
@@ -381,24 +374,25 @@ fn XamlTextReader::start_object(
   self.emit(StartObject(type_.name), start.span)
   let sink = self.route()
   let frame = {
-    type_,
-    open: Nothing,
+    content: Content::new(
+      type_,
+      forced_constructor=attributes
+        .iter()
+        .any(entry => type_.is_forced_by(entry.0)),
+      preserves_space=self.preserves_space(start),
+    ),
+    opened: start.span,
     has_content: false,
-    forced_constructor: false,
     sink,
     held: NodeQueue::new(),
     route: sink,
     moved: false,
-    preserves_space: self.preserves_space(start),
-    previous_trims: None,
   }
   self.frames.push(frame)
   for entry in attributes {
     let (target, attribute, value) = entry
-    if forces_constructor(target) && !is_name_alias(type_, target) {
-      frame.forced_constructor = true
-    }
-    if target.name != key_directive && !is_construction_directive(target.name) {
+    if target.name != @syntax.key_directive &&
+      !is_construction_directive(target.name) {
       frame.route = frame.held
     }
     self.emit(StartMember(target.name), attribute.span)
@@ -425,7 +419,7 @@ fn XamlTextReader::preserves_space(
     })
   match own {
     Some(attribute) => attribute.value == "preserve"
-    None => self.frames.last() is Some(parent) && parent.preserves_space
+    None => self.frames.last() is Some(parent) && parent.content.preserves_space
   }
 }
 
@@ -438,44 +432,12 @@ fn XamlTextReader::attributes_in_order(
   type_ : NamedType,
   start : XmlStart,
 ) -> Array[(NamedMember, XmlAttribute)] raise ReadError {
-  let construction = []
-  let directives = []
-  let names = []
-  let others = []
-  for attribute in start.attributes {
+  let attributes = start.attributes.mapi((index, attribute) => {
     let target = self.names.attribute(type_, attribute.name)
-    let group = if is_construction_directive(target.name) {
-      construction
-    } else if target.definition is Some(definition) && definition.is_directive() {
-      directives
-    } else if is_name_alias(type_, target) {
-      names
-    } else {
-      others
-    }
-    group.push((target, attribute))
-  }
-  construction + directives + names + others
-}
-
-///|
-/// Whether `target` is the member of `type_` that stands for `x:Name`.
-fn is_name_alias(type_ : NamedType, target : NamedMember) -> Bool {
-  type_.definition is Some(definition) &&
-  definition.aliased_member(Name) is Some(found) &&
-  found.member_name() == target.name
-}
-
-///|
-/// Whether an attribute that sets `target` keeps text from initializing the object, as System.Xaml
-/// `XamlScanner` marks members that force the constructor.
-fn forces_constructor(target : NamedMember) -> Bool {
-  match target.definition {
-    Some(definition) =>
-      definition.is_event() ||
-      !(definition.is_attached() || definition.is_directive())
-    None => target.name is Member(..)
-  }
+    ((type_.attribute_group(target), index), target, attribute)
+  })
+  attributes.sort_by_key(entry => entry.0)
+  attributes.map(entry => (entry.1, entry.2))
 }
 
 ///|
@@ -486,24 +448,21 @@ fn XamlTextReader::end_element(
 ) -> Unit {
   guard self.frames.last() is Some(frame) else { return }
   self.flush_text(frame, EndTag)
-  match frame.open {
+  let content = frame.content
+  match content.open {
     Explicit(_) => {
       self.emit(EndMember, span)
-      frame.close_member()
+      content.close_member()
     }
-    ExplicitItems(_, opened) => {
-      self.emit(EndMember, opened)
-      self.emit(EndObject, opened)
+    ExplicitItems(_) => {
+      self.emit(EndMember, frame.opened)
+      self.emit(EndObject, frame.opened)
       self.emit(EndMember, span)
-      frame.close_member()
+      content.close_member()
     }
     _ => {
       self.close_implicit_member(frame)
-      if !frame.has_content &&
-        frame.type_.definition is Some(definition) &&
-        converts_from_text(definition) &&
-        (definition.is_abstract() || definition.default_constructor() is None) {
-        // Only text can create the object, so the empty content is its text.
+      if !frame.has_content && content.type_.needs_initialization() {
         self.add_initialization(frame, "", { ..span, end: span.start, })
       }
       self.end_object(span)
@@ -522,43 +481,35 @@ fn XamlTextReader::end_object(
   self.emit(EndObject, span)
   ignore(self.frames.pop())
   guard self.frames.last() is Some(parent) else { return }
-  if parent.open is Content(opened) {
-    self.emit(EndMember, opened)
-    parent.close_member()
-  } else {
-    parent.previous_trims = Some(frame.type_.trims())
+  if parent.content.open is Content {
+    self.emit(EndMember, parent.opened)
   }
+  parent.content.end_object(trims=frame.content.type_.trims())
 }
 
 ///|
-/// Forget the open member, which has its end node.
-fn ObjectFrame::close_member(self : ObjectFrame) -> Unit {
-  self.open = Nothing
-  self.previous_trims = None
-}
-
-///|
-/// Open the member of `frame` that takes an object, if none is open.
-fn XamlTextReader::open_content_for_object(
+/// Start the implicit member that content at `span` opens in `frame`.
+fn XamlTextReader::open_implicit(
   self : XamlTextReader,
   frame : ObjectFrame,
-  value : FirstValue,
+  opening : @syntax.Opening,
   span : @nodes.SourceSpan,
 ) -> Unit {
-  frame.has_content = true
-  match frame.open {
-    Nothing => self.open_content(frame, value, false, span)
-    Explicit(target) =>
-      if self.needs_get_object(target, Some(value), false) {
-        self.open_items_of_member(span)
-        frame.open = ExplicitItems(target, span)
-      }
-    Items(_)
-    | UnknownContent(_)
-    | Content(_)
-    | ContentItems(_)
-    | ExplicitItems(_, _) => ()
+  match opening {
+    InOpenMember => return
+    OpensItems => self.start_member(frame, @syntax.items_directive, span)
+    OpensUnknownContent =>
+      self.start_member(frame, @syntax.unknown_content_directive, span)
+    OpensContent(target) => self.start_member(frame, target.member_name(), span)
+    OpensContentItems(target) => {
+      self.start_member(frame, target.member_name(), span)
+      self.open_items_of_member(span)
+    }
+    OpensItemsOfMember => self.open_items_of_member(span)
+    OpensInitialization =>
+      self.start_member(frame, @syntax.initialization_directive, span)
   }
+  frame.opened = span
 }
 
 ///|
@@ -570,100 +521,23 @@ fn XamlTextReader::flush_text(
   next : NextTag,
 ) -> Unit {
   guard self.text.take() is Some((text, span)) && text != "" else { return }
-  guard self.content_text(frame, text, next) is Some(content) else {
+  let context = self.names.context
+  guard frame.content.text(context, text, next) is Some(content) else {
     // `XamlScanner` reports preserved white space, so the element is not empty.
-    if frame.preserves_space {
+    if frame.content.preserves_space {
       frame.has_content = true
     }
     return
   }
   frame.has_content = true
-  match frame.open {
-    Nothing => {
-      let definition = frame.type_.definition
-      let content_member = definition.bind(t => t.content_member())
-      let value = {
-        type_name: @schema.string_type,
-        is_markup_extension: false,
-        has_key: false,
-      }
-      if content_member is Some(target) &&
-        self.names.context.member_accepts_string(target) {
-        self.open_content_member(frame, target, value, true, span)
-      } else if !frame.forced_constructor &&
-        definition is Some(t) &&
-        converts_from_text(t) {
-        self.add_initialization(frame, content, span)
-        return
-      } else {
-        self.open_content(frame, value, true, span)
-      }
-    }
-    Explicit(target) =>
-      // Text for the member's converter is its value. Otherwise System.Xaml has moved past the text
-      // when it chooses, so the element that follows decides.
-      if !self.member_converts_from_text(target) &&
-        self.needs_get_object(
-          target,
-          next.visible_object().map(next => next.value),
-          false,
-        ) {
-        self.open_items_of_member(span)
-        frame.open = ExplicitItems(target, span)
-      }
-    Items(_)
-    | UnknownContent(_)
-    | Content(_)
-    | ContentItems(_)
-    | ExplicitItems(_, _) => ()
-  }
+  let opening = frame.content.open_for_text(context, next)
+  self.open_implicit(frame, opening, span)
   self.emit(Value(String(content)), span)
-  if frame.open is Content(opened) {
-    self.emit(EndMember, opened)
-    frame.close_member()
-  }
-}
-
-///|
-/// Open the implicit member of `frame` for `value`: the items of a collection or dictionary, else the
-/// content property, else `x:_UnknownContent` (System.Xaml `XamlPullParser.P_ElementContent`).
-fn XamlTextReader::open_content(
-  self : XamlTextReader,
-  frame : ObjectFrame,
-  value : FirstValue,
-  is_text : Bool,
-  span : @nodes.SourceSpan,
-) -> Unit {
-  if frame.type_.definition is Some(definition) {
-    if definition.is_collection() || definition.is_dictionary() {
-      self.start_member(frame, items_directive, span)
-      frame.open = Items(span)
-      return
-    }
-    if definition.content_member() is Some(target) {
-      self.open_content_member(frame, target, value, is_text, span)
-      return
-    }
-  }
-  self.start_member(frame, unknown_content_directive, span)
-  frame.open = UnknownContent(span)
-}
-
-///|
-fn XamlTextReader::open_content_member(
-  self : XamlTextReader,
-  frame : ObjectFrame,
-  target : @schema.XamlMember,
-  value : FirstValue,
-  is_text : Bool,
-  span : @nodes.SourceSpan,
-) -> Unit {
-  self.start_member(frame, target.member_name(), span)
-  if self.needs_get_object(known_member(target), Some(value), is_text) {
-    self.open_items_of_member(span)
-    frame.open = ContentItems(span)
-  } else {
-    frame.open = Content(span)
+  if opening is OpensInitialization {
+    self.emit(EndMember, span)
+  } else if frame.content.open is Content {
+    self.emit(EndMember, frame.opened)
+    frame.content.close_member()
   }
 }
 
@@ -674,7 +548,7 @@ fn XamlTextReader::open_items_of_member(
   span : @nodes.SourceSpan,
 ) -> Unit {
   self.emit(GetObject, span)
-  self.emit(StartMember(items_directive), span)
+  self.emit(StartMember(@syntax.items_directive), span)
 }
 
 ///|
@@ -683,17 +557,16 @@ fn XamlTextReader::close_implicit_member(
   self : XamlTextReader,
   frame : ObjectFrame,
 ) -> Unit {
-  match frame.open {
-    Items(opened) | UnknownContent(opened) | Content(opened) =>
-      self.emit(EndMember, opened)
-    ContentItems(opened) => {
-      self.emit(EndMember, opened)
-      self.emit(EndObject, opened)
-      self.emit(EndMember, opened)
+  match frame.content.open {
+    Items | UnknownContent | Content => self.emit(EndMember, frame.opened)
+    ContentItems => {
+      self.emit(EndMember, frame.opened)
+      self.emit(EndObject, frame.opened)
+      self.emit(EndMember, frame.opened)
     }
-    Nothing | Explicit(_) | ExplicitItems(_, _) => return
+    Nothing | Explicit(_) | ExplicitItems(_) => return
   }
-  frame.close_member()
+  frame.content.close_member()
 }
 
 ///|
@@ -703,111 +576,9 @@ fn XamlTextReader::add_initialization(
   text : String,
   span : @nodes.SourceSpan,
 ) -> Unit {
-  self.start_member(frame, initialization_directive, span)
+  self.start_member(frame, @syntax.initialization_directive, span)
   self.emit(Value(String(text)), span)
   self.emit(EndMember, span)
-}
-
-///|
-/// Whether the content of the collection member `target` is added to the collection that the member
-/// holds, instead of assigned (System.Xaml `LogicStream_CheckForStartGetCollectionFromMember`).
-/// `value` is the first value, or `None` when its type is not known, and `is_text` whether it is text.
-fn XamlTextReader::needs_get_object(
-  self : XamlTextReader,
-  target : NamedMember,
-  value : FirstValue?,
-  is_text : Bool,
-) -> Bool {
-  let context = self.names.context
-  guard target.definition is Some(definition) &&
-    !definition.is_directive() &&
-    definition.value_type is Some(value_type) &&
-    context.get_type(value_type) is Some(collection) &&
-    (collection.is_collection() || collection.is_dictionary()) else {
-    return false
-  }
-  if definition.setter() is None {
-    return true
-  }
-  if is_text && converts_from_text(collection) {
-    return false
-  }
-  guard value is Some(value) else { return false }
-  // A markup extension can give a collection, except `x:Array`, and an object with a key is an entry.
-  !context.is_assignable(value.type_name, value_type) &&
-  (
-    !value.is_markup_extension ||
-    value.has_key ||
-    value.type_name == @schema.array_extension_type
-  )
-}
-
-///|
-/// Whether text is converted for the member `target` itself, not for its items.
-fn XamlTextReader::member_converts_from_text(
-  self : XamlTextReader,
-  target : NamedMember,
-) -> Bool {
-  guard target.definition is Some(definition) else { return false }
-  let context = self.names.context
-  context.member_type_converter(definition) is Some(_) ||
-  (
-    definition.value_type.bind(t => context.get_type(t)) is Some(t) &&
-    converts_from_text(t)
-  )
-}
-
-///|
-/// Whether text can create a value of `definition`: with its type converter, which an enumeration has
-/// too, or with its parse function.
-fn converts_from_text(definition : @schema.XamlType) -> Bool {
-  definition.type_converter() is Some(_) ||
-  definition.parse_function() is Some(_)
-}
-
-///|
-fn language_directive(name : String) -> @nodes.XamlMemberName {
-  Directive(namespace_uri=@nodes.xaml_language_namespace, name~)
-}
-
-///|
-let items_directive : @nodes.XamlMemberName = language_directive(
-  @schema.directive_items,
-)
-
-///|
-let initialization_directive : @nodes.XamlMemberName = language_directive(
-  @schema.directive_initialization,
-)
-
-///|
-let unknown_content_directive : @nodes.XamlMemberName = language_directive(
-  @schema.directive_unknown_content,
-)
-
-///|
-let positional_parameters_directive : @nodes.XamlMemberName = language_directive(
-  @schema.directive_positional_parameters,
-)
-
-///|
-let key_directive : @nodes.XamlMemberName = language_directive(
-  @schema.directive_key,
-)
-
-///|
-/// Whether `name` is a directive that says how to construct its object.
-fn is_construction_directive(name : @nodes.XamlMemberName) -> Bool {
-  guard name is Directive(namespace_uri~, name~) else { return false }
-  if namespace_uri == @nodes.xaml_language_namespace {
-    name == @schema.directive_initialization ||
-    name == @schema.directive_positional_parameters ||
-    name == @schema.directive_arguments ||
-    name == "FactoryMethod" ||
-    name == "TypeArguments"
-  } else {
-    namespace_uri == @schema.xml_namespace && name == "base"
-  }
 }
 
 ///|

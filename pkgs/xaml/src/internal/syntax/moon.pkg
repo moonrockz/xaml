@@ -1,0 +1,11 @@
+// What the names and the element content of a XAML document stand for. The text reader reads with it,
+// and the text writer asks it what its output would be read as (design D26).
+import {
+  "moonrockz/xaml/nodes",
+  "moonrockz/xaml/schema",
+}
+
+// Derived trait methods are reached through the traits (`==`, `compare`), not as methods, so the
+// deprecated implicit promotion of derived methods (warning 79) does not matter here.
+
+warnings = "-79"

@@ -1386,7 +1386,7 @@ keep names, arguments or text the same on rereading are for `RoundTrip`. `Writer
 later. The modes differ only in the choice of forms, so the writer keeps one traversal and one serializer.
 
 The lookups that decide what a spelling names are those of the text reader (`Names` in
-`pkgs/xaml/src/reader/names.mbt`), and so are white-space admission and normalization. The writer uses the
+`pkgs/xaml/src/internal/syntax/names.mbt`), and so are white-space admission and normalization. The writer uses the
 same code and not a copy. Task 5.1 moves what both need to an internal package.
 
 Names that resolve to nothing and `x:_UnknownContent` hold several values, because the reader gives them so

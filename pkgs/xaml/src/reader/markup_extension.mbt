@@ -83,7 +83,7 @@ fn MarkupParser::parse(
     let pairs : ReadOnlyArray[(Char, Char)] = if extension.is_named {
       []
     } else {
-      extension.positional_pairs()
+      @syntax.positional_pairs(extension.parameters, extension.index)
     }
     let token = extension.text.next(pairs)
     match (extension.place, token) {
@@ -248,7 +248,7 @@ fn MarkupParser::start_positional(
   span : @nodes.SourceSpan,
 ) -> Unit {
   if extension.member_span is None {
-    self.emit(StartMember(positional_parameters_directive), span)
+    self.emit(StartMember(@syntax.positional_parameters_directive), span)
     extension.member_span = Some(span)
   }
 }
@@ -286,56 +286,4 @@ fn OpenExtension::not_closed(self : OpenExtension) -> ReadError {
   self.text.error(
     "the markup extension \{quoted(self.label)} is not closed: no \"}\" follows",
   )
-}
-
-///|
-/// The bracket pairs of the next positional argument. `MeScanner` keeps those of the last parameter for
-/// arguments without one.
-fn OpenExtension::positional_pairs(
-  self : OpenExtension,
-) -> ReadOnlyArray[(Char, Char)] {
-  let last = self.parameters.length() - 1
-  self.parameters.get(Int32::min(self.index, last)).unwrap_or([])
-}
-
-///|
-/// The bracket pairs of the arguments for each parameter of the longest constructor of the type.
-fn NamedType::parameter_pairs(
-  self : NamedType,
-) -> Array[ReadOnlyArray[(Char, Char)]] {
-  guard self.definition is Some(definition) &&
-    definition.is_markup_extension() &&
-    definition.longest_constructor() is Some(longest) else {
-    return []
-  }
-  longest.parameters
-  .iter()
-  .map(parameter => self.bracket_pairs(parameter.name))
-  .collect()
-}
-
-///|
-/// The bracket pairs of the member that `name` stands for in the text of the markup extension: the one
-/// of that name or with that constructor parameter, in any case (System.Xaml
-/// `XamlSchemaContext.BuildBracketCharacterCacheForType`).
-fn NamedType::bracket_pairs(
-  self : NamedType,
-  name : String,
-) -> ReadOnlyArray[(Char, Char)] {
-  guard self.definition is Some(definition) && definition.is_markup_extension() else {
-    return []
-  }
-  let name = name.to_lower()
-  definition
-  .members()
-  .find_first(target => {
-    target.bracket_pairs.length() > 0 &&
-    (
-      target.name.to_lower() == name ||
-      target.constructor_argument.map(argument => argument.to_lower()) ==
-      Some(name)
-    )
-  })
-  .map(target => target.bracket_pairs)
-  .unwrap_or([])
 }
