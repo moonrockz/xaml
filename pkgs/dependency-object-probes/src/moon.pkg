@@ -1,4 +1,5 @@
-// Tests that the objects of `moonrockz/dependency-object` are freed. Each target has its own way to see that.
+// Tests that the objects of `moonrockz/dependency-object` are freed, for which each target has its own way, and that the module
+// needs no other.
 import {
   "moonrockz/dependency-object" @dependency,
   "moonrockz/dependency-object-probes" @probes,

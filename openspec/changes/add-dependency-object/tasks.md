@@ -72,8 +72,8 @@ Bead: `xaml-agg.6` (epic `xaml-agg`)
 
 Bead: `xaml-agg.7` (epic `xaml-agg`)
 
-- [ ] 7.1 Verify that `moonrockz/dependency-object` imports no `moonrockz/xaml` package and no XML parser (the "Usable without XAML" scenario) with a test program that imports only the module
-- [ ] 7.2 Update the root README status for `moonrockz/dependency-object` and run `mise run check` and `mise run test:scripts`
+- [x] 7.1 Verify that `moonrockz/dependency-object` imports no `moonrockz/xaml` package and no XML parser (the "Usable without XAML" scenario) with a test program that imports only the module
+- [x] 7.2 Update the root README status for `moonrockz/dependency-object` and run `mise run check` and `mise run test:scripts`
 
 ## Workflow follow-up
 
