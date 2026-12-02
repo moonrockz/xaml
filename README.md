@@ -12,7 +12,7 @@ This repository brings XAML to the MoonBit ecosystem. The first capabilities are
   change notification and coercion (in the style of WPF `DependencyObject` and `DependencyProperty`).
 
 MoonBit has no runtime reflection, so object construction uses an explicit XAML schema context of
-registered types, members, factories and value converters. See [CONTEXT.md](CONTEXT.md) for the terms.
+registered types, members, constructors and type converters. See [CONTEXT.md](CONTEXT.md) for the terms.
 
 ## Status
 
