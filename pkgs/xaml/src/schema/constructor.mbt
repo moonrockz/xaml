@@ -210,9 +210,27 @@ pub(all) suberror ArgumentsError {
     factory_method~ : String?,
     candidates~ : ReadOnlyArray[ReadOnlyArray[@nodes.XamlTypeName]]
   )
-  /// An instance descriptor gave a constructor or factory method that the type does not have for
-  /// its arguments.
-  InvalidDescriptor(type_name~ : @nodes.XamlTypeName, factory_method~ : String?)
+  /// An instance descriptor gave a factory method that its type does not register, or a constructor
+  /// of a type without constructors.
+  InvalidDescriptor(
+    type_name~ : @nodes.XamlTypeName,
+    factory_method~ : (@nodes.XamlTypeName, String)?
+  )
+  /// No constructor, or factory method of that name, has as many parameters as an instance
+  /// descriptor gave arguments.
+  WrongDescriptorArgumentCount(
+    type_name~ : @nodes.XamlTypeName,
+    factory_method~ : (@nodes.XamlTypeName, String)?,
+    count~ : Int32
+  )
+  /// An instance descriptor gave an argument that is no value of the parameter type; `argument_type`
+  /// is `None` for null and for a list.
+  WrongDescriptorArgumentType(
+    type_name~ : @nodes.XamlTypeName,
+    factory_method~ : (@nodes.XamlTypeName, String)?,
+    argument_type~ : @nodes.XamlTypeName?,
+    parameter_type~ : @nodes.XamlTypeName
+  )
   /// A constructor or factory method gave null, or a value of a type that is not assignable to the
   /// type being constructed; `result_type` is `None` for null.
   InvalidResult(
@@ -233,6 +251,12 @@ pub fn ArgumentsError::message(self : ArgumentsError) -> String {
   let list = (types : ReadOnlyArray[@nodes.XamlTypeName]) => {
     "(" + types.iter().map(t => t.to_string()).collect().join(", ") + ")"
   }
+  let described = (factory : (@nodes.XamlTypeName, String)?) => {
+    match factory {
+      Some((owner, name)) => " (the factory method \{name} of \{owner})"
+      None => ""
+    }
+  }
   match self {
     NoMatchingConstructor(type_name~, factory_method~, argument_types~) => {
       let types = argument_types
@@ -247,12 +271,18 @@ pub fn ArgumentsError::message(self : ArgumentsError) -> String {
       let lists = candidates.iter().map(list).collect().join(" and ")
       "x:Arguments of \{type_name}: the arguments match more than one \{target(type_name, factory_method)}: \{lists}"
     }
-    InvalidDescriptor(type_name~, factory_method~) => {
-      let given = match factory_method {
-        Some(name) => " (the factory method \{name})"
-        None => ""
-      }
-      "the instance descriptor of \{type_name} gave no valid constructor or method\{given}"
+    InvalidDescriptor(type_name~, factory_method~) =>
+      "the instance descriptor of \{type_name} gave no valid constructor or method\{described(factory_method)}"
+    WrongDescriptorArgumentCount(type_name~, factory_method~, count~) =>
+      "the instance descriptor of \{type_name} gave the wrong number of arguments: \{count}\{described(factory_method)}"
+    WrongDescriptorArgumentType(
+      type_name~,
+      factory_method~,
+      argument_type~,
+      parameter_type~
+    ) => {
+      let argument = argument_type.map(t => t.to_string()).unwrap_or("null")
+      "the instance descriptor of \{type_name} gave an argument of the type \{argument} for a parameter of the type \{parameter_type}\{described(factory_method)}"
     }
     InvalidResult(type_name~, factory_method~, result_type~) => {
       let result = match result_type {
@@ -467,6 +497,39 @@ fn SchemaContext::more_specific(
 }
 
 ///|
+/// The index of the most specific of the `applicable` candidates, at least one, or the ambiguity error.
+fn SchemaContext::most_specific(
+  self : SchemaContext,
+  target : XamlType,
+  applicable : Array[XamlConstructor],
+  arguments : ArrayView[@nodes.XamlValue],
+  factory_method : String?,
+) -> Int32 raise ArgumentsError {
+  let mut best = 0
+  let mut ambiguous = false
+  for i in 1..<applicable.length() {
+    match self.more_specific(applicable[best], applicable[i], arguments) {
+      0 => ambiguous = true
+      2 => {
+        best = i
+        ambiguous = false
+      }
+      _ => ()
+    }
+  }
+  if ambiguous {
+    raise AmbiguousConstructor(
+      type_name=target.name,
+      factory_method~,
+      candidates=ReadOnlyArray::from_array(
+        applicable.map(c => c.parameter_types()),
+      ),
+    )
+  }
+  best
+}
+
+///|
 /// Select the constructor, or with `factory_method` the factory method of that name, of `target`
 /// for `x:Arguments`, by the CLR binder rules this release supports (design D16, 2F13): each
 /// argument of the exact parameter type, of a more specific assignable type or of a primitive type
@@ -507,27 +570,12 @@ pub fn SchemaContext::select_constructor(
       ),
     )
   }
-  let mut best = 0
-  let mut ambiguous = false
-  for i in 1..<applicable.length() {
-    match self.more_specific(applicable[best].0, applicable[i].0, arguments) {
-      0 => ambiguous = true
-      2 => {
-        best = i
-        ambiguous = false
-      }
-      _ => ()
-    }
-  }
-  if ambiguous {
-    raise AmbiguousConstructor(
-      type_name=target.name,
-      factory_method~,
-      candidates=ReadOnlyArray::from_array(
-        applicable.map(entry => entry.0.parameter_types()),
-      ),
-    )
-  }
+  let best = self.most_specific(
+    target,
+    applicable.map(entry => entry.0),
+    arguments,
+    factory_method,
+  )
   let (selected, fits) = applicable[best]
   let values = []
   for i, argument in arguments {

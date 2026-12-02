@@ -123,7 +123,9 @@ pub let xml_namespace : String
 pub(all) suberror ArgumentsError {
   NoMatchingConstructor(type_name~ : @nodes.XamlTypeName, factory_method~ : String?, argument_types~ : ReadOnlyArray[@nodes.XamlTypeName?])
   AmbiguousConstructor(type_name~ : @nodes.XamlTypeName, factory_method~ : String?, candidates~ : ReadOnlyArray[ReadOnlyArray[@nodes.XamlTypeName]])
-  InvalidDescriptor(type_name~ : @nodes.XamlTypeName, factory_method~ : String?)
+  InvalidDescriptor(type_name~ : @nodes.XamlTypeName, factory_method~ : (@nodes.XamlTypeName, String)?)
+  WrongDescriptorArgumentCount(type_name~ : @nodes.XamlTypeName, factory_method~ : (@nodes.XamlTypeName, String)?, count~ : Int32)
+  WrongDescriptorArgumentType(type_name~ : @nodes.XamlTypeName, factory_method~ : (@nodes.XamlTypeName, String)?, argument_type~ : @nodes.XamlTypeName?, parameter_type~ : @nodes.XamlTypeName)
   InvalidResult(type_name~ : @nodes.XamlTypeName, factory_method~ : String?, result_type~ : @nodes.XamlTypeName?)
 }
 pub fn ArgumentsError::message(Self) -> String
@@ -207,7 +209,7 @@ pub(all) enum EnumBacking {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct InstanceDescriptor {
-  factory_method : String?
+  factory_method : (@nodes.XamlTypeName, String)?
   arguments : ReadOnlyArray[@nodes.XamlValue]
   complete : Bool
 }
@@ -282,7 +284,7 @@ pub fn SchemaContext::can_convert_member_value(Self, XamlMember, @nodes.XamlValu
 pub fn SchemaContext::check_result(Self, XamlType, XamlConstructor, @nodes.XamlValue) -> Unit raise ArgumentsError
 pub fn SchemaContext::compatible_namespace(Self, String) -> String?
 pub fn SchemaContext::convert_member_value(Self, XamlMember, @nodes.XamlValue, context? : ServiceContext) -> @nodes.XamlValue raise ConversionError
-pub fn SchemaContext::descriptor_constructor(Self, XamlType, InstanceDescriptor) -> ConstructorMatch raise ArgumentsError
+pub fn SchemaContext::descriptor_constructor(Self, XamlType, InstanceDescriptor) -> XamlConstructor raise ArgumentsError
 pub fn SchemaContext::directive(Self, String, String) -> XamlMember?
 pub fn SchemaContext::get_type(Self, @nodes.XamlTypeName) -> XamlType?
 pub fn SchemaContext::is_assignable(Self, @nodes.XamlTypeName, @nodes.XamlTypeName) -> Bool

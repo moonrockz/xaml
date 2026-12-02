@@ -1304,9 +1304,8 @@ attribute text. Incomplete descriptors keep the remaining members. Errors are th
 `ObjectReaderNoDefaultConstructor`, `ObjectReaderNoMatchingConstructor`,
 `ObjectReaderInstanceDescriptorIncompatibleArguments`, `...IncompatibleArgumentTypes` and
 `...InvalidMethod`. A descriptor gives the type and name of a factory method, as `MemberInfo` does.
-The implemented `InstanceDescriptor` has the name only, and `descriptor_constructor` widens numbers and has
-one error for all failures; task 8.5 changes both. A constructor is selected by its arguments, because
-MoonBit has no `ConstructorInfo`. Markup extension objects use the same rules with `x:_PositionalParameters`
+`descriptor_constructor` selects the constructor or the overload of the factory method by the arguments,
+which must fit without widening, because MoonBit has no `ConstructorInfo`. Markup extension objects use the same rules with `x:_PositionalParameters`
 (`TryAddPositionalParameters`). The text writer expands positional parameters in element syntax
 (`ExpandPositionalParameters`, `XamlXmlWriter`) only when the type has a zero-argument constructor, as
 many members with a constructor argument as there are parameters (`XamlXmlWriter.cs:1915-1955`), and

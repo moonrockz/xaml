@@ -32,12 +32,12 @@ pub type EntryEnumerator = (@nodes.XamlObject) -> ReadOnlyArray[
 ] raise
 
 ///|
-/// How to construct an object again, as .NET `InstanceDescriptor` gives it: a constructor, or the
-/// named factory method, with its arguments, and whether the arguments describe the object
-/// completely, so that no member needs writing.
+/// How to construct an object again, as .NET `InstanceDescriptor` gives it: a constructor, or a
+/// factory method by the type that registers it and its name, with its arguments, and whether the
+/// arguments describe the object completely, so that no member needs writing.
 #derive(Eq, Debug)
 pub(all) struct InstanceDescriptor {
-  factory_method : String?
+  factory_method : (@nodes.XamlTypeName, String)?
   arguments : ReadOnlyArray[@nodes.XamlValue]
   complete : Bool
 }
@@ -139,23 +139,63 @@ pub fn XamlMember::should_serialize(self : XamlMember) -> ShouldSerialize? {
 }
 
 ///|
-/// The constructor or factory method that `descriptor` gives for an object of `target`, with the
-/// arguments widened to its parameters, or `InvalidDescriptor` when the type has no constructor or
-/// factory method of that name that takes the arguments (design D23).
+/// The constructor or factory method that `descriptor` gives for an object of `target`: the most
+/// specific one that takes the arguments as they are, without widening. The target of the
+/// descriptor, the number of its arguments and the type of each argument have their own errors, as
+/// in System.Xaml `AddFactoryMethodAndValidateArguments` (design D23).
 pub fn SchemaContext::descriptor_constructor(
   self : SchemaContext,
   target : XamlType,
   descriptor : InstanceDescriptor,
-) -> ConstructorMatch raise ArgumentsError {
-  self.select_constructor(
-    target,
-    descriptor.arguments[:],
-    factory_method?=descriptor.factory_method,
-  ) catch {
-    _ =>
-      raise InvalidDescriptor(
-        type_name=target.name,
-        factory_method=descriptor.factory_method,
-      )
+) -> XamlConstructor raise ArgumentsError {
+  let { factory_method, arguments, .. } = descriptor
+  let type_name = target.name
+  let candidates = match factory_method {
+    Some((owner, name)) =>
+      self
+      .get_type(owner)
+      .map(owner => owner.factory_methods(name))
+      .unwrap_or([])
+    None => target.constructors()
   }
+  if candidates.is_empty() {
+    raise InvalidDescriptor(type_name~, factory_method~)
+  }
+  let candidates = candidates.filter(c => c.arity() == arguments.length())
+  let applicable = []
+  let mut misfit : (@nodes.XamlValue, @nodes.XamlTypeName)? = None
+  for candidate in candidates {
+    for i, parameter in candidate.parameters {
+      if self.fit(parameter, arguments[i]) != Some(false) {
+        if misfit is None {
+          misfit = Some((arguments[i], parameter.type_name))
+        }
+        break
+      }
+    } nobreak {
+      applicable.push(candidate)
+    }
+  }
+  if applicable.is_empty() {
+    guard misfit is Some((argument, parameter_type)) else {
+      raise WrongDescriptorArgumentCount(
+        type_name~,
+        factory_method~,
+        count=arguments.length(),
+      )
+    }
+    raise WrongDescriptorArgumentType(
+      type_name~,
+      factory_method~,
+      argument_type=value_type_name(argument),
+      parameter_type~,
+    )
+  }
+  let best = self.most_specific(
+    target,
+    applicable,
+    arguments[:],
+    factory_method.map(f => f.1),
+  )
+  applicable[best]
 }

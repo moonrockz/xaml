@@ -346,7 +346,7 @@ test "constructor argument lookup" {
 
 ///|
 let color_descriptor : @schema.InstanceDescriber = _ => {
-  factory_method: Some("FromHsv"),
+  factory_method: Some((local_type("Color"), "FromHsv")),
   arguments: [Double(0.0), Double(1.0), Double(1.0)],
   complete: true,
 }
@@ -400,17 +400,134 @@ test "instance descriptors and attached member stores" {
     fail("the descriptor was accepted")
   }
   assert_eq(type_name, local_type("Color"))
-  assert_eq(factory_method, Some("FromHsv"))
+  assert_eq(factory_method, Some((local_type("Color"), "FromHsv")))
   assert_true(e.message().contains("Color"))
   assert_true(e.message().contains("no valid constructor or method"))
   // A descriptor that names a registered factory method selects it.
   let rgb = context.descriptor_constructor(color, {
-    factory_method: Some("FromRgb"),
-    arguments: [Int(1), Double(0.5), Double(0.5)],
+    factory_method: Some((local_type("Color"), "FromRgb")),
+    arguments: [Double(1.0), Double(0.5), Double(0.5)],
     complete: true,
   })
-  assert_eq(rgb.selected.factory_method, Some("FromRgb"))
-  assert_eq(rgb.arguments[0], Double(1.0))
+  assert_eq(rgb.factory_method, Some("FromRgb"))
+}
+
+///|
+/// The error of the descriptor of `Pen`, or `None` when it selects a constructor.
+fn pen_descriptor_error(
+  factory_method : (@nodes.XamlTypeName, String)?,
+  arguments : Array[@nodes.XamlValue],
+) -> @schema.ArgumentsError? raise {
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(
+      @schema.XamlTypeDefinition::new(lns, "Pen")
+      .add_constructor(
+        [
+          param("brush", @schema.string_type),
+          param("width", @schema.double_type),
+        ],
+        (_, _) => Null,
+      )
+      .add_constructor([param("width", @schema.double_type)], (_, _) => Null)
+      .add_constructor([param("any", @schema.object_type)], (_, _) => Null),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(lns, "Pens").add_factory_method(
+        "Dashed",
+        [param("width", @schema.double_type)],
+        (_, _) => Null,
+      ),
+    )
+    .build()
+  let pen = context.get_type(local_type("Pen")).unwrap()
+  try
+    context.descriptor_constructor(pen, {
+      factory_method,
+      arguments: ReadOnlyArray::from_array(arguments),
+      complete: true,
+    })
+  catch {
+    e => Some(e)
+  } noraise {
+    _ => None
+  }
+}
+
+///|
+test "factory method of another type" {
+  let pens = local_type("Pens")
+  assert_eq(pen_descriptor_error(Some((pens, "Dashed")), [Double(1.0)]), None)
+  let error = pen_descriptor_error(Some((local_type("Pen"), "Dashed")), [
+    Double(1.0),
+  ])
+  assert_eq(
+    error,
+    Some(
+      InvalidDescriptor(
+        type_name=local_type("Pen"),
+        factory_method=Some((local_type("Pen"), "Dashed")),
+      ),
+    ),
+  )
+  // A type that is not registered has no factory method.
+  let missing = Some((local_type("Missing"), "Dashed"))
+  assert_true(pen_descriptor_error(missing, []) is Some(InvalidDescriptor(..)))
+}
+
+///|
+test "descriptor with the wrong number of arguments" {
+  let error = pen_descriptor_error(Some((local_type("Pens"), "Dashed")), [])
+  assert_eq(
+    error,
+    Some(
+      WrongDescriptorArgumentCount(
+        type_name=local_type("Pen"),
+        factory_method=Some((local_type("Pens"), "Dashed")),
+        count=0,
+      ),
+    ),
+  )
+  let message = error.unwrap().message()
+  assert_true(message.contains("Pen"))
+  assert_true(message.contains("the wrong number of arguments"))
+  assert_true(
+    pen_descriptor_error(None, [Null, Null, Null])
+    is Some(WrongDescriptorArgumentCount(factory_method=None, count=3, ..)),
+  )
+}
+
+///|
+test "descriptor argument of the wrong type" {
+  // The string fits, the Int32 would fit only by widening.
+  let error = pen_descriptor_error(None, [String("red"), Int(2)])
+  assert_eq(
+    error,
+    Some(
+      WrongDescriptorArgumentType(
+        type_name=local_type("Pen"),
+        factory_method=None,
+        argument_type=Some(@schema.int32_type),
+        parameter_type=@schema.double_type,
+      ),
+    ),
+  )
+  let message = error.unwrap().message()
+  assert_true(message.contains("Pen"))
+  assert_true(message.contains("Int32"))
+  assert_true(message.contains("Double"))
+  // Null is no value of a value type.
+  let error = pen_descriptor_error(None, [Null, Null])
+  assert_true(
+    error is Some(WrongDescriptorArgumentType(argument_type=None, ..)),
+  )
+  assert_true(error.unwrap().message().contains("null"))
+}
+
+///|
+test "descriptor selects the most specific constructor" {
+  // `x:Object` fits each argument too.
+  assert_eq(pen_descriptor_error(None, [Double(1.0)]), None)
+  assert_eq(pen_descriptor_error(None, [Int(1)]), None)
 }
 
 ///|
