@@ -62,7 +62,7 @@ compatibility with task group 10. The tests of tasks 3.1 to 3.7 run on wasm, was
 - [x] 3.5 Read `x:TypeArguments` into generic type names with diagnostics for malformed arguments and array-rank suffixes (F23), arguments on a non-generic type naming an unknown type; verify with the generic type name scenarios
 - [x] 3.6 Add diagnostics with line, column and UTF-16 ranges for malformed XML, DOCTYPE and XAML syntax errors, emit unknown types, members and directives and members set twice as nodes without a diagnostic, as System.Xaml does (Owner, 2026-12-01; `XamlScanner.cs:386-387, 785-791`, `XamlContext.cs:123-138, 203-214`), give every node a `source_span()` (2F16), ignore XML declarations, comments and processing instructions without splitting text and join CDATA (2F24), and stop at the first XAML error with stable diagnostics, earlier nodes possibly yielded (F21, 2F26); verify with the diagnostics, unknown name, span and failure semantics scenarios
 - [x] 3.7 Add the `max_depth` setting with the default 512 (F33), a test of the default limit, the 100 000-level nesting stress test with the limit raised, and malformed-input property tests (the reader never panics) on wasm, wasm-gc, js and native
-- [ ] 3.8 Document the reader in its package README and run `mise run format`, `mise run lint` and `mise run validate`
+- [x] 3.8 Document the reader in its package README and run `mise run format`, `mise run lint` and `mise run validate`
 
 ## 4. XAML text reader: markup extension syntax and white space
 
