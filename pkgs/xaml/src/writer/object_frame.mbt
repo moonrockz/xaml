@@ -118,7 +118,8 @@ priv struct MemberFrame {
 priv struct MemberValue {
   value : @nodes.XamlValue
   site : Site
-  /// Whether a value node gives it. A completed object is never converted.
+  /// Whether a value node gives it, so that a converter can take it. Completed objects and the results of
+  /// markup extensions are not converted.
   is_raw : Bool
 }
 

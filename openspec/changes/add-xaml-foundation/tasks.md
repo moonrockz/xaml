@@ -102,8 +102,8 @@ as late construction directives, come from node lists.
 - [x] 6.5 Ignore `xml:space` without creating the object (2F2), set the alias members of `x:Uid` and `xml:lang` and ignore both without an alias, and accept the inert compile-time directives with `x:ConnectionId` accepted without wiring (2F1) and `x:Code` accepted and ignored as an attribute and as an element (Owner 3F-OD1, moved from task 12.1); verify with the inert, aliased and code directive scenarios of `xaml-object-construction`
 - [x] 6.6 Add the bottom-up assignment order and the top-down order for usable-during-initialization types, never early for dictionary entries and markup extensions (design D16, 2F32); verify with the recorded-order scenarios
 - [x] 6.7 Add begin and end initialization callbacks to type registrations: begin after constructor or factory creation and before any early assignment, skipped for objects created from initialization text and for retrieved objects; end after assignment, pending adds and successful fix-ups; dictionary items bottom-up (F44, 2F32, design D25); verify the callback scenarios of the construction paths this group introduces and the dictionary assignment scenario (the delayed-end scenarios land with task 7.2, the custom `EchoExtension` one with task 11.1 and the root-instance one with task 12.1)
-- [ ] 6.8 Add tests on wasm, wasm-gc, js and native, including a failure after a setter has run (F21) and a 100 000-level nesting load with a raised `max_depth` without stack overflow; document loading and the deliberate differences in the package READMEs
-- [ ] 6.9 Run `mise run format`, `mise run lint` and `mise run validate`
+- [x] 6.8 Add tests on wasm, wasm-gc, js and native, including a failure after a setter has run (F21) and a 100 000-level nesting load with a raised `max_depth` without stack overflow; document loading and the deliberate differences in the package READMEs
+- [x] 6.9 Run `mise run format`, `mise run lint` and `mise run validate`
 
 ## 7. Name scopes and references
 

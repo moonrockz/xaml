@@ -1,8 +1,13 @@
 # moonrockz/xaml/writer
 
-`XamlTextWriter` writes a XAML node stream as a XAML document in a `String`, in the style of System.Xaml
-`XamlXmlWriter`. It resolves names with a `SchemaContext` from `moonrockz/xaml/schema` and implements the
-`XamlWriter` trait of `moonrockz/xaml/nodes`.
+Two writers of XAML node streams, which implement the `XamlWriter` trait of `moonrockz/xaml/nodes` and resolve
+names with a `SchemaContext` from `moonrockz/xaml/schema`:
+
+- `XamlTextWriter` writes a XAML document in a `String`, in the style of System.Xaml `XamlXmlWriter`.
+- [`XamlObjectWriter`](#the-object-writer) creates the objects that the stream describes, in the style of
+  System.Xaml `XamlObjectWriter`.
+
+## The text writer
 
 ```mbt check
 ///|
@@ -73,7 +78,7 @@ test "write what a reader gives" {
 }
 ```
 
-## Settings
+### Settings
 
 | Argument of `XamlTextWriter::new` | Meaning |
 | --- | --- |
@@ -87,7 +92,7 @@ collections, in the content of unknown types and members, under `xml:space="pres
 The writer does not recurse, so deep streams do not risk a stack overflow. An indented document grows with
 the square of its depth.
 
-## Modes
+### Modes
 
 | Mode | Result |
 | --- | --- |
@@ -141,7 +146,7 @@ test "the modes differ" {
 }
 ```
 
-## What a round trip keeps
+### What a round trip keeps
 
 When `RoundTrip` writes the stream of a text reader, reading the document again gives the same nodes, except
 for these:
@@ -156,7 +161,7 @@ loses its empty text, and a get object without items in the content property dis
 
 Unknown types, members and directives are written by name.
 
-## Errors
+### Errors
 
 An error names the node by its index, with its span in the source when there is one. The writer then has no
 document and reports the same error from every later call. These are errors in both modes:
@@ -174,7 +179,7 @@ In the mode `RoundTrip` it is also an error when no form gives the nodes back. E
 first item the reader would assign to the member, an attached member with the name of an instance member of
 the element, and an empty text behind an element that cannot be an attribute.
 
-## Deliberate differences from System.Xaml
+### Deliberate differences from System.Xaml
 
 - The mode `RoundTrip` uses other forms than `XamlXmlWriter`, or fails, where its output would be read as
   other nodes. The design of `add-xaml-foundation` gives the reasons (D26).
@@ -185,7 +190,141 @@ the element, and an empty text behind an element that cannot be an attribute.
 - In the mode `SystemXaml` a first item that starts with a space is written once. `XamlXmlWriter` writes it
   twice.
 
-## Not implemented yet
+## The object writer
 
-The object writer, which constructs objects from a node stream. The `add-xaml-foundation` change in
-`openspec/changes/` adds it.
+`XamlObjectWriter` creates objects, sets members and adds items while the nodes arrive. The functions that it
+calls are those that the schema context registers. `result` gives the root object after a successful `close`,
+and `None` before that or after an error. The result is `Null` for a document such as `<x:Null/>`.
+
+```mbt check
+///|
+priv struct Gauge {
+  mut value : Double
+  mut label : String
+}
+
+///|
+let gauge_key : @nodes.ObjectKey[Gauge] = @nodes.ObjectKey::new()
+
+///|
+fn gauge_of(target : @nodes.XamlObject) -> Gauge raise {
+  guard gauge_key.unwrap(target) is Some(gauge) else {
+    raise @schema.ValueError("not a Gauge")
+  }
+  gauge
+}
+
+///|
+fn gauge_context() -> @schema.SchemaContext raise {
+  let gauge = @schema.XamlTypeDefinition::new("urn:ui", "Gauge")
+    .object_key(gauge_key)
+    .add_constructor([], (_, _) => {
+      let gauge = { value: 0.0, label: "", }
+      Object(gauge_key.wrap(@nodes.XamlTypeName::new("urn:ui", "Gauge"), gauge))
+    })
+    .add_member("Value", value_type=@schema.double_type, setter=(target, value) => {
+      if value is Double(value) {
+        gauge_of(target).value = value
+      }
+    })
+    .add_member("Label", value_type=@schema.string_type, setter=(target, value) => {
+      if value is String(label) {
+        gauge_of(target).label = label
+      }
+    })
+  @schema.SchemaContextBuilder::new().add_type(gauge).build()
+}
+
+///|
+test "load an object" {
+  let context = gauge_context()
+  let reader = @reader.XamlTextReader::new(
+    "<Gauge xmlns='urn:ui' Value='12.5' Label='Speed'/>", context,
+  )
+  let writer = @writer.XamlObjectWriter::new(context)
+  @nodes.transfer(reader, writer)
+  guard writer.result() is Some(Object(root)) else { fail("no object") }
+  let gauge = gauge_of(root)
+  assert_eq(gauge.value, 12.5)
+  assert_eq(gauge.label, "Speed")
+}
+```
+
+### How an object is made
+
+| Step | When |
+| --- | --- |
+| Constructor or factory method | At the first member that is not a construction directive, `x:Key`, `xml:space` or an `x:Uid` without an alias, else at the end of the object |
+| Begin callback | Right after it. Objects from initialization text have none |
+| Assignment to the parent | At the end of the object, or after the begin callback when its type is usable during initialization. Dictionary entries and markup extensions are never early |
+| End callback | After the assignment. A markup extension has it before it gives its value |
+
+- The constructor is the one without parameters, the one that the types of the `x:Arguments` values select, or,
+  for a markup extension in braces, the one with the number of its positional parameters. `x:FactoryMethod`
+  names a factory method of the type, or of another one as `prefix:Type.Method`.
+- Text of a member goes to the type converter of the member or of its type. Objects and the results of markup
+  extensions are assigned without conversion.
+- A member without a setter gets items through its getter. A dictionary item has the key `x:Key`, converted with
+  the key type, or the value of the member that is the `x:Key` alias of its type.
+- An event member gives its nodes to the event adder, unchanged and in one call. Nothing in it is created.
+- `x:Uid` and `xml:lang` set the alias members of the type and are ignored without one. The compile-time
+  directives, such as `x:Code`, `x:FieldModifier` and `x:DataType`, and `x:ConnectionId` are ignored with their
+  content.
+
+The writer does not recurse, so deep streams do not risk a stack overflow.
+
+### Settings
+
+`XamlObjectWriter::new` takes the schema context and `LoadSettings`:
+
+| Argument of `LoadSettings::new` | Meaning |
+| --- | --- |
+| `local_scope?` | The scope of `clr-namespace:N` and `clr-namespace:N;assembly=`, for names in values. Give the reader the same one |
+| `max_depth?` | How deep object elements nest, 512 by default. The text reader applies it |
+| `max_extension_depth?` | How deep markup extensions nest in one attribute value, 128 by default. The text reader applies it |
+| `event_handlers?` | A handle that every event adder receives |
+
+### Errors
+
+An error names the node by its index, with its span in the source when there is one. It is the node that the
+reason is about: the value that does not convert, the member that does not exist, the object that its collection
+rejects. The writer then has no result and reports the same error from every later call. The constructors,
+setters and adders that ran before the error keep their effects.
+
+```mbt check
+///|
+test "an error with its place" {
+  let text = "<Gauge xmlns='urn:ui' Value='fast'/>"
+  let context = gauge_context()
+  let writer = @writer.XamlObjectWriter::new(context)
+  let place = try
+    @nodes.transfer(@reader.XamlTextReader::new(text, context), writer)
+  catch {
+    InvalidNode(span=Some(span), ..) =>
+      text[span.start.offset:span.end.offset].to_owned()
+    error => raise error
+  } noraise {
+    _ => fail("no error")
+  }
+  assert_eq(place, "fast")
+  assert_true(writer.result() is None)
+}
+```
+
+### Deliberate differences from System.Xaml
+
+- A member takes an instance of its type only. System.Xaml sets an `Int32` as a `Double`, and null as the zero
+  value of a value type. Avalonia rejects both, and MAUI sets neither.
+- A second object in a member that holds one is an error before it is created, not after.
+- The value of an ignored directive is not converted. System.Xaml rejects `x:ConnectionId="a"`.
+- `x:Arguments` works on dictionary types, where System.Xaml asks for a key of each argument.
+
+### Not implemented yet
+
+The rest of the `add-xaml-foundation` change in `openspec/changes/` adds these:
+
+- `x:Name` and its alias member register no name, and `x:Name` does not set the alias member. There are no name
+  scopes, and `x:Reference` is an error.
+- `x:Class` and `xml:base` are accepted and not checked or used, and no root object can be given.
+- The service context of converters and markup extensions has the prefixes and the names of types. The target
+  object and member, the parents, the root object and the base URI are missing.

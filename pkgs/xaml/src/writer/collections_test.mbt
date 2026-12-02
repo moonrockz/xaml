@@ -311,3 +311,22 @@ test "keys outside a dictionary" {
   ignore(load(dictionary_context(trace), "<Style x:Key=\"a\" Tag=\"b\"/>"))
   assert_eq(trace, ["new Style", "Style.Tag = \"b\""])
 }
+
+///|
+test "arguments of a dictionary" {
+  let trace = []
+  let sized = recorded_dictionary(trace, local_type("Sized")).add_constructor(
+    [@schema.XamlParameter::new("size", @schema.int32_type)],
+    (_, arguments) => {
+      trace.push("new Sized(\{shown(arguments[0])})")
+      new_element(local_type("Sized"), trace)
+    },
+  )
+  ignore(
+    load(
+      context_of([sized]),
+      "<local:Sized><x:Arguments><x:Int32>4</x:Int32></x:Arguments><x:String x:Key=\"a\">b</x:String></local:Sized>",
+    ),
+  )
+  assert_eq(trace, ["new Sized(Int32 4)", "Sized adds \"a\" => \"b\""])
+}

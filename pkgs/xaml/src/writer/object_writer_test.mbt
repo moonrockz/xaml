@@ -303,3 +303,42 @@ test "two values in one member" {
     ["Tag"],
   )
 }
+
+///|
+test "effects that stay after a failure" {
+  let trace = []
+  let context = simple_context(trace)
+  expect_load_error(
+    context,
+    "<local:Box Text=\"a\"><local:Box.Child><Button Content=\"b\" Tag=\"c\" Colour=\"red\"/></local:Box.Child></local:Box>",
+    ["Colour"],
+    "Colour=\"red\"",
+  )
+  // The objects and members before the failure are made, and nothing after it.
+  assert_eq(trace, [
+    "new Box", "Box.Text = \"a\"", "new Button", "Button.Content = \"b\"", "Button.Tag = \"c\"",
+  ])
+}
+
+///|
+test "deep nesting" {
+  let levels = 100_000
+  let context = context_of([
+    recorded_type([], ui("Border"), content="Child", members=[
+      ("Child", @schema.object_type),
+    ]),
+    recorded_list([], local_type("List")),
+  ])
+  let settings = @writer.LoadSettings::new(max_depth=levels)
+  for name in ["Border", "local:List"] {
+    let text = "<\{name}>".repeat(levels) + "</\{name}>".repeat(levels)
+    let mut inner = loaded(load(context, text, settings~))
+    let mut depth = 1
+    while inner.values.get(if name == "Border" { "Child" } else { "0" })
+          is Some(child) {
+      inner = loaded(child)
+      depth += 1
+    }
+    assert_eq(depth, levels)
+  }
+}
