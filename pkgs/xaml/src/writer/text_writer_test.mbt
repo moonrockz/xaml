@@ -335,6 +335,50 @@ test "attached member in an undeclared namespace" {
 }
 
 ///|
+test "member without a namespace" {
+  let dock = @nodes.XamlTypeName::new("", "Dock")
+  let side = attached(dock, "Side", [text("Left")])
+  let context = fixture_context()
+  // The name of the owner has no prefix, so there can be no default namespace.
+  let nodes = [
+    declare_ns("local", "urn:local"),
+    ..object(local_type("Point"), [side]),
+  ]
+  let written = write_all(nodes, context~)
+  inspect(
+    written,
+    content=(
+      #|<local:Point xmlns:local="urn:local" Dock.Side="Left"/>
+    ),
+  )
+  expect_same_nodes(written, nodes, context)
+  expect_written(
+    object(button, [prop(button, "Tag", [object(local_type("Point"), [side])])]),
+    "<Button><Button.Tag><local:Point xmlns=\"\" Dock.Side=\"Left\"/></Button.Tag></Button>",
+    context~,
+  )
+  let names = ["Dock.Side", "default namespace"]
+  let side_after_label = [
+    prop(button, "Tag", [label]),
+    attached(dock, "Side", [label]),
+  ]
+  // The element declares the default namespace, or its own name uses the one around it.
+  expect_failure(
+    [declare_ns("", "urn:ui"), ..object(button, side_after_label)],
+    6,
+    names,
+  )
+  expect_failure(
+    [
+      declare_ns("", "urn:ui"),
+      ..object(button, [prop(button, "Tag", [object(button, [side])])]),
+    ],
+    4,
+    names,
+  )
+}
+
+///|
 test "declaration of another namespace of the type" {
   let context = fixture_context(more=[
     plain_type(ui("Gadget")).add_namespace("urn:ui-legacy"),

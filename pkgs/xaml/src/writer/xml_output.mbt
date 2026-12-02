@@ -31,6 +31,8 @@ priv struct StartTag {
   mut name : String
   declarations : Array[(String, String)]
   attributes : Array[(String, String)]
+  /// Whether a name in it is in the default namespace of an outer element or of the tag.
+  mut uses_default : Bool
 }
 
 ///|
@@ -58,7 +60,7 @@ fn XmlOutput::start_element(self : XmlOutput, on_new_line~ : Bool) -> StartTag {
   if on_new_line {
     self.start_line()
   }
-  let tag = { name: "", declarations: [], attributes: [], }
+  let tag = { name: "", declarations: [], attributes: [], uses_default: false, }
   self.tag = Some(tag)
   self.scopes.push(self.declared.length())
   tag

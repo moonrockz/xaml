@@ -504,14 +504,19 @@ fn Writing::spell(
   index : Int32,
   label : String,
 ) -> String raise Unwritable {
+  let output = self.output
   // `XamlXmlWriter.FindPrefix` does not look for an outer declaration when the nearest one is shadowed.
   if self.lookup(spelling) is Some((name, false)) {
+    if output.tag is Some(tag) &&
+      spelling is Qualified(..) &&
+      !name.contains(":") {
+      tag.uses_default = true
+    }
     return self.checked_name(name, index, label)
   }
   guard spelling is Qualified(local_name~, namespaces~, needs_prefix~) else {
     ""
   }
-  let output = self.output
   for namespace_uri in namespaces {
     guard local_name(namespace_uri) is Some(name) else { continue }
     if output.tag is Some(tag) &&
@@ -519,6 +524,15 @@ fn Writing::spell(
       raise Unwritable(
         index,
         "\{label} needs a prefix for the namespace \{@syntax.quoted(namespace_uri)}, which its element declares without one",
+      )
+    }
+    // Only a name without a prefix has no namespace.
+    if namespace_uri == "" &&
+      output.tag is Some(tag) &&
+      (tag.uses_default || tag.declarations.any(d => d.0 == "")) {
+      raise Unwritable(
+        index,
+        "\{label} has no namespace, and its element needs a default namespace",
       )
     }
     let prefix = self.new_prefix(namespace_uri, needs_prefix~)

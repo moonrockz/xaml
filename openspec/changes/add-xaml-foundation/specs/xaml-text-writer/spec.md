@@ -189,6 +189,16 @@ namespace, else the preferred prefix, else `p`, numbered past prefixes used for 
 - **WHEN** `Button` is registered under `urn:ui` and `urn:ui-legacy`, and the stream declares only `urn:ui-legacy` as the default namespace
 - **THEN** the output writes `<Button>` in the default namespace and declares nothing more
 
+### Requirement: Names without a namespace
+
+A name without a namespace has no prefix and needs a place without a default namespace. The writer SHALL declare
+`xmlns=""` on the element that holds the name, and SHALL fail when that element declares a default namespace or
+when another name in its start tag uses the one in scope.
+
+#### Scenario: Member without a namespace
+- **WHEN** start object `Button` with the declaration (`""`, `urn:ui`) holds `Attached(Dock, Side)`, where `Dock` has no namespace
+- **THEN** the writer returns an error that names `Dock.Side` and no document, because the name of the owner is read in the default namespace, and on a `local:Point` element the same member is written as `Dock.Side` with `xmlns=""`
+
 ### Requirement: Directive prefixes
 
 Directive attributes, `x:TypeArguments` and directives inside `{…}` SHALL use a non-empty prefix,
