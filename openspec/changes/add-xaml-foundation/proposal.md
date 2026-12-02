@@ -82,7 +82,7 @@ other change.
   converters. Shared references are scoped by name scope, and the identity table uses an optional
   object key hash.
 - Add entry points in the root package in the style of `XamlServices`: `parse` (text to objects),
-  `load` (any node reader to objects) and `save` (objects to text, or a `SaveError`), with
+  `load` (any node reader to objects) and `save` (objects to text, or an error), with
   `save(parse(text))` and `parse(save(graph))` round trips for graphs whose saved representation the
   object writer can reconstruct.
 - **BREAKING** for the implemented, unpublished task group 1 code: `XamlTypeName`, the type registry

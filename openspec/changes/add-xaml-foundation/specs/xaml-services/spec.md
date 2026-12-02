@@ -9,9 +9,10 @@ value entries. Values serialized as text compare by value. Within the reach of a
 `x:Reference`, reference objects correspond one to one. Authored `x:Name` alias values must be equal;
 an alias that was absent may hold the name that `save` generated.
 
-A graph has a reconstructible save representation when `save` succeeds and the object writer can
-rebuild it from the saved text: no constructor-argument cycle, no load-only type, and every reference
-representable, its emitted name resolving to the intended object at the reference site.
+A graph has a reconstructible save representation when it has no object that its own construction
+arguments, array items or keys reach, no load-only type, only values that a document can hold, and a
+name in reach for every reference. This is a property of the graph and not of the result: for such a
+graph a failing `save` or `parse` is a defect.
 
 Unless a scenario says otherwise, `Button`'s content property is `Content`, of type `x:Object`; `Tag`,
 of type `x:Object`, is not a content property; `Panel`'s content property is `Children`.
@@ -48,8 +49,8 @@ does, passing through the source spans the reader gives, with the same result an
 - **THEN** the result is a new `Panel` graph equal to the first and sharing no object with it
 
 #### Scenario: Members before construction arguments
-- **WHEN** the object reader over the `Pen` of "Incomplete descriptor" is loaded, and the same `Pen` is saved and parsed
-- **THEN** loading from the object reader fails, because `Thickness` comes before `x:Arguments` in the stream, and parsing the saved text succeeds, as with `XamlServices` (the text reader gives construction directives first)
+- **WHEN** the object reader over the `Pen` of "Incomplete descriptor" is loaded, with its default settings and with `construction_first`
+- **THEN** the first load fails, because `Thickness` comes before `x:Arguments` in the stream, as with `XamlServices.Load`, and the second gives an equal `Pen`
 
 #### Scenario: Error without a span
 - **WHEN** an object reader over a `Panel` whose `Width` holds a value the setter rejects is loaded
@@ -58,9 +59,9 @@ does, passing through the source spans the reader gives, with the same result an
 ### Requirement: Save
 
 `save(value, schema, settings?)` SHALL apply `SaveSettings` to the object reader, write the node stream
-with the text writer, as `XamlServices.Save` does, and return either a complete XAML string or a
-`SaveError` from the object reader or the text writer, and no text. `save` SHALL report serialization
-failures; a successful save MAY still produce text that fails to load under the chosen `LoadSettings`.
+with the text writer, as `XamlServices.Save` does, and return either a complete XAML string or the
+error of the object reader or the text writer, and no text. `save` SHALL report serialization failures;
+a successful save MAY still produce text that fails to load under the chosen `LoadSettings`.
 
 #### Scenario: Save an object
 - **WHEN** a `Button` whose `Tag` is `"OK"` is saved
@@ -86,17 +87,36 @@ failures; a successful save MAY still produce text that fails to load under the 
 - **WHEN** an object graph with an `EchoExtension` item, in a schema that also registers `Echo` in `urn:local`, is saved with the writer mode `SystemXaml` in `SaveSettings` and with the default settings
 - **THEN** the first text holds `local:Echo` and the second `local:EchoExtension`
 
+#### Scenario: Null root
+- **WHEN** null is saved and the text is parsed
+- **THEN** the text is `<x:Null xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"/>` and the parsed root is null
+
 #### Scenario: Content visibility setting
 - **WHEN** a `Panel` with items in its read-only `Children`, which registers no content visibility, is saved with `require_explicit_content_visibility`
 - **THEN** the result has no `Children` items
 
+### Requirement: Construction first in saved text
+
+In the writer mode `RoundTrip`, which keeps the order of the nodes, `save` SHALL read the graph with
+`construction_first`, so that the text creates each object before it sets members. In the mode
+`SystemXaml` it SHALL keep the order of `XamlObjectReader`, whose members with text become attributes,
+which the text reader gives after the construction.
+
+#### Scenario: Incomplete construction
+- **WHEN** the `Pen` of "Incomplete descriptor", and a `Pen` whose descriptor gives a factory method with the brush and is not complete, are saved in each writer mode and parsed
+- **THEN** each parsed `Pen` has its brush and the `Thickness` 2
+
+#### Scenario: Attached member of an object with text
+- **WHEN** the `Tag` of a `Probe`, of type `x:Object`, holds a `Point` that is written as text and whose store lists `Grid.Row` 1, and the `Probe` is saved in each writer mode and parsed
+- **THEN** the parsed `Point` has the same value and `Grid.Row` 1
+
 ### Requirement: Indented output
 
-`save` SHALL use two-space indentation with LF line breaks for element-only content and SHALL write no
-XML declaration, as `XamlServices.Save` writes with `Indent = true` and `OmitXmlDeclaration = true`.
-The line break SHALL be LF on every target, so saved output is portable and identical on wasm,
-wasm-gc, js and native (Owner, 2026-12-01; deliberate difference 18). String content SHALL be written
-inline, unchanged by indentation, and a carriage return in it SHALL be a character reference.
+`save` SHALL use two-space indentation with LF line breaks on every target for element-only content and
+SHALL write no XML declaration, as `XamlServices.Save` writes with `Indent = true` and
+`OmitXmlDeclaration = true` (Owner, 2026-12-01; deliberate difference 18). Text in an element SHALL be
+inline, unchanged by indentation, with a character reference for a carriage return. Content that
+element text cannot keep, such as a single tab, MAY be an attribute.
 
 #### Scenario: Text content kept
 - **WHEN** a `Button` whose string content property `Content` holds `"  OK"` is saved
@@ -148,6 +168,10 @@ When an object reachable through its own constructor arguments is saved, `save` 
 reference, and `parse` of that text SHALL fail with an error that names `x:Arguments` and the
 unresolved names, whether the dependency is direct or transitive, as System.Xaml `XamlObjectWriter`
 rejects unresolved direct and transitive fix-ups of `x:Arguments`.
+
+#### Scenario: Object as its own argument
+- **WHEN** the only construction argument of a `Wrapper` is the `Wrapper` itself, and the graph is saved and the text parsed
+- **THEN** saving succeeds with `x:Reference` in `x:Arguments`, and parsing fails with an error that names `x:Arguments` and the unresolved name of the `Wrapper`
 
 #### Scenario: Cycle through constructor arguments
 - **WHEN** an immutable `Wrapper`, written with `x:Arguments`, holds an object whose `Owner` is the `Wrapper`, and the graph is saved and the text parsed

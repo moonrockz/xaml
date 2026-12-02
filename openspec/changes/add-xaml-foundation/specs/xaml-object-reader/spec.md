@@ -81,6 +81,21 @@ positional parameters SHALL come first.
 - **WHEN** a `Button` has `Width` 3, `Height` 5, `Tag` null, `Child` holding a `Label` and `Content` (the content property) `"OK"`, and has the name `a` by `x:Name`
 - **THEN** the members follow in the order `Tag`, `x:Name`, `Height`, `Width`, `Child`, `Content`
 
+### Requirement: Construction first
+
+The object reader SHALL have the setting `construction_first`, false by default. When it is true, the
+construction directives of an object (`x:FactoryMethod`, `x:Arguments`, `x:_PositionalParameters` and
+`x:_Initialization`) SHALL come before its other members, each group in the order of "Member order" and
+"Member dependencies", as the text reader gives them for attributes before a construction element.
+
+#### Scenario: Arguments before text
+- **WHEN** the `Pen` of "Incomplete descriptor", with the name `a` by `x:Name`, is read with `construction_first`
+- **THEN** its members are `x:Arguments`, `x:Name` and `Thickness`
+
+#### Scenario: Text before an attached member
+- **WHEN** the `Point` of "Attached member on an object with text" is read with `construction_first`
+- **THEN** its members are `x:_Initialization` and then `Grid.Row`
+
 ### Requirement: Text as implicit content
 
 Atomic text SHALL count as the content member's implicit content, sorted last, only when `x:String` is

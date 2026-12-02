@@ -1078,13 +1078,15 @@ The root package `moonrockz/xaml` imports `reader` and `writer` and provides, as
 - `parse(text, schema, settings? : LoadSettings)`: the text reader into the object writer
   (`XamlServices.Parse`). It returns the root object and its name scope, or the reader's diagnostics,
   or the object writer's error. The owner named Parse and Save; `XamlServices.Load(Stream)` and its
-  file overloads have no counterpart, because the library takes and returns `String`.
+  file overloads have no counterpart, because the library takes and returns `String`. `local_scope` and
+  the two depth limits of the settings go to the text reader, the settings as a whole to the object writer.
 - `load(reader, schema, settings? : LoadSettings)`: any `XamlReader` into the object writer
   (`XamlServices.Load(XamlReader)`), so an object reader copies a graph. A stream with members before
   construction directives fails, as in System.Xaml: the object reader puts members with text before
   `x:Arguments` and `x:_Initialization`, and only text between them moves them back (checked with .NET 10).
-- `save(value, schema, settings? : SaveSettings) -> String raise SaveError` (F37): applies
-  `SaveSettings` to the object reader and returns either a complete XAML string or a `SaveError` from
+  The setting `construction_first` of the object reader puts the construction first.
+- `save(value, schema, settings? : SaveSettings) -> String raise XamlWriteError` (F37): applies
+  `SaveSettings` to the object reader and returns either a complete XAML string or the error of
   the object reader or the text writer. It is the object reader into the text writer with indentation
   (`XamlServices.Save` writes with `Indent = true` and `OmitXmlDeclaration = true`,
   `XamlServices.cs:131`). Call: two spaces, the `XmlWriterSettings` default. Owner, 2026-12-01: LF
@@ -1094,6 +1096,21 @@ The root package `moonrockz/xaml` imports `reader` and `writer` and provides, as
   `require_explicit_content_visibility`, the only setting of `XamlObjectReaderSettings` that applies
   (the others concern assemblies, visibility and line information, which have no counterpart), and the
   writer mode (D26).
+
+All three raise the `XamlWriteError` of `transfer`: `ReaderFailed` with the error diagnostics of the
+reader, or the error of the writer with its span if there is one. Both writers fail at the first error.
+Warnings do not fail a load and are no part of the result; a caller who wants them makes the reader, calls
+`load` and asks the reader. A node reader without a root, or one that ends with open nodes, is an error
+(`transfer`), where `XamlServices.Load` returns null or completes the graph.
+
+Order of construction (Call, from the source check of task group 9). `XamlXmlWriter` writes the members with
+text, which come before `x:Arguments` and `x:_Initialization`, as attributes, and `NodeStreamSorter` gives
+them after the construction, so the text of .NET loads although its nodes do not. The writer mode `RoundTrip`
+keeps the order of the nodes with property elements, so that a `Pen` did not load again and a `Point` with
+text lost its attached members without an error. `save` therefore reads with `construction_first` in this
+mode, and in the order of System.Xaml in the mode `SystemXaml`. The object reader keeps the order of
+System.Xaml by default. Alternative: the writer reorders the members; rejected, because it would then write
+other nodes than it gets.
 
 Save and reload contract (2F63; `XamlObjectWriter` direct and transitive fix-ups, generated names in
 `XamlObjectReader`): `save` reports serialization failures. A successful save can still produce XAML
@@ -1330,7 +1347,7 @@ A constructor argument comes from the save reader of its member when that has a 
 getter. Null for a parameter whose converter writes text is the positional parameter `""`, as in
 System.Xaml, which a string parameter does not read as null. Members with text come before `x:Arguments`, so
 such a stream loads only through its text, where the text reader gives the construction first
-(`LateConstructionDirective`). The built-in extensions have getters and, for `x:Type` and `x:Static`,
+(`LateConstructionDirective`), or with `construction_first` (D18). The built-in extensions have getters and, for `x:Type` and `x:Static`,
 instance descriptors as in System.Xaml, so that a converter can give them.
 
 The text writer expands positional parameters in element syntax
