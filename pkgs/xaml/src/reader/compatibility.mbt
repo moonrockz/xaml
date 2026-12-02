@@ -104,13 +104,6 @@ fn CompatibleXml::namespace_of(
 fn CompatibleXml::read(self : CompatibleXml) -> XmlEvent raise ReadError {
   for ;; {
     let is_outside = self.depth == self.wrappers.length()
-    if is_outside && self.has_root {
-      // A removed root element can have more content. System.Xaml reads one object.
-      while !(self.source.read() is Eof) {
-
-      }
-      return Eof
-    }
     let (start, is_empty) = match self.source.read() {
       Start(start) => (start, false)
       Empty(start) => (start, true)
@@ -124,7 +117,7 @@ fn CompatibleXml::read(self : CompatibleXml) -> XmlEvent raise ReadError {
         if !is_outside {
           return event
         }
-        if !@syntax.is_space(content) {
+        if !self.has_root && !@syntax.is_space(content) {
           raise read_error(
             "missing-root", "the root element is removed, so its text is not in an object",
             span,
@@ -133,7 +126,7 @@ fn CompatibleXml::read(self : CompatibleXml) -> XmlEvent raise ReadError {
         continue
       }
       Eof => {
-        guard self.root is Some(span) else { return Eof }
+        guard !self.has_root && self.root is Some(span) else { return Eof }
         raise read_error(
           "missing-root", "markup compatibility removes every object of the document",
           span,
@@ -146,6 +139,13 @@ fn CompatibleXml::read(self : CompatibleXml) -> XmlEvent raise ReadError {
     self.depth += 1
     match self.enter(start) {
       Kept => {
+        if is_outside && self.has_root {
+          // A removed root element can have more content. System.Xaml reads one object.
+          while !(self.source.read() is Eof) {
+
+          }
+          return Eof
+        }
         self.has_root = true
         if is_empty {
           ignore(self.leave())

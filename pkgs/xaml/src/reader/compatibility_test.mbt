@@ -617,7 +617,7 @@ test "removed root element" {
     "<d:Group mc:Ignorable=\"d\" mc:ProcessContent=\"d:Group\">\{content}</d:Group>"
   }
   assert_eq(marked_tree(wrapped("<Button/>")), "Button")
-  // One object is read, and the XML after it only has to be well-formed.
+  // One object is read, and the XML from the next one on only has to be well-formed.
   for rest in ["\n", "text", "<Label/>", "<Label>a</Label><mc:Fallback/>"] {
     assert_eq(
       marked_tree(wrapped(" <Button>a</Button>\{rest}")),
@@ -626,6 +626,12 @@ test "removed root element" {
     assert_eq(marked_tree(wrapped("\n<Button/>\{rest}")), "Button")
   }
   expect_marked_error(wrapped("<Button/><a></b>"), "xml-malformed", "</b", names=[])
+  expect_marked_error(
+    wrapped("<Button/>text<mc:Bogus/>"),
+    "unknown-compatibility-name",
+    "<mc:Bogus/>",
+    names=[],
+  )
   let root = "<d:Group\{marked_declarations} mc:Ignorable=\"d\" mc:ProcessContent=\"d:Group\">"
   for content in ["", " ", "<d:Note/>", "<d:Group/>"] {
     expect_marked_error(wrapped(content), "missing-root", root, names=[])

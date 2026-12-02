@@ -266,8 +266,9 @@ covers the attribute.
 ### Requirement: Removed root element
 
 When markup compatibility removes the root element and keeps its content, the first object that is left SHALL
-be the root, and what follows it SHALL only be checked as XML, as `XamlXmlReader` reads one object. It SHALL
-be an error when no object is left, or when text other than white space comes before the first one.
+be the root. Text after it SHALL be ignored, and from the next object on the document SHALL only be checked as
+XML, as `XamlXmlReader` reads one object. It SHALL be an error when no object is left, or when text other than
+white space comes before the first one.
 
 #### Scenario: Wrapper as the root
 - **WHEN** `<d:Group mc:Ignorable="d" mc:ProcessContent="d:Group"><Button/><Label/>text</d:Group>` is read
