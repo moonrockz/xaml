@@ -206,15 +206,26 @@ pub fn SchemaContextBuilder::add_type(
 }
 
 ///|
-/// Add a directive of a XAML namespace other than the built-in XAML language namespace.
+/// Add a custom directive of a namespace other than the XAML language namespaces and the XML
+/// namespace, whose directives are built in (design D8). With `item_type` it is a collection
+/// directive. `build()` fails with `DuplicateDirective` for a directive of those namespaces or a
+/// second directive of one namespace and name.
 pub fn SchemaContextBuilder::add_directive(
   self : SchemaContextBuilder,
   namespace_uri : String,
   name : String,
   value_type? : @nodes.XamlTypeName,
+  item_type? : @nodes.XamlTypeName,
+  allowed_locations~ : AllowedLocations = anywhere,
 ) -> SchemaContextBuilder {
   self.directives.push(
-    XamlMember::directive(language_alias(namespace_uri), name, value_type?),
+    XamlMember::directive(
+      language_alias(namespace_uri),
+      name,
+      value_type?,
+      item_type?,
+      allowed_locations~,
+    ),
   )
   self
 }
@@ -450,9 +461,14 @@ pub fn SchemaContextBuilder::build(
     let name = definition.name.name
     let arity = definition.type_parameters.length()
     let clr_uri = definition.clr.map(c => clr_namespace_uri(c.1, c.0))
+    // A built-in markup extension also answers to its short name (F15).
+    let names = [name]
+    if definition.short_name is Some(short) {
+      names.push(short)
+    }
     let collision = namespaces
       .iter()
-      .filter(uri => index.contains((uri, name, arity)))
+      .filter(uri => names.iter().any(n => index.contains((uri, n, arity))))
       .head()
     if collision is Some(uri) {
       match (definition.clr, clr_uri) {
@@ -471,10 +487,12 @@ pub fn SchemaContextBuilder::build(
     )
     let key = definition_key(identity)
     for uri in namespaces {
-      index[(uri, name, arity)] = key
-      match arities.get((uri, name)) {
-        Some(list) => list.push(arity)
-        None => arities[(uri, name)] = [arity]
+      for n in names {
+        index[(uri, n, arity)] = key
+        match arities.get((uri, n)) {
+          Some(list) => list.push(arity)
+          None => arities[(uri, n)] = [arity]
+        }
       }
     }
     if definition.clr is Some((scope, clr_namespace)) {
@@ -627,6 +645,8 @@ pub fn SchemaContextBuilder::build(
           visibility: entry.visibility,
           depends_on: ReadOnlyArray::from_array(entry.depends_on),
           constructor_argument: entry.constructor_argument,
+          allowed_locations: anywhere,
+          item_type: None,
           save_reader: entry.save_reader,
           should_serialize: entry.should_serialize,
         }
@@ -985,6 +1005,7 @@ pub fn SchemaContextBuilder::build(
       trim_whitespace: inherited.iter().any(d => d.trim_whitespace),
       usable_during_initialization,
       name_scope,
+      is_abstract: definition.is_abstract,
     }
   }
   // Attached name-scope properties, once every owner type is built.
@@ -1009,7 +1030,9 @@ pub fn SchemaContextBuilder::build(
   }
   for directive in self.directives {
     let key = (directive.namespace_uri, directive.name)
-    if directives.contains(key) {
+    if directives.contains(key) ||
+      directive.namespace_uri == @nodes.xaml_language_namespace ||
+      directive.namespace_uri == xml_namespace {
       conflicts.push(
         DuplicateDirective(
           namespace_uri=directive.namespace_uri,
@@ -1157,15 +1180,16 @@ fn SchemaContext::needs_conversion(
 }
 
 ///|
-/// `name` with every registered node named by its identity's namespace.
+/// `name` with every registered node named by its identity: its preferred namespace, and for the
+/// short name of a built-in markup extension such as `x:Type` its full name.
 fn canonical_in(
   index : Map[TypeKey, TypeKey],
   name : @nodes.XamlTypeName,
 ) -> @nodes.XamlTypeName {
   rebuild(name, _ => None, n => {
     match index.get((language_alias(n.namespace_uri), n.name, n.arity())) {
-      Some(key) => key.0
-      None => n.namespace_uri
+      Some(key) => (key.0, key.1)
+      None => (n.namespace_uri, n.name)
     }
   })
 }

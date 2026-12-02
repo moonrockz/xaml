@@ -189,7 +189,7 @@ fn primitive_converters() -> Map[String, TypeConverter] {
         as_uri(value).map(u => u.text())
       }),
     ),
-    ("Type", type_value_converter),
+    ("TypeValue", type_value_converter),
   ])
 }
 

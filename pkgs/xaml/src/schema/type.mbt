@@ -69,6 +69,7 @@ pub struct XamlType {
   priv trim_whitespace : Bool
   priv usable_during_initialization : Bool
   priv name_scope : NameScopeSource?
+  priv is_abstract : Bool
 }
 
 ///|
@@ -186,6 +187,10 @@ pub struct XamlTypeDefinition {
   priv mut trim_whitespace : Bool
   priv mut usable_during_initialization : Bool?
   priv mut name_scope : NameScopeDefinition?
+  /// The short name of a built-in markup extension, such as `Type` for `TypeExtension`, which names
+  /// the same type (F15).
+  priv mut short_name : String?
+  priv mut is_abstract : Bool
   priv members : Array[MemberDefinition]
   priv statics : Array[StaticDefinition]
   priv constructors : Array[ConstructorDefinition]
@@ -243,6 +248,8 @@ pub fn XamlTypeDefinition::new(
     trim_whitespace: false,
     usable_during_initialization: None,
     name_scope: None,
+    short_name: None,
+    is_abstract: false,
     members: [],
     statics: [],
     constructors: [],

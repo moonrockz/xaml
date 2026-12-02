@@ -57,12 +57,12 @@ priv struct RebuildFrame {
 
 ///|
 /// `name` rebuilt node by node: a node that `replace` maps is replaced whole, and every other node
-/// keeps its name and arity, takes the namespace that `rename` gives and has its type arguments
+/// keeps its arity, takes the namespace and name that `rename` gives and has its type arguments
 /// rebuilt. It uses an explicit work stack, so nested names cannot overflow a target's stack.
 fn rebuild(
   name : @nodes.XamlTypeName,
   replace : (@nodes.XamlTypeName) -> @nodes.XamlTypeName?,
-  rename : (@nodes.XamlTypeName) -> String,
+  rename : (@nodes.XamlTypeName) -> (String, String),
 ) -> @nodes.XamlTypeName {
   if replace(name) is Some(replacement) {
     return replacement
@@ -80,9 +80,10 @@ fn rebuild(
       continue
     }
     frames.pop() |> ignore
+    let (namespace_uri, local_name) = rename(frame.name)
     let rebuilt = @nodes.XamlTypeName::new(
-      rename(frame.name),
-      frame.name.name,
+      namespace_uri,
+      local_name,
       type_arguments=frame.arguments,
     )
     match frames.last() {
@@ -111,7 +112,7 @@ fn substitute(
         None
       }
     },
-    n => n.namespace_uri,
+    n => (n.namespace_uri, n.name),
   )
 }
 

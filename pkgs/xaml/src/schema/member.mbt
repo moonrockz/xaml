@@ -10,6 +10,16 @@ pub(all) enum XamlMemberKind {
 }
 
 ///|
+/// Where a member may be written in XAML text, as System.Xaml `AllowedMemberLocations`: as an
+/// attribute, as a property element, both or neither. Directives declare their locations; every
+/// other member allows both.
+#derive(Eq, Hash, Debug)
+pub(all) struct AllowedLocations {
+  attribute : Bool
+  element : Bool
+}
+
+///|
 /// Sets a member value on an object. It raises when the value is not acceptable.
 pub type MemberSetter = (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise
 
@@ -43,6 +53,12 @@ pub struct XamlMember {
   depends_on : ReadOnlyArray[String]
   /// The constructor parameter that receives the member's value.
   constructor_argument : String?
+  /// Where the member may be written: as `XamlLanguage` declares it for a directive, as an
+  /// attribute and as an element for every other member.
+  allowed_locations : AllowedLocations
+  /// The item type of a collection directive, which holds several items, such as `x:Object` for
+  /// `x:Arguments`; `None` for every other member.
+  item_type : @nodes.XamlTypeName?
   priv type_converter : TypeConverter?
   priv value_serializer : ValueSerializer?
   priv save_reader : SaveReader?
@@ -94,11 +110,25 @@ pub fn XamlMember::is_directive(self : XamlMember) -> Bool {
 }
 
 ///|
-/// A directive member of a XAML namespace.
+/// Whether the member is a collection directive, such as `x:Arguments` or `x:_Items`, which holds
+/// several items of its `item_type`.
+pub fn XamlMember::is_collection_directive(self : XamlMember) -> Bool {
+  self.kind is Directive && self.item_type is Some(_)
+}
+
+///|
+/// Allowed as an attribute and as an element.
+let anywhere : AllowedLocations = { attribute: true, element: true, }
+
+///|
+/// A directive member of a XAML namespace: a collection directive when `item_type` is given, and
+/// allowed as an attribute and as an element unless `allowed_locations` says otherwise.
 pub fn XamlMember::directive(
   namespace_uri : String,
   name : String,
   value_type? : @nodes.XamlTypeName,
+  item_type? : @nodes.XamlTypeName,
+  allowed_locations~ : AllowedLocations = anywhere,
 ) -> XamlMember {
   {
     name,
@@ -106,6 +136,8 @@ pub fn XamlMember::directive(
     declaring_type: None,
     namespace_uri,
     value_type,
+    allowed_locations,
+    item_type,
     nullable: false,
     bracket_pairs: [],
     default_value: None,

@@ -148,6 +148,7 @@ pub fn XamlTimeSpan::ticks(self : XamlTimeSpan) -> Int64 {
 /// What `x:Array` gives: the declared item type and the items (design D12, F7). The item type is
 /// kept as declared, so saving writes it unchanged even when the array is empty or holds items of
 /// derived types.
+#derive(Debug)
 pub struct XamlArray {
   item_type : @nodes.XamlTypeName
   items : ReadOnlyArray[@nodes.XamlValue]

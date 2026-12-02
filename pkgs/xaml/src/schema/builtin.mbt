@@ -35,16 +35,60 @@ pub let double_type : @nodes.XamlTypeName = xaml_type("Double")
 pub let boolean_type : @nodes.XamlTypeName = xaml_type("Boolean")
 
 ///|
-/// `x:Type`, whose values `type_value` creates.
-pub let type_type : @nodes.XamlTypeName = xaml_type("Type")
+/// `urn:moonrockz:xaml`, the namespace of the built-in types that are not XAML language types:
+/// `TypeValue`, `Array` and `ObjectList` (design D8, D12).
+pub let moonrockz_namespace : String = "urn:moonrockz:xaml"
 
 ///|
-/// The markup extension `{x:Null}`.
+fn moonrockz_type(name : String) -> @nodes.XamlTypeName {
+  @nodes.XamlTypeName::new(moonrockz_namespace, name)
+}
+
+///|
+/// `TypeValue` in `urn:moonrockz:xaml`, the type of resolved type values, which `type_value`
+/// creates. MoonBit has no `System.Type`, so this type stands for it, outside the XAML language
+/// namespaces (design D8, deliberate difference 12).
+pub let type_value_type : @nodes.XamlTypeName = moonrockz_type("TypeValue")
+
+///|
+/// `Array` in `urn:moonrockz:xaml`, the type of the `XamlArray` values that `x:Array` gives.
+pub let array_value_type : @nodes.XamlTypeName = moonrockz_type("Array")
+
+///|
+/// `ObjectList` in `urn:moonrockz:xaml`, a collection of `x:Object` items: the `Items` of
+/// `x:Array`, as System.Xaml's `ArrayExtension.Items` is an `IList`.
+pub let object_list_type : @nodes.XamlTypeName = moonrockz_type("ObjectList")
+
+///|
+/// The markup extension `{x:Null}`, also named `x:Null`.
 pub let null_extension_type : @nodes.XamlTypeName = xaml_type("NullExtension")
 
 ///|
-/// The markup extension `{x:Type TypeName}`.
+/// The markup extension `{x:Type TypeName}`, also named `x:Type`.
 pub let type_extension_type : @nodes.XamlTypeName = xaml_type("TypeExtension")
+
+///|
+/// The markup extension `{x:Static prefix:Type.Member}`, also named `x:Static`.
+pub let static_extension_type : @nodes.XamlTypeName = xaml_type(
+  "StaticExtension",
+)
+
+///|
+/// The markup extension `x:Array`, also named `x:ArrayExtension`.
+pub let array_extension_type : @nodes.XamlTypeName = xaml_type("ArrayExtension")
+
+///|
+/// The markup extension `{x:Reference name}`, also named `x:ReferenceExtension`. Its identity is
+/// `x:Reference`, because System.Xaml's type is `System.Windows.Markup.Reference`.
+pub let reference_type : @nodes.XamlTypeName = xaml_type("Reference")
+
+///|
+/// `x:Member`, the abstract type of the members that `x:Members` defines.
+pub let member_definition_type : @nodes.XamlTypeName = xaml_type("Member")
+
+///|
+/// `x:Property`, a property that `x:Members` defines; it derives from `x:Member`.
+pub let property_definition_type : @nodes.XamlTypeName = xaml_type("Property")
 
 ///|
 /// The directive names of the XAML language namespace. `_Items`, `_PositionalParameters` and
@@ -68,15 +112,18 @@ pub let directive_positional_parameters : String = "_PositionalParameters"
 pub let directive_initialization : String = "_Initialization"
 
 ///|
-let type_key : @nodes.ObjectKey[@nodes.XamlTypeName] = @nodes.ObjectKey::new(equal=(
-  a,
-  b,
-) => a == b)
+pub let directive_arguments : String = "Arguments"
 
 ///|
-/// The value of `{x:Type Name}`: a handle of type `x:Type` that holds a type name.
+let type_key : @nodes.ObjectKey[@nodes.XamlTypeName] = @nodes.ObjectKey::new(
+  equal=(a, b) => a == b,
+  hash=name => name.hash(),
+)
+
+///|
+/// A type value: a handle of type `TypeValue` that holds a type name, as `{x:Type Name}` gives.
 pub fn type_value(name : @nodes.XamlTypeName) -> @nodes.XamlValue {
-  Object(type_key.wrap(type_type, name))
+  Object(type_key.wrap(type_value_type, name))
 }
 
 ///|
@@ -84,6 +131,27 @@ pub fn type_value(name : @nodes.XamlTypeName) -> @nodes.XamlValue {
 pub fn as_type_name(value : @nodes.XamlValue) -> @nodes.XamlTypeName? {
   match value {
     Object(handle) => type_key.unwrap(handle)
+    _ => None
+  }
+}
+
+///|
+let array_key : @nodes.ObjectKey[XamlArray] = @nodes.ObjectKey::new(
+  equal=(a, b) => a == b,
+  hash=array => Hash::hash(array),
+)
+
+///|
+/// The value of an `x:Array`: a handle of type `Array` in `urn:moonrockz:xaml`.
+pub fn array_value(array : XamlArray) -> @nodes.XamlValue {
+  Object(array_key.wrap(array_value_type, array))
+}
+
+///|
+/// The array in a value that `array_value` created.
+pub fn as_array(value : @nodes.XamlValue) -> XamlArray? {
+  match value {
+    Object(handle) => array_key.unwrap(handle)
     _ => None
   }
 }
@@ -102,6 +170,39 @@ let type_extension_key : @nodes.ObjectKey[TypeExtensionState] = @nodes.ObjectKey
 let null_extension_key : @nodes.ObjectKey[Unit] = @nodes.ObjectKey::new()
 
 ///|
+/// The members of an `x:StaticExtension`.
+priv struct StaticExtensionState {
+  mut member_text : String?
+  mut member_type : @nodes.XamlTypeName?
+}
+
+///|
+let static_extension_key : @nodes.ObjectKey[StaticExtensionState] = @nodes.ObjectKey::new()
+
+///|
+/// The members of an `x:ArrayExtension`: the item type and the items, which `Items` gives as an
+/// `ObjectList`.
+priv struct ArrayExtensionState {
+  mut item_type : @nodes.XamlTypeName?
+  items : Array[@nodes.XamlValue]
+}
+
+///|
+let array_extension_key : @nodes.ObjectKey[ArrayExtensionState] = @nodes.ObjectKey::new()
+
+///|
+let object_list_key : @nodes.ObjectKey[Array[@nodes.XamlValue]] = @nodes.ObjectKey::new()
+
+///|
+/// The member of an `x:Reference`.
+priv struct ReferenceState {
+  mut name : String?
+}
+
+///|
+let reference_key : @nodes.ObjectKey[ReferenceState] = @nodes.ObjectKey::new()
+
+///|
 fn new_type_extension(
   type_name : String?,
   type_value : @nodes.XamlTypeName?,
@@ -112,71 +213,174 @@ fn new_type_extension(
 }
 
 ///|
-fn builtin_types() -> Array[XamlTypeDefinition] {
+/// The state behind a built-in handle, or a `ValueError` that names its type.
+fn[T] state_of(
+  key : @nodes.ObjectKey[T],
+  target : @nodes.XamlObject,
+  what : String,
+) -> T raise ValueError {
+  guard key.unwrap(target) is Some(state) else {
+    raise ValueError("not an \{what} object")
+  }
+  state
+}
+
+///|
+/// The text of a string member value, or a `ValueError` that names the member.
+fn text_of(value : @nodes.XamlValue, what : String) -> String raise ValueError {
+  guard value is String(text) else {
+    raise ValueError("\{what} must be a string")
+  }
+  text
+}
+
+///|
+/// The type name in a type value member, or a `ValueError` that names the member.
+fn type_name_of(
+  value : @nodes.XamlValue,
+  what : String,
+) -> @nodes.XamlTypeName raise ValueError {
+  guard as_type_name(value) is Some(name) else {
+    raise ValueError("\{what} must be a type value")
+  }
+  name
+}
+
+///|
+/// `x:Static`: the value of `Member` (`prefix:Type.Member`, or an unqualified member of
+/// `MemberType`), fields before properties through the base chain, enumeration values included, as
+/// System.Xaml `StaticExtension.ProvideValue` (design D13).
+fn provide_static(
+  target : @nodes.XamlObject,
+  context : ServiceContext,
+) -> @nodes.XamlValue raise {
+  let state = state_of(static_extension_key, target, "x:Static")
+  guard state.member_text is Some(text) && !text.is_empty() else {
+    raise ValueError("x:Static needs Member")
+  }
+  let (owner, member_name, shown) = match state.member_type {
+    Some(owner) => (owner, text, "\{owner}.\{text}")
+    None => {
+      guard text.find(".") is Some(dot) && dot > 0 && dot < text.length() - 1 else {
+        raise ValueError(
+          "x:Static needs Member as Type.Member, or MemberType: \{text}",
+        )
+      }
+      let type_text = text[:dot].to_owned()
+      guard context.resolve_type is Some(resolve_type) else {
+        raise ValueError(
+          "x:Static needs a type resolver to resolve \{type_text}",
+        )
+      }
+      guard resolve_type(type_text) is Some(owner) else {
+        raise ValueError("x:Static cannot resolve the type \{type_text}")
+      }
+      (owner, text[dot + 1:].to_owned(), text)
+    }
+  }
+  guard context.schema_context.get_type(owner) is Some(t) else {
+    raise ValueError("x:Static cannot resolve the type \{owner}")
+  }
+  guard t.static_member(member_name) is Some(found) else {
+    raise ValueError("x:Static finds no static member \{shown}")
+  }
+  found.value()
+}
+
+///|
+/// `x:Array`: an `XamlArray` with the item type in `Type` and the items in document order, each an
+/// instance of the item type (design D13, F7).
+fn provide_array(
+  target : @nodes.XamlObject,
+  context : ServiceContext,
+) -> @nodes.XamlValue raise {
+  let state = state_of(array_extension_key, target, "x:Array")
+  guard state.item_type is Some(item_type) else {
+    raise ValueError("x:Array needs Type")
+  }
+  for item in state.items {
+    if !context.schema_context.is_instance_of(item, item_type) {
+      let shown = match value_type_name(item) {
+        Some(t) => t.to_string()
+        None => "a list"
+      }
+      raise ValueError(
+        "x:Array of \{item_type} cannot hold an item of type \{shown}",
+      )
+    }
+  }
+  array_value(XamlArray::new(item_type, state.items[:]))
+}
+
+///|
+/// `x:Reference`: the named object when the name resolver finds it fully initialized, else a fix-up
+/// token for the name that may be assigned directly, as System.Windows.Markup `Reference` (design
+/// D15).
+fn provide_reference(
+  target : @nodes.XamlObject,
+  context : ServiceContext,
+) -> @nodes.XamlValue raise {
+  let state = state_of(reference_key, target, "x:Reference")
+  guard state.name is Some(name) && !name.is_empty() else {
+    raise ValueError("x:Reference needs a nonempty Name")
+  }
+  guard context.name_resolver is Some(resolver) else {
+    raise ValueError("x:Reference needs a name resolver to resolve \{name}")
+  }
+  if resolver.resolve(name) is Some({ value, fully_initialized: true, }) {
+    return Object(value)
+  }
+  guard resolver.fixup_token([name], can_assign_directly=true) is Some(token) else {
+    raise ValueError("x:Reference cannot resolve the name \{name}")
+  }
+  Object(token)
+}
+
+///|
+/// The built-in markup extensions, with System.Xaml's members, content properties, constructors and
+/// constructor-argument mappings. Each answers to its short and its suffixed name (F15).
+fn builtin_extensions() -> Array[XamlTypeDefinition] {
   let ns = @nodes.xaml_language_namespace
-  let types = [
-    XamlTypeDefinition::new(ns, "Object"),
-    XamlTypeDefinition::new(ns, "String"),
-    XamlTypeDefinition::new(ns, "Int32"),
-    XamlTypeDefinition::new(ns, "Int64"),
-    XamlTypeDefinition::new(ns, "Double"),
-    XamlTypeDefinition::new(ns, "Boolean"),
-    XamlTypeDefinition::new(ns, "Type"),
-    XamlTypeDefinition::new(ns, "Byte"),
-    XamlTypeDefinition::new(ns, "Int16"),
-    XamlTypeDefinition::new(ns, "Single"),
-    XamlTypeDefinition::new(ns, "Char"),
-    XamlTypeDefinition::new(ns, "Decimal"),
-    XamlTypeDefinition::new(ns, "TimeSpan"),
-    XamlTypeDefinition::new(ns, "Uri"),
-    XamlTypeDefinition::new(ns, "NullExtension")
+  let null_extension = XamlTypeDefinition::new(ns, "NullExtension")
     .object_key(null_extension_key)
     .add_constructor([], (_, _) => {
       Object(null_extension_key.wrap(null_extension_type, ()))
     })
-    .markup_extension((_, _) => Null),
-    XamlTypeDefinition::new(ns, "TypeExtension")
+    .markup_extension((_, _) => Null)
+  let type_extension = XamlTypeDefinition::new(ns, "TypeExtension")
     .object_key(type_extension_key)
     .add_member("TypeName", value_type=string_type, setter=(target, value) => {
-      guard type_extension_key.unwrap(target) is Some(state) else {
-        raise ValueError("not an x:Type extension")
-      }
-      guard value is String(text) else {
-        raise ValueError("x:Type TypeName must be a string")
-      }
-      state.type_name = Some(text)
+      state_of(type_extension_key, target, "x:Type").type_name = Some(
+        text_of(value, "x:Type TypeName"),
+      )
     })
-    .add_member("Type", value_type=type_type, setter=(target, value) => {
-      guard type_extension_key.unwrap(target) is Some(state) else {
-        raise ValueError("not an x:Type extension")
-      }
-      guard as_type_name(value) is Some(name) else {
-        raise ValueError("x:Type Type must be a type value")
-      }
-      state.type_value = Some(name)
-    })
+    .add_member(
+      "Type",
+      value_type=type_value_type,
+      constructor_argument="type",
+      setter=(target, value) => {
+        state_of(type_extension_key, target, "x:Type").type_value = Some(
+          type_name_of(value, "x:Type Type"),
+        )
+      },
+    )
     .add_constructor([], (_, _) => new_type_extension(None, None))
     // As System.Xaml hard-codes `TypeExtension` to its `Type` constructor, the one-argument
     // positional signature takes a type value, and the string constructor is not positional.
     .add_non_positional_constructor(
       [XamlParameter::new("typeName", string_type)],
       (_, arguments) => {
-        guard arguments[0] is String(text) else {
-          raise ValueError("x:Type typeName must be a string")
-        }
-        new_type_extension(Some(text), None)
+        new_type_extension(Some(text_of(arguments[0], "x:Type typeName")), None)
       },
     )
-    .add_constructor([XamlParameter::new("type", type_type)], (_, arguments) => {
-      guard as_type_name(arguments[0]) is Some(name) else {
-        raise ValueError("x:Type type must be a type value")
-      }
-      new_type_extension(None, Some(name))
+    .add_constructor([XamlParameter::new("type", type_value_type)], (
+      _,
+      arguments,
+    ) => {
+      new_type_extension(None, Some(type_name_of(arguments[0], "x:Type type")))
     })
     .markup_extension((target, context) => {
-      guard type_extension_key.unwrap(target) is Some(state) else {
-        raise ValueError("not an x:Type extension")
-      }
+      let state = state_of(type_extension_key, target, "x:Type")
       if state.type_value is Some(name) {
         return type_value(name)
       }
@@ -190,8 +394,151 @@ fn builtin_types() -> Array[XamlTypeDefinition] {
         raise ValueError("x:Type cannot resolve the type \{text}")
       }
       type_value(name)
-    }),
+    })
+  let new_static = (member_text : String?) => {
+    @nodes.XamlValue::Object(
+      static_extension_key.wrap(static_extension_type, {
+        member_text,
+        member_type: None,
+      }),
+    )
+  }
+  let static_extension = XamlTypeDefinition::new(ns, "StaticExtension")
+    .object_key(static_extension_key)
+    .add_member(
+      "Member",
+      value_type=string_type,
+      constructor_argument="member",
+      setter=(target, value) => {
+        state_of(static_extension_key, target, "x:Static").member_text = Some(
+          text_of(value, "x:Static Member"),
+        )
+      },
+    )
+    .add_member("MemberType", value_type=type_value_type, setter=(target, value) => {
+      state_of(static_extension_key, target, "x:Static").member_type = Some(
+        type_name_of(value, "x:Static MemberType"),
+      )
+    })
+    .add_constructor([], (_, _) => new_static(None))
+    .add_constructor([XamlParameter::new("member", string_type)], (_, arguments) => {
+      new_static(Some(text_of(arguments[0], "x:Static member")))
+    })
+    .markup_extension(provide_static)
+  let new_array = (item_type : @nodes.XamlTypeName?) => {
+    @nodes.XamlValue::Object(
+      array_extension_key.wrap(array_extension_type, { item_type, items: [], }),
+    )
+  }
+  let array_extension = XamlTypeDefinition::new(
+      ns,
+      "ArrayExtension",
+      content_property="Items",
+    )
+    .object_key(array_extension_key)
+    .add_member(
+      "Type",
+      value_type=type_value_type,
+      // System.Xaml names the argument `type` and the parameter `arrayType`.
+      constructor_argument="type",
+      setter=(target, value) => {
+        state_of(array_extension_key, target, "x:Array").item_type = Some(
+          type_name_of(value, "x:Array Type"),
+        )
+      },
+      getter=target => {
+        match state_of(array_extension_key, target, "x:Array").item_type {
+          Some(name) => type_value(name)
+          None => Null
+        }
+      },
+    )
+    .add_member("Items", value_type=object_list_type, getter=target => {
+      Object(
+        object_list_key.wrap(
+          object_list_type,
+          state_of(array_extension_key, target, "x:Array").items,
+        ),
+      )
+    })
+    .add_constructor([], (_, _) => new_array(None))
+    .add_constructor([XamlParameter::new("arrayType", type_value_type)], (
+      _,
+      arguments,
+    ) => new_array(Some(type_name_of(arguments[0], "x:Array arrayType"))))
+    .markup_extension(provide_array)
+  let new_reference = (name : String?) => {
+    @nodes.XamlValue::Object(reference_key.wrap(reference_type, { name, }))
+  }
+  let reference = XamlTypeDefinition::new(
+      ns,
+      "Reference",
+      content_property="Name",
+    )
+    .object_key(reference_key)
+    .add_member("Name", value_type=string_type, constructor_argument="name", setter=(
+      target,
+      value,
+    ) => {
+      state_of(reference_key, target, "x:Reference").name = Some(
+        text_of(value, "x:Reference Name"),
+      )
+    })
+    .add_constructor([], (_, _) => new_reference(None))
+    .add_constructor([XamlParameter::new("name", string_type)], (_, arguments) => {
+      new_reference(Some(text_of(arguments[0], "x:Reference name")))
+    })
+    .markup_extension(provide_reference)
+  null_extension.short_name = Some("Null")
+  type_extension.short_name = Some("Type")
+  static_extension.short_name = Some("Static")
+  array_extension.short_name = Some("Array")
+  reference.short_name = Some("ReferenceExtension")
+  [null_extension, type_extension, static_extension, array_extension, reference]
+}
+
+///|
+fn object_list_of(target : @nodes.XamlObject) -> Array[@nodes.XamlValue] raise {
+  state_of(object_list_key, target, "ObjectList")
+}
+
+///|
+fn builtin_types() -> Array[XamlTypeDefinition] {
+  let ns = @nodes.xaml_language_namespace
+  let types = [
+    XamlTypeDefinition::new(ns, "Object"),
+    XamlTypeDefinition::new(ns, "String"),
+    XamlTypeDefinition::new(ns, "Int32"),
+    XamlTypeDefinition::new(ns, "Int64"),
+    XamlTypeDefinition::new(ns, "Double"),
+    XamlTypeDefinition::new(ns, "Boolean"),
+    XamlTypeDefinition::new(ns, "Byte"),
+    XamlTypeDefinition::new(ns, "Int16"),
+    XamlTypeDefinition::new(ns, "Single"),
+    XamlTypeDefinition::new(ns, "Char"),
+    XamlTypeDefinition::new(ns, "Decimal"),
+    XamlTypeDefinition::new(ns, "TimeSpan"),
+    XamlTypeDefinition::new(ns, "Uri"),
+    XamlTypeDefinition::new(ns, "Member")
+    .abstract_type()
+    .add_member("Name", value_type=string_type),
+    XamlTypeDefinition::new(ns, "Property", base_type=member_definition_type)
+    .add_member("Type", value_type=type_value_type)
+    .add_member("Attributes", value_type=object_type),
+    XamlTypeDefinition::new(moonrockz_namespace, "TypeValue"),
+    XamlTypeDefinition::new(moonrockz_namespace, "Array"),
+    XamlTypeDefinition::new(moonrockz_namespace, "ObjectList")
+    .object_key(object_list_key)
+    .add_constructor([], (_, _) => {
+      Object(object_list_key.wrap(object_list_type, []))
+    })
+    .collection(
+      (target, item) => object_list_of(target).push(item),
+      item_type=object_type,
+    )
+    .item_enumerator(target => ReadOnlyArray::from_array(object_list_of(target))),
   ]
+  types.append(builtin_extensions())
   // The primitives' built-in converters, and the built-in value serializer of `x:String`.
   let converters = primitive_converters()
   types.map(definition => {
@@ -207,15 +554,94 @@ fn builtin_types() -> Array[XamlTypeDefinition] {
 }
 
 ///|
+/// Allowed as an attribute only.
+let attribute_only : AllowedLocations = { attribute: true, element: false, }
+
+///|
+/// Allowed as a property element only.
+let element_only : AllowedLocations = { attribute: false, element: true, }
+
+///|
+/// Allowed in neither form: written only by readers, as positional parameters and items are.
+let nowhere : AllowedLocations = { attribute: false, element: false, }
+
+///|
+/// The directives of System.Xaml `XamlLanguage.AllDirectives`, with their value types, collection
+/// item types and allowed locations as `XamlLanguage` declares them, except `x:Code`, which is
+/// allowed in both forms (Owner, 2026-12-01), and `x:DataType` and `x:CompileBindings`, which
+/// `XamlLanguage` lacks (design D8).
 fn builtin_directives() -> Array[XamlMember] {
   let ns = @nodes.xaml_language_namespace
+  let text = (namespace_uri : String, name : String) => {
+    XamlMember::directive(
+      namespace_uri,
+      name,
+      value_type=string_type,
+      allowed_locations=attribute_only,
+    )
+  }
   [
-    XamlMember::directive(ns, directive_key),
-    XamlMember::directive(ns, directive_name, value_type=string_type),
-    XamlMember::directive(ns, directive_uid, value_type=string_type),
-    XamlMember::directive(ns, directive_items),
-    XamlMember::directive(ns, directive_positional_parameters),
-    XamlMember::directive(ns, directive_initialization),
+    XamlMember::directive(ns, directive_arguments, item_type=object_type),
+    text(ns, "AsyncRecords"),
+    text(ns, "Class"),
+    XamlMember::directive(
+      ns,
+      "ClassAttributes",
+      item_type=object_type,
+      allowed_locations=element_only,
+    ),
+    text(ns, "ClassModifier"),
+    XamlMember::directive(ns, "Code", value_type=string_type),
+    XamlMember::directive(ns, "ConnectionId", value_type=int32_type),
+    XamlMember::directive(ns, "FactoryMethod", value_type=string_type),
+    text(ns, "FieldModifier"),
+    XamlMember::directive(
+      ns,
+      directive_initialization,
+      value_type=object_type,
+      allowed_locations=nowhere,
+    ),
+    XamlMember::directive(
+      ns,
+      directive_items,
+      item_type=object_type,
+      allowed_locations=nowhere,
+    ),
+    XamlMember::directive(ns, directive_key, value_type=object_type),
+    XamlMember::directive(
+      ns,
+      "Members",
+      item_type=member_definition_type,
+      allowed_locations=element_only,
+    ),
+    text(ns, directive_name),
+    XamlMember::directive(
+      ns,
+      directive_positional_parameters,
+      item_type=object_type,
+      allowed_locations=nowhere,
+    ),
+    text(ns, "Shared"),
+    text(ns, "Subclass"),
+    text(ns, "SynchronousMode"),
+    text(ns, "TypeArguments"),
+    text(ns, directive_uid),
+    XamlMember::directive(
+      ns,
+      "_UnknownContent",
+      value_type=object_type,
+      allowed_locations=element_only,
+    ),
+    text(ns, "DataType"),
+    XamlMember::directive(
+      ns,
+      "CompileBindings",
+      value_type=boolean_type,
+      allowed_locations=attribute_only,
+    ),
+    text(xml_namespace, "base"),
+    text(xml_namespace, "lang"),
+    text(xml_namespace, "space"),
   ]
 }
 

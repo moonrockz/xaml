@@ -8,6 +8,14 @@ import {
 }
 
 // Values
+pub let array_extension_type : @nodes.XamlTypeName
+
+pub fn array_value(XamlArray) -> @nodes.XamlValue
+
+pub let array_value_type : @nodes.XamlTypeName
+
+pub fn as_array(@nodes.XamlValue) -> XamlArray?
+
 pub fn as_decimal(@nodes.XamlValue) -> XamlDecimal?
 
 pub fn as_enum_value(@nodes.XamlValue) -> XamlEnumValue?
@@ -29,6 +37,8 @@ pub fn clr_namespace_uri(String, String) -> String
 pub let decimal_type : @nodes.XamlTypeName
 
 pub fn decimal_value(XamlDecimal) -> @nodes.XamlValue
+
+pub let directive_arguments : String
 
 pub let directive_initialization : String
 
@@ -54,13 +64,25 @@ pub let int32_type : @nodes.XamlTypeName
 
 pub let int64_type : @nodes.XamlTypeName
 
+pub let member_definition_type : @nodes.XamlTypeName
+
+pub let moonrockz_namespace : String
+
 pub fn normalize_clr_namespace(String, local_scope? : String) -> String raise NamespaceError
 
 pub let null_extension_type : @nodes.XamlTypeName
 
+pub let object_list_type : @nodes.XamlTypeName
+
 pub let object_type : @nodes.XamlTypeName
 
+pub let property_definition_type : @nodes.XamlTypeName
+
+pub let reference_type : @nodes.XamlTypeName
+
 pub let single_type : @nodes.XamlTypeName
+
+pub let static_extension_type : @nodes.XamlTypeName
 
 pub let string_type : @nodes.XamlTypeName
 
@@ -74,9 +96,9 @@ pub fn type_parameter(String) -> @nodes.XamlTypeName
 
 pub let type_parameter_namespace : String
 
-pub let type_type : @nodes.XamlTypeName
-
 pub fn type_value(@nodes.XamlTypeName) -> @nodes.XamlValue
+
+pub let type_value_type : @nodes.XamlTypeName
 
 pub let uri_type : @nodes.XamlTypeName
 
@@ -139,6 +161,12 @@ pub(all) enum AliasedDirective {
 }
 pub fn AliasedDirective::from_directive(String, String) -> Self?
 pub fn AliasedDirective::member_name(Self) -> @nodes.XamlMemberName
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct AllowedLocations {
+  attribute : Bool
+  element : Bool
+}
 
 pub struct ConstructorMatch {
   selected : XamlConstructor
@@ -257,7 +285,7 @@ pub fn SchemaContext::types_in(Self, String) -> Array[XamlType]
 pub struct SchemaContextBuilder {
   // private fields
 }
-pub fn SchemaContextBuilder::add_directive(Self, String, String, value_type? : @nodes.XamlTypeName) -> Self
+pub fn SchemaContextBuilder::add_directive(Self, String, String, value_type? : @nodes.XamlTypeName, item_type? : @nodes.XamlTypeName, allowed_locations? : AllowedLocations) -> Self
 pub fn SchemaContextBuilder::add_namespace_subsumption(Self, newer~ : String, older~ : String) -> Self
 pub fn SchemaContextBuilder::add_preferred_prefix(Self, String, String) -> Self
 pub fn SchemaContextBuilder::add_type(Self, XamlTypeDefinition) -> Self
@@ -314,6 +342,7 @@ pub fn ValueSerializer::convert_from_string(Self, ServiceContext, String) -> @no
 pub fn ValueSerializer::convert_to_string(Self, ServiceContext, @nodes.XamlValue) -> String raise
 pub fn ValueSerializer::new(convert_to_string~ : (ServiceContext, @nodes.XamlValue) -> String raise, can_convert_to_string? : (ServiceContext, @nodes.XamlValue) -> Bool, convert_from_string? : (ServiceContext, String) -> @nodes.XamlValue raise, can_convert_from_string? : (ServiceContext, String) -> Bool) -> Self
 
+#derive(@debug.Debug)
 pub struct XamlArray {
   item_type : @nodes.XamlTypeName
   items : ReadOnlyArray[@nodes.XamlValue]
@@ -369,11 +398,14 @@ pub struct XamlMember {
   visibility : SerializationVisibility
   depends_on : ReadOnlyArray[String]
   constructor_argument : String?
+  allowed_locations : AllowedLocations
+  item_type : @nodes.XamlTypeName?
   // private fields
 }
-pub fn XamlMember::directive(String, String, value_type? : @nodes.XamlTypeName) -> Self
+pub fn XamlMember::directive(String, String, value_type? : @nodes.XamlTypeName, item_type? : @nodes.XamlTypeName, allowed_locations? : AllowedLocations) -> Self
 pub fn XamlMember::getter(Self) -> ((@nodes.XamlObject) -> @nodes.XamlValue raise)?
 pub fn XamlMember::is_attached(Self) -> Bool
+pub fn XamlMember::is_collection_directive(Self) -> Bool
 pub fn XamlMember::is_directive(Self) -> Bool
 pub fn XamlMember::member_name(Self) -> @nodes.XamlMemberName
 pub fn XamlMember::save_reader(Self) -> ((@nodes.XamlObject) -> @nodes.XamlValue? raise)?
@@ -443,6 +475,7 @@ pub fn XamlType::find_member(Self, String) -> XamlMember?
 pub fn XamlType::full_name(Self) -> String?
 pub fn[T] XamlType::has_object_key(Self, @nodes.ObjectKey[T]) -> Bool
 pub fn XamlType::instance_descriptor(Self) -> ((@nodes.XamlObject) -> InstanceDescriptor raise)?
+pub fn XamlType::is_abstract(Self) -> Bool
 pub fn XamlType::is_collection(Self) -> Bool
 pub fn XamlType::is_dictionary(Self) -> Bool
 pub fn XamlType::is_keyed_instance(Self, @nodes.XamlObject) -> Bool
@@ -467,6 +500,7 @@ pub fn XamlType::value_serializer(Self) -> ValueSerializer?
 pub struct XamlTypeDefinition {
   // private fields
 }
+pub fn XamlTypeDefinition::abstract_type(Self) -> Self
 pub fn XamlTypeDefinition::add_attached_member(Self, String, value_type? : @nodes.XamlTypeName, nullable? : Bool, setter? : (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise, getter? : (@nodes.XamlObject) -> @nodes.XamlValue raise, save_reader? : (@nodes.XamlObject) -> @nodes.XamlValue? raise, type_converter? : TypeConverter, value_serializer? : ValueSerializer, bracket_pairs? : ArrayView[(Char, Char)], default_value? : @nodes.XamlValue, should_serialize? : (@nodes.XamlObject) -> Bool raise, visibility? : SerializationVisibility) -> Self
 pub fn XamlTypeDefinition::add_constructor(Self, ArrayView[XamlParameter], (ReadOnlyArray[@nodes.XamlTypeName], ReadOnlyArray[@nodes.XamlValue]) -> @nodes.XamlValue raise) -> Self
 pub fn XamlTypeDefinition::add_factory_method(Self, String, ArrayView[XamlParameter], (ReadOnlyArray[@nodes.XamlTypeName], ReadOnlyArray[@nodes.XamlValue]) -> @nodes.XamlValue raise) -> Self

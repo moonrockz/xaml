@@ -419,7 +419,8 @@ Consequences:
   `x:NullExtension`, `x:TypeExtension`, `x:StaticExtension`, `x:ArrayExtension`, and `x:Reference`,
   because System.Xaml's reference type is `System.Windows.Markup.Reference`. Each has its System.Xaml
   members, content property, constructors and constructor-argument mappings; `x:Property` derives
-  from abstract `x:Member`.
+  from abstract `x:Member`. `x:ArrayExtension.Items`, an `IList` in System.Xaml, is a built-in
+  collection of `x:Object` items, `ObjectList` in `urn:moonrockz:xaml` (Call, task 2.13).
 - Type values (2F9): System.Xaml has, apart from `TypeExtension`, a schema type for `System.Type`
   with `TypeTypeConverter` (`BuiltInValueConverter.cs:157`), and `XamlObjectReader` writes a `Type`
   value as QName text in a member declared `Type` and as `x:Type` only in object positions. MoonBit
@@ -1291,8 +1292,8 @@ as in System.Xaml (D8). The ordinal prefix order became 22.
 14. CLR array-rank suffixes in type names are an error, because MoonBit has no CLR array types and
     `x:Array` covers the XAML use (D11, Owner, 2026-12-01, F23).
 
-Differences 15–21 are Owner decisions, not forced by MoonBit; 22, numbered last so that references
-stay valid, is forced by MoonBit:
+Differences 15–21 are Owner decisions, not forced by MoonBit; 22 and 23, numbered last so that
+references stay valid, are forced by MoonBit:
 
 15. In element syntax the writer keeps the `Extension` suffix only when the short name would resolve
     to another type (D13), to keep the round trip that AGENTS.md requires. System.Xaml always drops it
@@ -1332,6 +1333,11 @@ stay valid, is forced by MoonBit:
     `TypeConverterHelper.cs:32`), so prefixes that differ in case or punctuation can sort
     differently. Owner, 2026-12-01 (fourth review): recorded as forced by MoonBit, which has no
     culture-aware collation; prefixes are NCNames, in practice ASCII (D11, D20, 3F-OD4, 3F6).
+23. `x:Single` text is parsed as a `Double` and then rounded to a `Single`, because MoonBit's core
+    library has no correctly rounded text-to-`Float` parser (`@string.parse_double` only). Double
+    rounding can differ from .NET `Single.Parse` in the last digit for inputs with more than 17
+    significant digits that lie close to the midpoint between two `Single` values (D12, D19, task
+    2.7).
 
 Decided by the tie-break rule, not differences: no East Asian line-break rule and kept carriage
 returns (MAUI and Avalonia, D17), no numeric entries in enumeration lists (MAUI and Avalonia, D19),

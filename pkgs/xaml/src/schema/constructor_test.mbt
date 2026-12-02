@@ -401,12 +401,14 @@ test "built-in type extension" {
   let type_extension = context.get_type(@schema.type_extension_type).unwrap()
   let one = type_extension.constructors_of_arity(1)
   assert_eq(one.map(c => c.parameter_types()[0]), [
-    @schema.string_type, @schema.type_type,
+    @schema.string_type, @schema.type_value_type,
   ])
   guard type_extension.positional_signature(1) is Some(signature) else {
     fail("x:TypeExtension has no positional signature of count 1")
   }
-  assert_eq(signature.parameter_types().iter().collect(), [@schema.type_type])
+  assert_eq(signature.parameter_types().iter().collect(), [
+    @schema.type_value_type,
+  ])
   // `{x:Type local:Gauge}`: the text converts through the parameter's type, then the
   // constructor and the provided value give the type value.
   let services = @schema.ServiceContext::for_load(

@@ -257,3 +257,18 @@ pub fn XamlType::name_scope(self : XamlType) -> NameScopeAccess? {
     None => None
   }
 }
+
+///|
+/// Make the type abstract, as `x:Member` is: documents cannot create objects of it.
+pub fn XamlTypeDefinition::abstract_type(
+  self : XamlTypeDefinition,
+) -> XamlTypeDefinition {
+  self.is_abstract = true
+  self
+}
+
+///|
+/// Whether the type is abstract.
+pub fn XamlType::is_abstract(self : XamlType) -> Bool {
+  self.is_abstract
+}

@@ -803,7 +803,7 @@ test "type names as values" {
     .add_type(
       @schema.XamlTypeDefinition::new(ui, "Probe").add_member(
         "Kind",
-        value_type=@schema.type_type,
+        value_type=@schema.type_value_type,
       ),
     )
     .build()
