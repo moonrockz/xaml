@@ -30,18 +30,54 @@ fn NamedMember::label(self : NamedMember) -> String {
 /// The names of one document, in the scope of its last XML event.
 priv struct Names {
   context : @schema.SchemaContext
+  /// The scope of `clr-namespace:` URIs without an assembly.
+  local_scope : String?
   xml : XmlSource
 }
 
 ///|
-/// The namespace that names written in `namespace_uri` belong to. Both XAML language URIs are the
-/// 2006 one, also for names that nothing is registered as.
-fn Names::normalized(_self : Names, namespace_uri : String) -> String {
-  if namespace_uri == @schema.xaml_language_namespace_2009 {
-    @nodes.xaml_language_namespace
-  } else {
-    namespace_uri
+/// The namespace that a declaration node gives for `namespace_uri`: CLR-style namespaces are in the
+/// local scope, as `XamlXmlReader` maps them to the local assembly. A malformed one stays as written,
+/// because only the names that use it are errors.
+fn Names::declared_namespace(self : Names, namespace_uri : String) -> String {
+  @schema.normalize_clr_namespace(namespace_uri, local_scope?=self.local_scope) catch {
+    _ => namespace_uri
   }
+}
+
+///|
+/// The namespace that a name written in `namespace_uri` belongs to: CLR-style namespaces are in the
+/// local scope, and both XAML language URIs are the 2006 one, also for names that nothing is
+/// registered as. `span` is the range of the name.
+fn Names::normalized(
+  self : Names,
+  namespace_uri : String,
+  span : @nodes.SourceSpan,
+) -> String raise ReadError {
+  if is_language_namespace(namespace_uri) {
+    return @nodes.xaml_language_namespace
+  }
+  @schema.normalize_clr_namespace(namespace_uri, local_scope?=self.local_scope) catch {
+    error => raise namespace_error(error, span)
+  }
+}
+
+///|
+fn is_language_namespace(namespace_uri : String) -> Bool {
+  namespace_uri == @nodes.xaml_language_namespace ||
+  namespace_uri == @schema.xaml_language_namespace_2009
+}
+
+///|
+fn namespace_error(
+  error : @schema.NamespaceError,
+  span : @nodes.SourceSpan,
+) -> ReadError {
+  let code = match error {
+    MalformedClrNamespace(..) => "malformed-namespace"
+    AmbiguousType(..) => "ambiguous-type"
+  }
+  read_error(code, error.message(), span)
 }
 
 ///|
@@ -54,16 +90,10 @@ fn Names::type_of(
   type_arguments : Array[@nodes.XamlTypeName],
   span : @nodes.SourceSpan,
 ) -> NamedType raise ReadError {
-  let namespace_uri = self.normalized(namespace_uri)
+  let namespace_uri = self.normalized(namespace_uri, span)
   let arity = type_arguments.length()
   let found = self.context.lookup_type_in(namespace_uri, name, arity~) catch {
-    error => {
-      let code = match error {
-        MalformedClrNamespace(..) => "malformed-namespace"
-        AmbiguousType(..) => "ambiguous-type"
-      }
-      raise read_error(code, error.message(), span)
-    }
+    error => raise namespace_error(error, span)
   }
   let type_name = match found {
     Some(found) if arity == 0 => found.name
@@ -86,9 +116,9 @@ fn Names::type_of(
 
 ///|
 /// Whether `name` is the directive `x:TypeArguments`.
-fn Names::is_type_arguments(self : Names, name : XmlName) -> Bool {
+fn is_type_arguments(name : XmlName) -> Bool {
   name.local_name == "TypeArguments" &&
-  self.normalized(name.namespace_uri) == @nodes.xaml_language_namespace
+  is_language_namespace(name.namespace_uri)
 }
 
 ///|
@@ -147,16 +177,6 @@ fn Names::identity(
 }
 
 ///|
-/// The directive `name` of the namespace `namespace_uri`.
-fn Names::directive(
-  self : Names,
-  namespace_uri : String,
-  name : String,
-) -> @schema.XamlMember? {
-  self.context.directive(namespace_uri, name)
-}
-
-///|
 /// The member that the attribute `name` sets on an object of type `target`.
 fn Names::attribute(
   self : Names,
@@ -172,31 +192,30 @@ fn Names::attribute(
     }
     return self.dotted_member(target, name, namespace_uri)
   }
+  // An unprefixed attribute is a member of the element, never a directive.
   let local_name = name.local_name
-  let own_namespace = name.prefix == "" ||
-    self.normalized(name.namespace_uri) == target.namespace_uri
+  let namespace_uri = if name.prefix == "" {
+    target.namespace_uri
+  } else {
+    self.normalized(name.namespace_uri, name.span)
+  }
+  let own_namespace = namespace_uri == target.namespace_uri
   if own_namespace && own_or_attachable(target, local_name) is Some(found) {
     return known_member(found)
   }
-  if name.prefix != "" {
-    let namespace_uri = self.normalized(name.namespace_uri)
-    if self.directive(namespace_uri, local_name) is Some(found) {
-      if found.allowed_locations.attribute {
-        return known_member(found)
-      }
-      return {
-        name: UnknownDirective(namespace_uri~, name=local_name),
-        definition: None,
-      }
-    }
-    if !own_namespace {
-      return {
-        name: Directive(namespace_uri~, name=local_name),
-        definition: None,
-      }
-    }
+  let directive = if name.prefix == "" {
+    None
+  } else {
+    self.context.directive(namespace_uri, local_name)
   }
-  { name: Member(owner=target.name, name=local_name), definition: None, }
+  let unknown : @nodes.XamlMemberName = match directive {
+    Some(found) if found.allowed_locations.attribute =>
+      return known_member(found)
+    Some(_) => UnknownDirective(namespace_uri~, name=local_name)
+    None if own_namespace => Member(owner=target.name, name=local_name)
+    None => Directive(namespace_uri~, name=local_name)
+  }
+  { name: unknown, definition: None, }
 }
 
 ///|

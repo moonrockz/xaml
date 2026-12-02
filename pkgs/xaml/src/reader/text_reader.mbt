@@ -71,15 +71,18 @@ priv struct FirstValue {
 }
 
 ///|
-/// A reader of the XAML document `text` that resolves names with `schema_context`.
+/// A reader of the XAML document `text` that resolves names with `schema_context`. The namespaces
+/// `clr-namespace:N` and `clr-namespace:N;assembly=` are in the scope `local_scope`, the scope of the
+/// application that reads the document. Without one they resolve to nothing.
 pub fn XamlTextReader::new(
   text : String,
   schema_context : @schema.SchemaContext,
+  local_scope? : String,
 ) -> XamlTextReader {
   let xml = XmlSource::new(text)
   {
     xml,
-    names: { context: schema_context, xml, },
+    names: { context: schema_context, local_scope, xml, },
     frames: [],
     text: { content: StringBuilder(), span: None, },
     pool: NodePool::new(),
@@ -189,12 +192,11 @@ fn XamlTextReader::start_element(
   let name = start.name
   if is_dotted(name) {
     self.start_property_element(start, is_empty)
-  } else if self.names.directive(name.namespace_uri, name.local_name)
+  } else if self.names.context.directive(name.namespace_uri, name.local_name)
     is Some(directive) {
     self.start_directive_element(directive, start, is_empty)
-  } else if self.names.normalized(name.namespace_uri) ==
-    @nodes.xaml_language_namespace &&
-    name.local_name == "XData" {
+  } else if name.local_name == "XData" &&
+    is_language_namespace(name.namespace_uri) {
     raise read_error(
       "unsupported-xdata",
       "the data island \{name.qualified()} is not supported",
@@ -309,7 +311,7 @@ fn XamlTextReader::start_object(
 ) -> Unit raise ReadError {
   // `x:TypeArguments` is part of the type name, not a member.
   let type_argument_index = start.attributes.search_by(attribute => {
-    self.names.is_type_arguments(attribute.name)
+    is_type_arguments(attribute.name)
   })
   let type_arguments = match type_argument_index {
     Some(index) => self.names.type_arguments(start.attributes.remove(index))
@@ -344,7 +346,7 @@ fn XamlTextReader::start_object(
     self.emit(
       NamespaceDeclaration(
         prefix=declaration.prefix,
-        namespace_uri=declaration.namespace_uri,
+        namespace_uri=self.names.declared_namespace(declaration.namespace_uri),
       ),
       declaration.span,
     )
