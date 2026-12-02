@@ -505,6 +505,19 @@ pub fn SchemaContextBuilder::build(
     order.push(key)
   }
   let canonical = (name : @nodes.XamlTypeName) => canonical_in(index, name)
+  // A type other than `x:Object` that omits its base type derives from `x:Object`, as System.Xaml
+  // `XamlType.LookupBaseType` gives `Object` (2F11).
+  let base_of = (record : TypeRecord) => {
+    match record.definition.base_type {
+      Some(base) => Some(base)
+      None =>
+        if definition_key(record.identity) == definition_key(object_type) {
+          None
+        } else {
+          Some(object_type)
+        }
+    }
+  }
   for key in order {
     let record = records[key]
     let definition = record.definition
@@ -581,8 +594,7 @@ pub fn SchemaContextBuilder::build(
     let name = records[key].identity
     let chain = [ChainLink::{ record: records[key], arguments: Map([]), }]
     let mut broken = false
-    while chain.last() is Some(last) &&
-          last.record.definition.base_type is Some(base) {
+    while chain.last() is Some(last) && base_of(last.record) is Some(base) {
       let base = substitute(canonical(base), last.arguments)
       let base_key = index.get(definition_key(base))
       if base_key == Some(key) ||
@@ -972,7 +984,7 @@ pub fn SchemaContextBuilder::build(
       clr_namespace: definition.clr.map(c => c.1),
       scope: definition.clr.map(c => c.0),
       type_parameters: definition.type_parameters,
-      base_type: definition.base_type.map(canonical),
+      base_type: base_of(record).map(canonical),
       content_property,
       members,
       member_order: ReadOnlyArray::from_array(member_order),

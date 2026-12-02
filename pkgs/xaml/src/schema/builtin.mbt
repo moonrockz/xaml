@@ -505,19 +505,24 @@ fn object_list_of(target : @nodes.XamlObject) -> Array[@nodes.XamlValue] raise {
 ///|
 fn builtin_types() -> Array[XamlTypeDefinition] {
   let ns = @nodes.xaml_language_namespace
+  // The primitive value types construct their zero value, as .NET value types have a
+  // zero-parameter constructor, so `<x:Int32></x:Int32>` needs no initialization text (2F22).
+  let value_type = (name : String, zero : () -> @nodes.XamlValue raise) => {
+    XamlTypeDefinition::new(ns, name).add_constructor([], (_, _) => zero())
+  }
   let types = [
     XamlTypeDefinition::new(ns, "Object"),
     XamlTypeDefinition::new(ns, "String"),
-    XamlTypeDefinition::new(ns, "Int32"),
-    XamlTypeDefinition::new(ns, "Int64"),
-    XamlTypeDefinition::new(ns, "Double"),
-    XamlTypeDefinition::new(ns, "Boolean"),
-    XamlTypeDefinition::new(ns, "Byte"),
-    XamlTypeDefinition::new(ns, "Int16"),
-    XamlTypeDefinition::new(ns, "Single"),
-    XamlTypeDefinition::new(ns, "Char"),
-    XamlTypeDefinition::new(ns, "Decimal"),
-    XamlTypeDefinition::new(ns, "TimeSpan"),
+    value_type("Int32", () => Int(0)),
+    value_type("Int64", () => Int64(0)),
+    value_type("Double", () => Double(0.0)),
+    value_type("Boolean", () => Bool(false)),
+    value_type("Byte", () => Byte(0)),
+    value_type("Int16", () => Int16(0)),
+    value_type("Single", () => Single(0.0)),
+    value_type("Char", () => Char(0)),
+    value_type("Decimal", () => decimal_value(XamlDecimal::new(0N, 0))),
+    value_type("TimeSpan", () => time_span_value(XamlTimeSpan::new(0))),
     XamlTypeDefinition::new(ns, "Uri"),
     XamlTypeDefinition::new(ns, "Member")
     .abstract_type()
