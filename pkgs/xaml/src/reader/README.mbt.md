@@ -290,7 +290,8 @@ test "save objects" {
 }
 ```
 
-`XamlObjectReader::new` reads the whole graph, so changes after it have no effect on the nodes. It does not
+`XamlObjectReader::new` reads the whole graph, so changes after it have no effect on the nodes. It reads it again when an
+object has a name that it generated for an earlier one, so getters and converters can be called more than once. It does not
 recurse, and 100,000 objects take between 0.3 and 2 seconds, whether they are nested or in one collection.
 
 ### What is written
@@ -321,8 +322,8 @@ extensions that fit in braces. Without a descriptor its constructor without para
 ### Shared objects
 
 An object in several places is written once, and the other places have an `x:Reference` to it. The name is the value of
-the `x:Name` alias, or `__ReferenceID0` and so on. Objects whose key has an equality are values, and neither
-they nor objects with text are shared.
+the `x:Name` alias, or `__ReferenceID0` and so on, without the names that the graph has already. Objects whose key has an
+equality are values, and neither they nor objects with text are shared.
 
 Register a hash with `ObjectKey::new(hash=...)` for types with many objects. Without one, the reader compares each
 object with all others of the key, and 100,000 of them take minutes and not a second.
@@ -369,6 +370,7 @@ one of these:
 - A collection or dictionary in a settable member has its own element, unless a new object has an empty one there. To find that
   out, the reader calls the constructor without parameters once. System.Xaml writes the items alone, which does not load when the
   member starts as null, and adds them to what is there otherwise.
+- A generated name is not one that an object of the graph has. System.Xaml reports two objects with one name.
 - A key in a dictionary of name scopes belongs to the scope of its item, as when loading.
 - An entry whose `x:Key` alias has the key and is not written, for example because it is hidden, has an `x:Key`. System.Xaml
   writes neither, and the key is lost.

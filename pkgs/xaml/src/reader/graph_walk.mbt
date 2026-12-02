@@ -30,6 +30,7 @@ priv struct GraphWalk {
 fn GraphWalk::new(
   context : @schema.SchemaContext,
   settings : ObjectReaderSettings,
+  taken : Map[String, Unit],
 ) -> GraphWalk {
   let converter_of = (name : @nodes.XamlTypeName) => {
     context.get_type(name).bind(type_ => type_.type_converter())
@@ -39,7 +40,7 @@ fn GraphWalk::new(
     settings,
     objects: [],
     declarations: RootDeclarations::new(context),
-    names: NameTable::new(),
+    names: NameTable::new(taken),
     attempts: { open: 0, elements: Map([]), },
     new_containers: Map([]),
     services: @schema.ServiceContext::new(context),
@@ -51,15 +52,35 @@ fn GraphWalk::new(
 }
 
 ///|
-/// The description of the graph of `root`.
+/// The description of the graph of `root`. An object can have a name that was generated for an earlier one, which can be
+/// in the text of a converter already. Then the walk starts again with the names that it knows now.
+fn describe_graph(
+  root : @nodes.XamlValue,
+  context : @schema.SchemaContext,
+  settings : ObjectReaderSettings,
+) -> Description raise SaveFailure {
+  let taken = Map([])
+  for ;; {
+    let walk = GraphWalk::new(context, settings, taken)
+    if walk.describe(root) is Some(description) {
+      return description
+    }
+  }
+}
+
+///|
+/// The description of the graph of `root`, or `None` when an object has a name that was generated before.
 fn GraphWalk::describe(
   self : GraphWalk,
   root : @nodes.XamlValue,
-) -> Description raise SaveFailure {
+) -> Description? raise SaveFailure {
   defer self.forget_steps()
   self.services = self.save_services()
   self.steps.push(() => ignore(self.object_of(root)))
   self.take_steps()
+  if self.names.has_clash {
+    return None
+  }
   self.write_names()
   let repeated = self.repeated_names()
   self.retrieve_containers()
@@ -76,7 +97,7 @@ fn GraphWalk::describe(
     )
   }
   self.check_references(repeated)
-  { objects, declarations: self.declarations.sorted(), }
+  Some({ objects, declarations: self.declarations.sorted(), })
 }
 
 ///|

@@ -79,12 +79,18 @@ priv struct NameTable {
   /// The indexes of each `x:Reference` object and of the object that it stands for.
   references : Array[(Int32, Int32)]
   mut next_name : Int32
+  /// The names from `new_name`.
+  generated : Map[String, Unit]
+  /// The names of objects that look like generated ones.
+  taken : Map[String, Unit]
+  /// Whether an object came later whose own name is in `generated`.
+  mut has_clash : Bool
   /// What went wrong in a name request, which cannot raise.
   mut failed_request : SaveFailure?
 }
 
 ///|
-fn NameTable::new() -> NameTable {
+fn NameTable::new(taken : Map[String, Unit]) -> NameTable {
   {
     identities: { buckets: Map([]), count: 0, },
     scopes: [{ parent: None, owner: 0, }],
@@ -94,16 +100,38 @@ fn NameTable::new() -> NameTable {
     requests: Map([]),
     references: [],
     next_name: 0,
+    generated: Map([]),
+    taken,
+    has_clash: false,
     failed_request: None,
   }
 }
 
 ///|
-/// A new name (System.Xaml `SerializerContext.AllocateIdentifier`).
+let generated_prefix : String = "__ReferenceID"
+
+///|
+/// A new name (System.Xaml `SerializerContext.AllocateIdentifier`), which no object is known to have.
 fn NameTable::new_name(self : NameTable) -> String {
-  let number = self.next_name
-  self.next_name += 1
-  "__ReferenceID\{number}"
+  for ;; {
+    let name = "\{generated_prefix}\{self.next_name}"
+    self.next_name += 1
+    if !self.taken.contains(name) {
+      self.generated[name] = ()
+      return name
+    }
+  }
+}
+
+///|
+/// Keep generated names away from `name`, which an object has. A document with generated names gives such names to the
+/// `x:Name` aliases when it is loaded.
+fn NameTable::take(self : NameTable, name : String) -> String {
+  if name.has_prefix(generated_prefix) {
+    self.taken[name] = ()
+    self.has_clash = self.has_clash || self.generated.contains(name)
+  }
+  name
 }
 
 ///|
@@ -202,7 +230,7 @@ fn GraphWalk::own_name(
   }
   let found = match saved {
     Set(Null) | Set(String("")) => return None
-    Set(String(name)) => return Some(name)
+    Set(String(name)) => return Some(self.names.take(name))
     Set(value) => {
       let conversion = self.member_conversion(definition)
       let form = self.form_in_place(value, conversion)
@@ -210,7 +238,7 @@ fn GraphWalk::own_name(
         let name = self.text_of(value, conversion, form)
         // A number is no name, which only the load would tell.
         if @nodes.is_object_name(name) {
-          return Some(name)
+          return Some(self.names.take(name))
         }
       }
       value_text(value)

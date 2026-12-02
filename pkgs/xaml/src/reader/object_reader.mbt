@@ -39,9 +39,8 @@ pub fn XamlObjectReader::new(
   schema_context : @schema.SchemaContext,
   settings~ : ObjectReaderSettings = ObjectReaderSettings::new(),
 ) -> XamlObjectReader {
-  let walk = GraphWalk::new(schema_context, settings)
   let (description, diagnostics) : (_, ReadOnlyArray[@nodes.Diagnostic]) = try
-    walk.describe(value)
+    describe_graph(value, schema_context, settings)
   catch {
     SaveFailure(message) =>
       (

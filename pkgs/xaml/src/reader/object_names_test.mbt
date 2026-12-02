@@ -73,6 +73,56 @@ let thickness_key : @nodes.ObjectKey[Double] = @nodes.ObjectKey::new(equal=(
 ) => left == right)
 
 ///|
+test "generated name that an object has already" {
+  let taken = label(name="__ReferenceID0")
+  let shared = label()
+  let context = named_context(more=[link_type()])
+  // Before the object that needs a name.
+  expect_saved(
+    context,
+    ui_element("Panel", [("Child", taken), ("Content", shared), ("Tag", shared)]),
+    (
+      #|Panel
+      #|  Panel.Tag:
+      #|    x:Reference
+      #|      directive x:_PositionalParameters:
+      #|        "__ReferenceID1"
+      #|  Panel.Child:
+      #|    Label
+      #|      Label.Name:
+      #|        "__ReferenceID0"
+      #|  Panel.Content:
+      #|    Label
+      #|      directive x:Name:
+      #|        "__ReferenceID1"
+    ),
+  )
+  let expect_name = (items : Array[@nodes.XamlValue], text : String) => {
+    let panel = panel_of(items)
+    let nodes = object_nodes(context, panel)
+    assert_true(nodes.contains(Value(String(text))))
+    expect_loads(context, panel, nodes)
+  }
+  // After it.
+  expect_name([shared, shared, taken], "__ReferenceID1")
+  // In a name scope, where it would hide the other one.
+  let card = ui_element("Card", [("Child", taken), ("Tag", shared)])
+  expect_name([shared, card], "__ReferenceID1")
+  let names = ["__ReferenceID2", "__ReferenceID0", "__ReferenceID1"]
+  expect_name(
+    [shared, shared, ..names.map(name => label(name~))],
+    "__ReferenceID3",
+  )
+  // A converter has the name before the other object comes.
+  let nodes = object_nodes(
+    context,
+    panel_of([ui_element("Link", [("To", shared)]), shared, taken]),
+  )
+  assert_true(nodes.contains(Value(String("to __ReferenceID1"))))
+  assert_true(nodes.contains(Value(String("__ReferenceID1"))))
+}
+
+///|
 test "equal values are not shared" {
   let name = ui_type("Thickness")
   let thickness = (width : Double) => {

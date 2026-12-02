@@ -523,11 +523,11 @@ its members.
 
 ### Requirement: Names of referenced objects
 
-A referenced object SHALL reuse a nonempty `x:Name` alias value whose serialized form is one string.
-Null and empty aliases SHALL count as absent, and the object SHALL get the generated name
-`__ReferenceID` and a counter from 0, as an `x:Name` directive. Names SHALL be generated for reference
-targets and for name requests made through the save context; other objects get none, the root included.
-An object SHALL never get a generated name beside an alias value, also when it is a name scope.
+A referenced object SHALL reuse a nonempty `x:Name` alias value whose serialized form is one string. Null
+and empty aliases SHALL count as absent, and the object SHALL get the generated name `__ReferenceID` and a
+counter from 0, as an `x:Name` directive, never beside an alias value. The counter SHALL skip the names
+that objects of the graph have. Names SHALL be generated for reference targets and for name requests made
+through the save context; other objects get none, the root included.
 
 #### Scenario: Existing name reused
 - **WHEN** the shared `Label` has `Name` `"caption"` and `Name` is its `x:Name` alias
@@ -536,6 +536,10 @@ An object SHALL never get a generated name beside an alias value, also when it i
 #### Scenario: Named scope object in two places
 - **WHEN** `Tag` and `Child` of a `Panel` hold one `Card` name scope with the `Name` `"card"`
 - **THEN** the `Card` is written with its `Name` member `"card"` and no `x:Name`, and the other place holds `x:Reference` with `"card"`, where `XamlObjectReader` writes both names, which no reader accepts
+
+#### Scenario: Name that looks like a generated one
+- **WHEN** a `Panel` holds one unnamed `Label` twice and then, in the same or another name scope, a `Label` with the `Name` `"__ReferenceID0"`, as a document with generated names gives it
+- **THEN** the shared `Label` gets the `x:Name` `"__ReferenceID1"`, also in the text of a converter that asked for its name, and a load gives an equal graph, where `XamlObjectReader` fails with a duplicate name in one scope
 
 #### Scenario: Empty name treated as absent
 - **WHEN** the shared `Label` has `Name` `""` and `Name` is its `x:Name` alias

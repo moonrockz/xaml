@@ -1503,6 +1503,12 @@ Owner, 2026-12-01, following `ObjectMarkupInfo.ForObject` and `ReferenceTable`:
   (`SerializerContext.AllocateIdentifier`), written as the `x:Name` directive. Names are generated for
   reference targets and for name requests made through the save context; other objects, the root
   included, get none.
+- A generated name is never one that an object of the graph has (Call). Loading a document with generated names
+  gives them to the `x:Name` aliases, so a graph that was saved, loaded and changed can have `__ReferenceID0` already, and
+  `XamlObjectReader` then fails with `ObjectReaderXamlNamedElementAlreadyRegistered` (checked with .NET 10). When such a
+  name comes after the generated one, which can be in the text of a converter by then, the object reader
+  reads the graph again and skips the names that it knows now. Without such names there is one pass and the
+  numbers are those of System.Xaml.
 - Identity is the object key's identity comparison (D8); keys with a value equality make values,
   which are never shared, as .NET value types and text values are not. Objects written with
   `x:_Initialization` and arrays are not recorded either (`ForTypeConverted`, `ForArray`); markup extension
@@ -1820,7 +1826,8 @@ Difference 33 comes from task group 8 (Call, the owner has not confirmed it):
     reader writes another one: a name scope with an `x:Name` alias has only that name (D24), the key of a
     name scope in a dictionary is read in the scope of the item, as it is loaded, an entry has its key when the
     `x:Key` alias is not written (D20), a container has its own element when the member takes its first item or
-    when a new object has no empty container there (D20), and the construction cases in D23. Other output of
+    when a new object has no empty container there (D20), and the construction cases in D23. A generated name is
+    not one that the graph has (D24), where `XamlObjectReader` fails. Other output of
     `XamlObjectReader` that does not load stays the same, such as arrays in a cycle and an object that its own
     arguments hold.
 
