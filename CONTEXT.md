@@ -33,16 +33,46 @@ _Avoid_: Type system, reflection context
 
 **XAML type**:
 A registered type that XAML can name. It has a XAML namespace, a name, members, an optional content
-property and a factory.
+property and its constructors.
+
+**Preferred namespace**:
+The one XAML namespace that gives a type its identity, chosen from the namespaces that name it.
+Every other namespace of the type names the same type.
 
 **XAML member**:
-A property, an attached property or a directive of a XAML type.
+A property, an attached property, an event, an attached event or a directive. Events and attached
+events take handlers through an event adder instead of a value through a setter.
+_Avoid_: Field, attribute
 
 **Directive**:
-A member of the XAML language namespace, such as `x:Key`, `x:Name` or `x:Class`.
+A member of the XAML language or XML namespace that no type declares, such as `x:Key`, `x:Name` or
+`xml:lang`.
 
 **Markup extension**:
 A value in attribute syntax between braces, such as `{Binding Path}`, that a writer evaluates to a value.
+
+**Service context**:
+The services that a markup extension or type converter receives while a document is loaded or saved,
+such as the schema context, the target object and member, type and prefix resolution and the name
+resolver.
+_Avoid_: Service provider, markup context
+
+**Type converter**:
+A registered conversion of a XAML type or member between text, or another value, and values of that
+type, used when a document is loaded.
+_Avoid_: Value converter
+
+**Value serializer**:
+A registered conversion of values of a XAML type or member to and from text, used to decide whether
+and how a value is saved as text.
+
+**Name scope**:
+The set of names of the objects in one part of an object tree, in which `x:Name` registers an object
+and `x:Reference` finds it. The root has one; a type can give its objects their own.
+
+**Markup compatibility**:
+The rules for ignorable namespaces, alternate content and namespace subsumption that let a document
+use namespaces a reader does not know.
 
 **Dependency object**:
 An object whose property values are stored and resolved by the dependency property system instead of fields.

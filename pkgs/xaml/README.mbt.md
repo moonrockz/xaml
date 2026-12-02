@@ -1,17 +1,108 @@
 # moonrockz/xaml
 
-XAML for MoonBit: readers, writers and dependency objects.
+XAML for MoonBit: XAML node streams, a schema context of registered types, and readers and writers
+that load and save object graphs.
 
-**Status:** in development and unpublished. `nodes` and `schema` are implemented. `reader`,
-`writer` and `dependency` do not exist yet; they arrive with the rest of the OpenSpec change.
+**Status:** in development and unpublished. `nodes` and `schema` are implemented. `reader`, `writer`
+and the `parse`, `load` and `save` entry points of the root package do not exist yet; they arrive with
+the rest of the `add-xaml-foundation` change in `openspec/changes/`. This module does not depend on
+dependency objects: those are the separate module `moonrockz/dependency-object`, and the
+`add-xaml-dependency-integration` change connects the two.
 
 | Package | Purpose |
 | --- | --- |
-| `moonrockz/xaml/nodes` | XAML node stream values: namespace declarations, objects, members and values |
-| `moonrockz/xaml/schema` | XAML schema context: registered types, members, directives and namespace mappings |
-| `moonrockz/xaml/reader` | XAML readers, starting with a XAML text reader with diagnostics |
-| `moonrockz/xaml/writer` | XAML writers: a XAML text writer and an object writer that constructs objects |
-| `moonrockz/xaml/dependency` | Dependency objects, dependency properties, metadata and value resolution |
+| `moonrockz/xaml/nodes` | XAML node stream values, the reader and writer contracts, `transfer` and the balance rules |
+| `moonrockz/xaml/schema` | XAML schema context: registered types, members, directives, namespaces, type converters and value serializers |
+| `moonrockz/xaml/reader` | XAML readers: a XAML text reader with diagnostics and an object reader (planned) |
+| `moonrockz/xaml/writer` | XAML writers: a XAML text writer and an object writer that constructs objects (planned) |
+| `moonrockz/xaml` | `version()`; `parse`, `load` and `save` (planned) |
 
-See the `add-xaml-foundation` change in `openspec/changes/` for the proposed behavior.
+## The model
 
+MoonBit has no runtime reflection, so everything that System.Xaml finds by reflection and .NET
+attributes is registered explicitly with a `SchemaContextBuilder`, whose `build()` reports every
+conflicting registration at once and returns an immutable `SchemaContext`.
+
+**Node stream.** A XAML node is a namespace declaration, start object, get object, end object, start
+member, end member or value. Type names carry type arguments; member names are `Member`, `Attached`,
+`Directive` or `UnknownDirective`. Values are null, Boolean, Byte, Int16, Int32, Int64, Single,
+Double, a UTF-16 `Char`, String, lists and object handles; NaN equals NaN. Readers are pull readers
+that give the current node and its source span; writers take spans through `set_source_span`, and
+their errors carry the active span. `transfer` copies a reader to a writer, reports a reader that
+ends with open frames and closes the writer once; `close()` completes open members and objects. The
+validator applies the balance rules and a member cardinality rule: only collection directives and
+event members hold several values. Comparison, hashing and text of nested names and values use
+explicit work stacks.
+
+**Types and members.** A type has one identity, its name in its preferred namespace, however many
+XAML namespace URIs, CLR-style namespaces (`clr-namespace:N;assembly=S`, `using:N`) or subsumed
+namespaces name it. Types are keyed by generic arity and closed over type arguments. Every type but
+`x:Object` derives from `x:Object` unless it names a base type. Members are properties, attached
+properties, events and attached events (set through event adders, optionally registered as a pair)
+and directives; instance and attachable members have separate name spaces. Types register static
+members for `x:Static`, constructors and named factory methods with typed parameters for
+`x:Arguments`, collection and dictionary behavior with item and key types, markup extension
+behavior with positional signatures, aliases of `x:Name`, `x:Key`, `x:Uid` and `xml:lang`, a content
+property, both inherited, set or cleared, the white-space and `usable_during_initialization` flags,
+name-scope access and initialization callbacks. Every context holds the directives and types of the
+XAML language namespace, the built-in markup extensions `x:Null`, `x:Type`, `x:Static`, `x:Array` and
+`x:Reference`, and `TypeValue`, the type of resolved type values, in `urn:moonrockz:xaml`.
+
+**Type converters and value serializers.** A `TypeConverter` converts text or other values to a type
+and back, with capability checks in both directions; a `ValueSerializer` converts values to and from
+text for saving. Both are registered on members, attached members and types and looked up in
+System.Xaml's order. The language primitives, `x:Char`, `x:TimeSpan`, `x:Decimal`, `x:Uri`,
+enumerations and type values have built-in converters. Converters and markup extensions receive a
+`ServiceContext`.
+
+**Save registrations.** Saving reads registered getters, save readers, item and entry enumerators,
+default values, should-serialize checks, serialization visibility, member dependencies,
+constructor-argument members, instance descriptors and attached member stores, all inherited by
+derived types.
+
+**Object keys, base views and key hashes.** An object is a `XamlObject` handle that an
+`ObjectKey[T]` wraps and only that key reads back. A type with instance operations registers its key;
+a derived type with its own key registers base views that adapt its handles to a base type's key, so
+inherited setters, getters, adders, enumerators and callbacks run on the same instance, and `build()`
+reports a missing view. A key may register an equality, which makes its handles values, and a hash
+consistent with it, which saving uses to find shared objects.
+
+## Deliberate differences from System.Xaml
+
+Forced by MoonBit:
+
+1. Registrations replace reflection and .NET attributes.
+2. CLR-style namespace names map to registrations in named scopes, the analogue of assemblies.
+3. Constructors and factory methods register their ordered parameter types.
+4. `x:Decimal`, `x:TimeSpan`, `x:Uri` and `x:Array` values are object handles; `x:Single` is `Float`.
+5. `x:Array` gives an `XamlArray` with its declared item type.
+6. Objects are `XamlObject` handles read through `ObjectKey[T]`; derived types with their own key
+   register base views, and keys may register a hash.
+7. The service context is a record of fields, not `IServiceProvider.GetService(Type)`.
+8. Type converters and value serializers are registered functions without a culture argument;
+   enumerations, nullable value types and parse functions are registrations.
+9. Saving reads registered getters, enumerators, defaults, checks, descriptors and stores.
+10. Object identity is the object key's comparison; keys with a value equality stand for value types.
+11. A plain list is saved as `x:Array` of its items' common type.
+12. Resolved type values have the type `TypeValue` in `urn:moonrockz:xaml`.
+13. `x:Class` has no retry with an assembly root namespace.
+14. CLR array-rank suffixes in type names are an error.
+
+Owner decisions:
+
+15. In element syntax the writer keeps the `Extension` suffix when the short name would resolve to
+    another type.
+16. Enumeration names match case exactly.
+17. The 2009 XAML language URI is fully equivalent to the 2006 one.
+18. Saved text uses LF line breaks on every target.
+19. `save` checks that each written `x:Reference` resolves to the intended object.
+20. The text writer's `close()` commits a buffered member value.
+21. `x:Uri` input classes that the implementation does not reproduce (non-ASCII UNC host letters).
+
+Forced by MoonBit, numbered last:
+
+22. Namespace declarations are sorted by ordinal prefix comparison, without culture-aware collation.
+23. `x:Single` text is parsed as a `Double` and then rounded, which can differ from .NET in the last
+    digit for inputs with more than 17 significant digits.
+
+The design of `add-xaml-foundation` gives the reasons for each.

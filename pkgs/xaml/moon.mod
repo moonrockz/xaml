@@ -2,7 +2,7 @@ name = "moonrockz/xaml"
 
 version = "0.0.0"
 
-description = "XAML for MoonBit: readers, writers and dependency objects"
+description = "XAML for MoonBit: node streams, schema contexts, readers and writers that load and save object graphs"
 
 repository = "https://github.com/moonrockz/xaml"
 
