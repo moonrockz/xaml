@@ -272,7 +272,9 @@ test "named arguments" {
       ("x:Name", "directive x:Name"),
       // Names that nothing is registered as.
       ("Colour", "local:EchoExtension.Colour"),
-      ("local:Colour", "local:EchoExtension.Colour"),
+      // `XamlContext.GetNoDotAttributeProperty` knows no namespace for the extension, so a prefixed name
+      // becomes a directive.
+      ("local:Colour", "directive local:Colour"),
       ("Grid.Span", "attached Grid.Span"),
       ("local:Echo.Span", "local:EchoExtension.Span"),
       ("x:Colour", "directive x:Colour"),

@@ -608,7 +608,15 @@ Alternatives: strings for the three types (loses validation and equality), or mo
   unbound prefixes are errors at the attribute. Owner, 2026-12-01: an unknown member is emitted as an
   unknown member node and two names that resolve to one member are both emitted, because
   `MeScanner.ResolvePropertyName` uses the attribute rules of `XamlContext` (`MeScanner.cs:314-341`);
-  loading reports them (D17).
+  loading reports them (D17). An unknown name with a prefix and no dot is a directive, even in the
+  namespace of the extension, because `MeScanner` passes no tag namespace to
+  `XamlContext.GetNoDotAttributeProperty` (`XamlContext.cs:163-218`).
+- Extra commas follow `MePullParser` and XamlX, which accept `{E a,}`; MAUI rejects it. The names in the
+  bracket-pair cache ignore case (`XamlSchemaContext.BuildBracketCharacterCacheForType`).
+- Bracket pairs apply to one argument and not to the extensions in it. `MeScanner` keeps the pairs of the
+  outer argument while it reads a nested extension that has no constructor with parameters. That changes
+  only positional arguments that such an extension cannot take and names with a bracket in them, so every
+  document that loads reads alike.
 - Nesting limit (2F38): the reader allows 128 levels of markup-extension nesting by default, as
   `MePullParser.MaxMarkupExtensionDepth` (`MePullParser.cs:15-28, 107-115`,
   `MarkupExtensionDepthExceeded`), through `max_extension_depth`, separate from `max_depth`. Quoted
@@ -634,9 +642,8 @@ Alternatives: strings for the three types (loses validation and equality), or mo
   accepts either) and gives a `TypeValue` (D8); missing inputs are diagnosed. `x:Null` keeps its
   implemented behavior.
 - Type names resolve as System.Xaml does: in braces, `NameExtension` first and then `Name`, with no
-  markup-extension filter (`MeScanner.ResolveTypeName`, `MeScanner.cs:287-311`). The implemented
-  `SchemaContext::lookup_markup_extension` filters by kind and takes neither an arity nor a scope; task
-  4.1 replaces it. Owner, 2026-12-01
+  markup-extension filter (`MeScanner.ResolveTypeName`, `MeScanner.cs:287-311`). `SchemaContext::lookup_type_in_braces`
+  takes the arity and the local scope. Owner, 2026-12-01
   (3F-OD5, replacing 2F39): a result that is not a markup extension is emitted as a start object with
   no diagnostic, as `MePullParser.Logic_StartElement` emits `StartObject` for whatever type the
   scanner found (`MePullParser.cs:502-513`). Loading constructs and assigns it without evaluation;
@@ -893,10 +900,11 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   the node's span when one exists. A type name in an element or in braces that resolves to nothing is
   a start object of that name, with its type arguments, in its namespace (`XamlScanner.cs:386-387`,
   `XamlContext.cs:263-288`, `MeScanner.cs:307`); types are keyed by arity, so type arguments on a
-  non-generic type name an unknown type. A simple attribute or named argument that names nothing is `Member(element
-  type, name)`; an unresolved `Owner.Name` is `Member(Owner, Name)` when the element's type is
+  non-generic type name an unknown type. A simple attribute or an unprefixed named argument that names nothing is
+  `Member(element type, name)`; an unresolved `Owner.Name` is `Member(Owner, Name)` when the element's type is
   assignable to `Owner` or `Owner` names its generic type, else `Attached(Owner, Name)`
-  (`XamlContext.cs:123-138`); a non-dotted attribute in another namespace that names no directive is
+  (`XamlContext.cs:123-138`); a non-dotted attribute in another namespace, or a
+  prefixed named argument in any (D13), that names no directive is
   `Directive(namespace, name)` (`XamlContext.cs:203-214`); a directive attribute in a location its
   directive does not allow is `UnknownDirective(namespace, name)` (D8). Content without a target is
   `x:_UnknownContent` (`XamlPullParser.cs:920-931`). The object writer reports an unknown type at its
@@ -1396,9 +1404,18 @@ misreads or loses input:
     both emitted, and loading reports the duplicate, as for every member that is spelled twice (D17).
     `XamlScanner` keeps only the last one (`XamlScanner.cs:661-667`).
 
+Difference 26 comes from task group 4 and follows MS-XAML-2017 §8.6.7.2 (Call, the owner has not confirmed it):
+
+26. A named argument with a prefix that is not declared, as in `{local:Echo q:Count=1}`, is an error.
+    `MeScanner` finds no namespace for `q` and takes the argument as `Count`, because the tag namespace
+    it compares with is null as well (`XamlContext.cs:167-171`); MAUI does the same.
+
 Decided by the tie-break rule, not differences: no East Asian line-break rule and kept carriage
-returns (MAUI and Avalonia, D17), no numeric entries in enumeration lists (MAUI and Avalonia, D19),
-rejected directive elements in disallowed locations (MAUI and Avalonia read them as object
+returns (MAUI and Avalonia, D17), text beside a trimming element that is trimmed also when the element
+declares namespaces (XamlX `WhitespaceNormalization.Apply`; MAUI trims all text; `XamlPullParser` sees the
+declaration first and does not trim), a named argument without a value that is always an error (MAUI
+`GetNextPiece` and XamlX `ReadCurrent`; `MePullParser` accepts it after a positional argument), no numeric entries in enumeration lists (MAUI
+and Avalonia, D19), rejected directive elements in disallowed locations (MAUI and Avalonia read them as object
 elements; Owner, 2026-12-01, 3F-OD3; D8), and an unprefixed attribute that never names a directive: on an
 element of the XAML language namespace, such as `<x:Array Key="a"/>`, System.Xaml falls back to the
 directive `x:Key` (`XamlContext.GetNoDotAttributeProperty`), while MAUI and XamlX read only prefixed

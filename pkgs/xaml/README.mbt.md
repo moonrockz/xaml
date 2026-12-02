@@ -114,4 +114,8 @@ Owner decisions about the text reader:
 25. Two attributes that set the member with the `x:Name` alias are both read, and loading reports the
     duplicate.
 
+From the XAML language specification:
+
+26. A named markup extension argument with a prefix that is not declared is an error.
+
 The design of `add-xaml-foundation` gives the reasons for each.

@@ -274,6 +274,7 @@ fn Names::attribute(
     name,
     namespace_uri,
     own_namespace=namespace_uri == target.namespace_uri,
+    unknown_is_member=namespace_uri == target.namespace_uri,
   )
 }
 
@@ -314,18 +315,28 @@ fn Names::named_argument(
       target.definition is Some(definition) &&
       definition.namespaces.contains(namespace_uri)
     )
-  self.simple_member(target, name, namespace_uri, own_namespace~)
+  // `MeScanner` passes no namespace for the extension, so `XamlContext.GetNoDotAttributeProperty` makes
+  // an unknown name with a prefix a directive.
+  self.simple_member(
+    target,
+    name,
+    namespace_uri,
+    own_namespace~,
+    unknown_is_member=prefix == "",
+  )
 }
 
 ///|
 /// The member that `name`, which has no dot and is in `namespace_uri`, names on an object of type
-/// `target`. `own_namespace` tells whether that is a namespace of `target`.
+/// `target`. `own_namespace` tells whether that is a namespace of `target`, and `unknown_is_member`
+/// whether a name that nothing is registered as is a member of `target` and not a directive.
 fn Names::simple_member(
   self : Names,
   target : NamedType,
   name : XmlName,
   namespace_uri : String,
   own_namespace~ : Bool,
+  unknown_is_member~ : Bool,
 ) -> NamedMember {
   let local_name = name.local_name
   if own_namespace && own_or_attachable(target, local_name) is Some(found) {
@@ -340,7 +351,7 @@ fn Names::simple_member(
     Some(found) if found.allowed_locations.attribute =>
       return known_member(found)
     Some(_) => UnknownDirective(namespace_uri~, name=local_name)
-    None if own_namespace => Member(owner=target.name, name=local_name)
+    None if unknown_is_member => Member(owner=target.name, name=local_name)
     None => Directive(namespace_uri~, name=local_name)
   }
   { name: unknown, definition: None, }

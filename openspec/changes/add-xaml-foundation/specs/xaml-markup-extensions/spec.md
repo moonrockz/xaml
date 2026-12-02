@@ -24,9 +24,9 @@ trimmed and white space inside quotes kept.
 ### Requirement: Named arguments
 
 Named arguments SHALL resolve against the extension type and the in-scope prefixes, dotted attached
-members included. Malformed names and unbound prefixes SHALL be errors at the attribute. An unknown
-member SHALL be emitted as an unknown member node and two names that resolve to one member SHALL both
-be emitted, as System.Xaml `MeScanner` does (Owner, 2026-12-01); loading reports them.
+members included. Malformed names and unbound prefixes SHALL be errors at the attribute. As in
+System.Xaml `MeScanner`, an unknown name SHALL give an unknown member node, or a directive when it has a
+prefix and no dot, and two names of one member SHALL both be emitted; loading reports them.
 
 #### Scenario: Dotted attached member
 - **WHEN** `<Probe Tag="{local:Echo Grid.Row=1}"/>` is read and `Grid` in `urn:ui` registers the attached member `Row`
@@ -43,6 +43,10 @@ be emitted, as System.Xaml `MeScanner` does (Owner, 2026-12-01); loading reports
 #### Scenario: Unknown named argument
 - **WHEN** `<Probe Tag="{local:Echo Colour=1}"/>` is read and loaded, and `EchoExtension` has no member `Colour`
 - **THEN** the extension holds `Member(EchoExtension, Colour)` with the value `"1"` without a reader diagnostic, and loading fails with an unknown-member error that names `Colour` and covers the `Tag` value
+
+#### Scenario: Unknown named argument with a prefix
+- **WHEN** `<Probe Tag="{local:Echo local:Colour=1}"/>` is read and `EchoExtension` has no member `Colour`
+- **THEN** the extension holds `Directive(urn:local, Colour)` with the value `"1"` without a reader diagnostic
 
 ### Requirement: Markup extension nesting limit
 
@@ -142,6 +146,23 @@ before `=`, a missing type name, and text or white space after the closing brace
 #### Scenario: Misplaced quotation mark
 - **WHEN** `<Probe Tag="{local:Echo a'b'}"/>` is read
 - **THEN** the reader reports an error diagnostic that covers the `Tag` value
+
+#### Scenario: Named argument without a value
+- **WHEN** `<Probe Tag="{local:Echo a, Count=}"/>` is read
+- **THEN** the reader reports an error diagnostic that names `Count` and covers the `Tag` value
+
+### Requirement: Extra commas
+
+The reader SHALL accept commas after the last argument, and SHALL accept only named arguments after two
+commas in a row, as `MePullParser` does.
+
+#### Scenario: Comma after the last argument
+- **WHEN** `<Probe Tag="{local:Echo a,}"/>` is read
+- **THEN** the positional parameters are the single value `"a"` and the reader reports no diagnostic
+
+#### Scenario: Positional argument after two commas
+- **WHEN** `<Probe Tag="{local:Echo a, , b}"/>` is read
+- **THEN** the reader reports an error diagnostic that names `b` and covers the `Tag` value
 
 ### Requirement: Extension type resolution
 
