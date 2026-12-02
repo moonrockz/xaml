@@ -35,8 +35,18 @@ pub struct XamlMember {
   priv getter : MemberGetter?
   /// The bracket pairs of markup extension text for the member, declared or inherited with it.
   bracket_pairs : ReadOnlyArray[(Char, Char)]
+  /// The value that saving leaves out, converted to the value type at `build()`.
+  default_value : @nodes.XamlValue?
+  visibility : SerializationVisibility
+  /// The members of the type that saving writes before this one; names that are not members of
+  /// the type are left out, as System.Xaml `XamlMember.LookupDependsOn` ignores them.
+  depends_on : ReadOnlyArray[String]
+  /// The constructor parameter that receives the member's value.
+  constructor_argument : String?
   priv type_converter : TypeConverter?
   priv value_serializer : ValueSerializer?
+  priv save_reader : SaveReader?
+  priv should_serialize : ShouldSerialize?
 }
 
 ///|
@@ -98,9 +108,15 @@ pub fn XamlMember::directive(
     value_type,
     nullable: false,
     bracket_pairs: [],
+    default_value: None,
+    visibility: Visible,
+    depends_on: [],
+    constructor_argument: None,
     setter: None,
     getter: None,
     type_converter: None,
     value_serializer: None,
+    save_reader: None,
+    should_serialize: None,
   }
 }

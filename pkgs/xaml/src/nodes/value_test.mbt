@@ -185,3 +185,71 @@ test "debug output of the narrow cases" {
     "Byte(255)", "Int16(-2)", "Single(1.5)", "Char(U+00E9)",
   ])
 }
+
+///|
+test "two handles of one object" {
+  let label_type = @nodes.XamlTypeName::new("urn:ui", "Label")
+  let key : @nodes.ObjectKey[Widget] = @nodes.ObjectKey::new()
+  let label = { label: "a", }
+  let first = key.wrap(label_type, label)
+  let second = key.wrap(label_type, label)
+  assert_true(first == second)
+  assert_false(first.is_value())
+  assert_eq(first.key_id(), key.id())
+  assert_eq(first.key_id(), second.key_id())
+  assert_eq(first.object_hash(), None)
+  assert_eq(first.hash(), second.hash())
+}
+
+///|
+test "a value type key classifies its handles as values" {
+  let thickness_type = @nodes.XamlTypeName::new("urn:ui", "Thickness")
+  let key : @nodes.ObjectKey[Widget] = @nodes.ObjectKey::new(equal=(a, b) => {
+    a.label == b.label
+  })
+  let first = key.wrap(thickness_type, { label: "1,2", })
+  let second = key.wrap(thickness_type, { label: "1,2", })
+  assert_true(first == second)
+  assert_true(first.is_value())
+  assert_true(second.is_value())
+}
+
+///|
+test "a handle carries its runtime type whatever member holds it" {
+  let button_type = @nodes.XamlTypeName::new("urn:ui", "Button")
+  let key : @nodes.ObjectKey[Widget] = @nodes.ObjectKey::new()
+  let button = key.wrap(button_type, { label: "ok", })
+  let as_control : @nodes.XamlValue = Object(button)
+  let as_button : @nodes.XamlValue = Object(button)
+  guard (as_control, as_button) is (Object(a), Object(b)) else {
+    fail("expected objects")
+  }
+  assert_eq(a.type_name(), button_type)
+  assert_eq(a.key_id(), b.key_id())
+  assert_true(a == b)
+}
+
+///|
+test "an object key hash" {
+  let label_type = @nodes.XamlTypeName::new("urn:ui", "Label")
+  let key : @nodes.ObjectKey[Widget] = @nodes.ObjectKey::new(hash=w => {
+    w.label.hash()
+  })
+  let label = { label: "a", }
+  let first = key.wrap(label_type, label)
+  assert_eq(first.object_hash(), Some("a".hash()))
+  assert_false(first.is_value())
+  // Handles of one object hash alike, through the key's hash as well.
+  assert_eq(first.hash(), key.wrap(label_type, label).hash())
+  let values : @nodes.ObjectKey[Widget] = @nodes.ObjectKey::new(
+    equal=(a, b) => a.label == b.label,
+    hash=w => w.label.hash(),
+  )
+  let one = values.wrap(label_type, { label: "x", })
+  let two = values.wrap(label_type, { label: "x", })
+  assert_true(one == two)
+  assert_eq(one.hash(), two.hash())
+  let table : Map[@nodes.XamlObject, Int32] = Map([])
+  table[one] = 1
+  assert_eq(table.get(two), Some(1))
+}

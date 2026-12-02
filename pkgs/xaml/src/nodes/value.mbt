@@ -186,19 +186,23 @@ pub impl Debug for XamlValue with fn to_repr(self) {
 }
 
 ///|
-/// A handle to an object that registered code created: the XAML type of the object and an opaque
-/// payload.
+/// A handle to an object that registered code created: the runtime XAML type of the object, the key
+/// that wrapped it and an opaque payload.
 ///
 /// MoonBit has no `Any` type and no downcasts. The payload is a closure that stores the object in
 /// the slot of the `ObjectKey[T]` that wrapped it, so only code that holds that key can read the
 /// object back as a `T`. Each handle records the key that made it, so another key never runs the
 /// payload. Two handles are equal when they have the same type and key and their objects are equal
 /// by the key's equality: by default the same object, or the `equal` function given to the key.
+/// A key with an `equal` function classifies its handles as values, which saving writes inline and
+/// never shares, as .NET value types are copied (F17).
 pub struct XamlObject {
   type_name : XamlTypeName
   priv key_id : Int32
   priv payload : () -> Unit
   priv same_as : (XamlObject) -> Bool
+  priv value_semantics : Bool
+  priv hash_of : () -> Int32?
 }
 
 ///|
@@ -207,10 +211,14 @@ pub impl Eq for XamlObject with fn equal(self, other) {
 }
 
 ///|
-/// Equal handles have the same type and key, so the hash combines those two.
+/// Equal handles have the same type and key, and their objects hash alike by the key's hash when it
+/// has one, so the hash combines those.
 pub impl Hash for XamlObject with fn hash_combine(self, hasher) {
   hasher.combine(self.type_name)
   hasher.combine_int(self.key_id)
+  if (self.hash_of)() is Some(h) {
+    hasher.combine_int(h)
+  }
 }
 
 ///|
@@ -226,9 +234,30 @@ priv struct XamlObjectRepr {
 }
 
 ///|
-/// The type that a handle names.
+/// The runtime type that a handle names.
 pub fn XamlObject::type_name(self : XamlObject) -> XamlTypeName {
   self.type_name
+}
+
+///|
+/// The identity of the key that wrapped the object. Handles of different keys are never the same
+/// object.
+pub fn XamlObject::key_id(self : XamlObject) -> Int32 {
+  self.key_id
+}
+
+///|
+/// Whether the key that wrapped the object compares by value, so the handle stands for a value
+/// rather than a shared object (F17).
+pub fn XamlObject::is_value(self : XamlObject) -> Bool {
+  self.value_semantics
+}
+
+///|
+/// The key's hash of the object, consistent with the key's equality, or `None` when the key has no
+/// hash (F5). Identity tables index by key and hash and search linearly without one.
+pub fn XamlObject::object_hash(self : XamlObject) -> Int32? {
+  (self.hash_of)()
 }
 
 ///|
@@ -239,6 +268,7 @@ pub struct ObjectKey[T] {
   priv id : Int32
   priv slot : Ref[T?]
   priv equal : ((T, T) -> Bool)?
+  priv hash : ((T) -> Int32)?
 }
 
 ///|
@@ -246,11 +276,21 @@ pub struct ObjectKey[T] {
 let last_key_id : Ref[Int32] = Ref(0)
 
 ///|
-/// A new key. `equal` decides when two wrapped objects are equal; without it, handles are equal
-/// only when they wrap the same object.
-pub fn[T] ObjectKey::new(equal? : (T, T) -> Bool) -> ObjectKey[T] {
+/// A new key. `equal` decides when two wrapped objects are equal, and makes the handles values;
+/// without it, handles are equal only when they wrap the same object. `hash` must give equal hashes
+/// for objects that the key treats as equal: the same object, or objects that `equal` accepts.
+pub fn[T] ObjectKey::new(
+  equal? : (T, T) -> Bool,
+  hash? : (T) -> Int32,
+) -> ObjectKey[T] {
   last_key_id.val += 1
-  { id: last_key_id.val, slot: Ref(None), equal, }
+  { id: last_key_id.val, slot: Ref(None), equal, hash, }
+}
+
+///|
+/// The identity of the key, which `XamlObject::key_id` gives for its handles.
+pub fn[T] ObjectKey::id(self : ObjectKey[T]) -> Int32 {
+  self.id
 }
 
 ///|
@@ -271,11 +311,14 @@ pub fn[T] ObjectKey::wrap(
       None => false
     }
   }
+  let hash = self.hash
   {
     type_name,
     key_id: self.id,
     payload: () => slot.val = Some(value),
     same_as,
+    value_semantics: self.equal is Some(_),
+    hash_of: () => hash.map(h => h(value)),
   }
 }
 

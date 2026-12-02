@@ -41,6 +41,20 @@ pub(all) enum SchemaConflict {
   DuplicateMember(@nodes.XamlTypeName, String)
   /// A static member registered with neither or both of a value and a getter.
   InvalidStaticMember(@nodes.XamlTypeName, String)
+  /// A member that registers a save reader and no getter, which saving needs to decide whether
+  /// to write it (design D21).
+  SaveReaderWithoutGetter(@nodes.XamlTypeName, String)
+  /// A type that registers an item or entry enumerator without an add operation of its own or of a
+  /// base type.
+  EnumeratorWithoutAdd(@nodes.XamlTypeName)
+  /// A default value that does not convert to the member's value type, with the input and the
+  /// converter's message.
+  InvalidDefaultValue(
+    @nodes.XamlTypeName,
+    String,
+    input~ : String,
+    message~ : String
+  )
   /// Two directives use the same namespace URI and name.
   DuplicateDirective(namespace_uri~ : String, name~ : String)
   /// A base type that is not registered.
@@ -85,6 +99,12 @@ pub fn SchemaConflict::message(self : SchemaConflict) -> String {
       "type \{name} is preferred in the namespace \"\{preferred}\", which subsumption maps to \"\{mapped}\", where \{name} is another type"
     UnknownTypeParameter(t, parameter) =>
       "type \{qualified(t)} refers to the type parameter \{parameter}, which it does not declare"
+    SaveReaderWithoutGetter(t, m) =>
+      "member \{m} of type \{qualified(t)} registers a save reader without a getter"
+    EnumeratorWithoutAdd(t) =>
+      "type \{qualified(t)} registers an enumerator without an add operation"
+    InvalidDefaultValue(t, m, input~, message~) =>
+      "the default value \{input} of member \{m} of type \{qualified(t)} does not convert: \{message}"
     InvalidStaticMember(t, m) =>
       "type \{qualified(t)} registers the static member \{m} without exactly one of a value and a getter"
     DuplicateMember(t, m) =>
@@ -461,6 +481,9 @@ pub fn SchemaContextBuilder::build(
         Attached => claim(attachable_names, entry.name)
         _ => claim(instance_names, entry.name)
       }
+      if entry.save_reader is Some(_) && entry.getter is None {
+        conflicts.push(SaveReaderWithoutGetter(name, entry.name))
+      }
     }
     for entry in definition.statics {
       claim(instance_names, entry.name)
@@ -487,6 +510,16 @@ pub fn SchemaContextBuilder::build(
     for entry in definition.statics {
       if entry.value_type is Some(value_type) {
         referenced.push(value_type)
+      }
+    }
+    for
+      t in [
+        definition.item_type,
+        definition.key_type,
+        definition.entry_item_type,
+      ] {
+      if t is Some(t) {
+        referenced.push(t)
       }
     }
     let unknown : Array[String] = []
@@ -560,6 +593,12 @@ pub fn SchemaContextBuilder::build(
           type_converter: entry.type_converter,
           value_serializer: entry.value_serializer,
           bracket_pairs: ReadOnlyArray::from_array(entry.bracket_pairs),
+          default_value: entry.default_value,
+          visibility: entry.visibility,
+          depends_on: ReadOnlyArray::from_array(entry.depends_on),
+          constructor_argument: entry.constructor_argument,
+          save_reader: entry.save_reader,
+          should_serialize: entry.should_serialize,
         }
         match entry.kind {
           // Attached members are inherited with their declaring type (F13).
@@ -662,6 +701,39 @@ pub fn SchemaContextBuilder::build(
       .iter()
       .filter(d => d.provide_value is Some(_))
       .head()
+    // Collection and dictionary behavior, with the item and key types, comes from the nearest type
+    // that registers the add operation; enumerators are inherited separately (2F65).
+    let collection = inherited.iter().filter(d => d.add_item is Some(_)).head()
+    let dictionary = inherited.iter().filter(d => d.add_entry is Some(_)).head()
+    let item_type = match (dictionary, collection) {
+      (Some(d), _) =>
+        Some(d.entry_item_type.map(canonical).unwrap_or(object_type))
+      (None, Some(c)) => Some(c.item_type.map(canonical).unwrap_or(object_type))
+      (None, None) => None
+    }
+    let item_enumerator = inherited
+      .iter()
+      .filter_map(d => d.item_enumerator)
+      .head()
+    let entry_enumerator = inherited
+      .iter()
+      .filter_map(d => d.entry_enumerator)
+      .head()
+    if (definition.item_enumerator is Some(_) && collection is None) ||
+      (definition.entry_enumerator is Some(_) && dictionary is None) {
+      conflicts.push(EnumeratorWithoutAdd(name))
+    }
+    // Dependencies on names that are not members are ignored.
+    for member_name, entry in members {
+      if entry.depends_on.iter().any(d => !members.contains(d)) {
+        members[member_name] = {
+          ..entry,
+          depends_on: ReadOnlyArray::from_array(
+            entry.depends_on.iter().filter(d => members.contains(d)).collect(),
+          ),
+        }
+      }
+    }
     types[key] = {
       name,
       namespaces: ReadOnlyArray::from_array(record.namespaces),
@@ -686,8 +758,19 @@ pub fn SchemaContextBuilder::build(
       type_converter,
       value_serializer,
       parse_function: definition.parse_function,
-      add_item: inherited.iter().filter_map(d => d.add_item).head(),
-      add_entry: inherited.iter().filter_map(d => d.add_entry).head(),
+      add_item: collection.bind(d => d.add_item),
+      add_entry: dictionary.bind(d => d.add_entry),
+      item_type,
+      key_type: dictionary.map(d => {
+        d.key_type.map(t => canonical(t)).unwrap_or(object_type)
+      }),
+      item_enumerator,
+      entry_enumerator,
+      instance_descriptor: inherited
+      .iter()
+      .filter_map(d => d.instance_descriptor)
+      .head(),
+      attached_store: inherited.iter().filter_map(d => d.attached_store).head(),
       provide_value: extension.bind(d => d.provide_value),
     }
   }
@@ -739,7 +822,7 @@ pub fn SchemaContextBuilder::build(
   if !conflicts.is_empty() {
     raise Conflicts(ReadOnlyArray::from_array(conflicts))
   }
-  {
+  let context = {
     types,
     index,
     arities,
@@ -748,6 +831,91 @@ pub fn SchemaContextBuilder::build(
     newer: preferences.newer,
     known,
     clr_scopes,
+  }
+  context.convert_defaults(records, order)
+  context
+}
+
+///|
+/// Convert the default values that are not assignable to their members' value types, with a
+/// schema-only service context, and put the converted values into every type that has the member
+/// (design D3). A default that does not convert is a conflict.
+fn SchemaContext::convert_defaults(
+  self : SchemaContext,
+  records : Map[TypeKey, TypeRecord],
+  order : Array[TypeKey],
+) -> Unit raise SchemaError {
+  let conflicts : Array[SchemaConflict] = []
+  let converted : Map[(TypeKey, String, Bool), @nodes.XamlValue] = Map([])
+  let services = ServiceContext::new(self)
+  for key in order {
+    let record = records[key]
+    guard self.types.get(key) is Some(t) else { continue }
+    for entry in record.definition.members {
+      guard entry.default_value is Some(value) else { continue }
+      let registered = match entry.kind {
+        Attached => t.attached.get(entry.name)
+        _ => t.members.get(entry.name)
+      }
+      guard registered is Some(target) else { continue }
+      guard self.needs_conversion(target, value) else { continue }
+      let result = self.convert_member_value(target, value, context=services) catch {
+        ConversionFailed(input~, message~, ..) => {
+          conflicts.push(
+            InvalidDefaultValue(record.identity, entry.name, input~, message~),
+          )
+          continue
+        }
+      }
+      converted[(key, entry.name, entry.kind is Attached)] = result
+    }
+  }
+  if !conflicts.is_empty() {
+    raise Conflicts(ReadOnlyArray::from_array(conflicts))
+  }
+  if converted.is_empty() {
+    return
+  }
+  let replace = (m : XamlMember) => {
+    let declaring = m.declaring_type.bind(d => {
+      self.identity_key(d.namespace_uri, d.name, d.arity())
+    })
+    match declaring.bind(k => converted.get((k, m.name, m.kind is Attached))) {
+      Some(value) => Some({ ..m, default_value: Some(value), })
+      None => None
+    }
+  }
+  for _, t in self.types {
+    for member_name, m in t.members {
+      if replace(m) is Some(updated) {
+        t.members[member_name] = updated
+      }
+    }
+    for member_name, m in t.attached {
+      if replace(m) is Some(updated) {
+        t.attached[member_name] = updated
+      }
+    }
+  }
+}
+
+///|
+/// Whether a default value must be converted: it is not null and not assignable to the member's
+/// value type.
+fn SchemaContext::needs_conversion(
+  self : SchemaContext,
+  target : XamlMember,
+  value : @nodes.XamlValue,
+) -> Bool {
+  guard target.value_type is Some(value_type) else { return false }
+  if value is Null ||
+    value_type == object_type ||
+    unknown_parameters(value_type, []).length() > 0 {
+    return false
+  }
+  match value_type_name(value) {
+    Some(source) => !self.is_assignable(source, value_type)
+    None => true
   }
 }
 

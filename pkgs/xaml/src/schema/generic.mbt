@@ -200,6 +200,8 @@ fn XamlType::close(self : XamlType, name : @nodes.XamlTypeName) -> XamlType {
     base_type: self.base_type.map(t => substitute(t, arguments)),
     members,
     attached,
+    item_type: self.item_type.map(t => substitute(t, arguments)),
+    key_type: self.key_type.map(t => substitute(t, arguments)),
     static_fields: close_static(self.static_fields),
     static_properties: close_static(self.static_properties),
     constructors,

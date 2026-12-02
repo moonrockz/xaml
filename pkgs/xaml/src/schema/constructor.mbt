@@ -210,6 +210,9 @@ pub(all) suberror ArgumentsError {
     factory_method~ : String?,
     candidates~ : ReadOnlyArray[ReadOnlyArray[@nodes.XamlTypeName]]
   )
+  /// An instance descriptor gave a constructor or factory method that the type does not have for
+  /// its arguments.
+  InvalidDescriptor(type_name~ : @nodes.XamlTypeName, factory_method~ : String?)
   /// A constructor or factory method gave null, or a value of a type that is not assignable to the
   /// type being constructed; `result_type` is `None` for null.
   InvalidResult(
@@ -242,6 +245,13 @@ pub fn ArgumentsError::message(self : ArgumentsError) -> String {
     AmbiguousConstructor(type_name~, factory_method~, candidates~) => {
       let lists = candidates.iter().map(list).collect().join(" and ")
       "x:Arguments of \{type_name}: the arguments match more than one \{target(type_name, factory_method)}: \{lists}"
+    }
+    InvalidDescriptor(type_name~, factory_method~) => {
+      let given = match factory_method {
+        Some(name) => " (the factory method \{name})"
+        None => ""
+      }
+      "the instance descriptor of \{type_name} gave no valid constructor or method\{given}"
     }
     InvalidResult(type_name~, factory_method~, result_type~) => {
       let result = match result_type {

@@ -75,7 +75,8 @@ pub fn NodeStreamValidator::new(member_rule? : (XamlMemberName) -> MemberRule) -
 pub struct ObjectKey[T] {
   // private fields
 }
-pub fn[T] ObjectKey::new(equal? : (T, T) -> Bool) -> Self[T]
+pub fn[T] ObjectKey::id(Self[T]) -> Int32
+pub fn[T] ObjectKey::new(equal? : (T, T) -> Bool, hash? : (T) -> Int32) -> Self[T]
 pub fn[T] ObjectKey::unwrap(Self[T], XamlObject) -> T?
 pub fn[T] ObjectKey::wrap(Self[T], XamlTypeName, T) -> XamlObject
 
@@ -156,6 +157,9 @@ pub struct XamlObject {
   type_name : XamlTypeName
   // private fields
 }
+pub fn XamlObject::is_value(Self) -> Bool
+pub fn XamlObject::key_id(Self) -> Int32
+pub fn XamlObject::object_hash(Self) -> Int32?
 pub fn XamlObject::type_name(Self) -> XamlTypeName
 pub impl Eq for XamlObject
 pub impl Hash for XamlObject

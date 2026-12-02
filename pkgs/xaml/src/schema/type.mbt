@@ -32,6 +32,11 @@ pub struct XamlType {
   base_type : @nodes.XamlTypeName?
   /// The member that takes element content, declared or inherited.
   content_property : String?
+  /// The item type of a collection, or the value type of a dictionary's entries: `x:Object` unless
+  /// registered, and `None` for other types.
+  item_type : @nodes.XamlTypeName?
+  /// The key type of a dictionary: `x:Object` unless registered, and `None` for other types.
+  key_type : @nodes.XamlTypeName?
   priv members : Map[String, XamlMember]
   priv member_order : ReadOnlyArray[String]
   /// The attached members that the type and its bases define, nearest first.
@@ -49,6 +54,10 @@ pub struct XamlType {
   priv parse_function : ParseFunction?
   priv add_item : ItemAdder?
   priv add_entry : EntryAdder?
+  priv item_enumerator : ItemEnumerator?
+  priv entry_enumerator : EntryEnumerator?
+  priv instance_descriptor : InstanceDescriber?
+  priv attached_store : AttachedMemberStore?
   priv provide_value : ValueProvider?
 }
 
@@ -138,9 +147,15 @@ priv struct MemberDefinition {
   nullable : Bool
   setter : MemberSetter?
   getter : MemberGetter?
+  save_reader : SaveReader?
   type_converter : TypeConverter?
   value_serializer : ValueSerializer?
   bracket_pairs : Array[(Char, Char)]
+  default_value : @nodes.XamlValue?
+  should_serialize : ShouldSerialize?
+  visibility : SerializationVisibility
+  depends_on : Array[String]
+  constructor_argument : String?
 }
 
 ///|
@@ -168,6 +183,13 @@ pub struct XamlTypeDefinition {
   priv mut enumeration : (EnumBacking, Array[(String, Int64)], Bool)?
   priv mut add_item : ItemAdder?
   priv mut add_entry : EntryAdder?
+  priv mut item_type : @nodes.XamlTypeName?
+  priv mut key_type : @nodes.XamlTypeName?
+  priv mut entry_item_type : @nodes.XamlTypeName?
+  priv mut item_enumerator : ItemEnumerator?
+  priv mut entry_enumerator : EntryEnumerator?
+  priv mut instance_descriptor : InstanceDescriber?
+  priv mut attached_store : AttachedMemberStore?
   priv mut provide_value : ValueProvider?
 }
 
@@ -204,6 +226,13 @@ pub fn XamlTypeDefinition::new(
     enumeration: None,
     add_item: None,
     add_entry: None,
+    item_type: None,
+    key_type: None,
+    entry_item_type: None,
+    item_enumerator: None,
+    entry_enumerator: None,
+    instance_descriptor: None,
+    attached_store: None,
     provide_value: None,
   }
 }
@@ -269,6 +298,14 @@ pub fn XamlTypeDefinition::type_name(
 /// `value_serializer` take precedence over those of the value type. `bracket_pairs` are the
 /// opening and closing characters inside which markup extension text for the member is not split,
 /// as System.Xaml `MarkupExtensionBracketCharactersAttribute` (F41).
+///
+/// For saving (design D20, D21): `save_reader` reads the value that saving compares and writes,
+/// beside the getter that loading uses, and needs the getter; `default_value` is the value that
+/// saving leaves out, as .NET `DefaultValueAttribute`, converted at `build()` when it is not
+/// assignable; `should_serialize` decides otherwise, as a `ShouldSerialize` method; `visibility` is
+/// .NET `DesignerSerializationVisibility`; `depends_on` names the members written before this one,
+/// as `DependsOnAttribute`, ignoring names that are not members; `constructor_argument` names the
+/// constructor parameter that receives the value, as `ConstructorArgumentAttribute`.
 pub fn XamlTypeDefinition::add_member(
   self : XamlTypeDefinition,
   name : String,
@@ -276,9 +313,15 @@ pub fn XamlTypeDefinition::add_member(
   nullable~ : Bool = false,
   setter? : MemberSetter,
   getter? : MemberGetter,
+  save_reader? : SaveReader,
   type_converter? : TypeConverter,
   value_serializer? : ValueSerializer,
   bracket_pairs~ : ArrayView[(Char, Char)] = [],
+  default_value? : @nodes.XamlValue,
+  should_serialize? : ShouldSerialize,
+  visibility~ : SerializationVisibility = Visible,
+  depends_on~ : ArrayView[String] = [],
+  constructor_argument? : String,
 ) -> XamlTypeDefinition {
   self.members.push({
     name,
@@ -287,15 +330,22 @@ pub fn XamlTypeDefinition::add_member(
     nullable,
     setter,
     getter,
+    save_reader,
     type_converter,
     value_serializer,
     bracket_pairs: bracket_pairs.to_owned(),
+    default_value,
+    should_serialize,
+    visibility,
+    depends_on: depends_on.to_owned(),
+    constructor_argument,
   })
   self
 }
 
 ///|
-/// Add an attached member that the type defines for other objects, such as `Grid.Row`.
+/// Add an attached member that the type defines for other objects, such as `Grid.Row`. The options
+/// are those of `add_member`.
 pub fn XamlTypeDefinition::add_attached_member(
   self : XamlTypeDefinition,
   name : String,
@@ -303,9 +353,13 @@ pub fn XamlTypeDefinition::add_attached_member(
   nullable~ : Bool = false,
   setter? : MemberSetter,
   getter? : MemberGetter,
+  save_reader? : SaveReader,
   type_converter? : TypeConverter,
   value_serializer? : ValueSerializer,
   bracket_pairs~ : ArrayView[(Char, Char)] = [],
+  default_value? : @nodes.XamlValue,
+  should_serialize? : ShouldSerialize,
+  visibility~ : SerializationVisibility = Visible,
 ) -> XamlTypeDefinition {
   self.members.push({
     name,
@@ -314,9 +368,15 @@ pub fn XamlTypeDefinition::add_attached_member(
     nullable,
     setter,
     getter,
+    save_reader,
     type_converter,
     value_serializer,
     bracket_pairs: bracket_pairs.to_owned(),
+    default_value,
+    should_serialize,
+    visibility,
+    depends_on: [],
+    constructor_argument: None,
   })
   self
 }
@@ -376,22 +436,31 @@ pub fn XamlTypeDefinition::content_property(
 }
 
 ///|
-/// Make the type a collection whose items `add` adds.
+/// Make the type a collection whose items `add` adds. `item_type` is the type of its items,
+/// `x:Object` unless given, as System.Xaml `XamlType.ItemType`.
 pub fn XamlTypeDefinition::collection(
   self : XamlTypeDefinition,
   add : ItemAdder,
+  item_type? : @nodes.XamlTypeName,
 ) -> XamlTypeDefinition {
   self.add_item = Some(add)
+  self.item_type = item_type
   self
 }
 
 ///|
-/// Make the type a dictionary whose keyed entries `add` adds.
+/// Make the type a dictionary whose keyed entries `add` adds. `key_type` and `item_type` are the
+/// types of its keys and values, `x:Object` unless given, as System.Xaml `XamlType.KeyType` and
+/// `ItemType`.
 pub fn XamlTypeDefinition::dictionary(
   self : XamlTypeDefinition,
   add : EntryAdder,
+  key_type? : @nodes.XamlTypeName,
+  item_type? : @nodes.XamlTypeName,
 ) -> XamlTypeDefinition {
   self.add_entry = Some(add)
+  self.key_type = key_type
+  self.entry_item_type = item_type
   self
 }
 
