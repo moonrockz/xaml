@@ -188,15 +188,16 @@ fn saved_text(
 
 ///|
 /// Check that `nodes`, the nodes of `value`, load as a graph that is equal to it: directly, and through the
-/// text that each mode of the text writer gives.
+/// text that each mode of `modes` gives.
 fn expect_loads(
   context : @schema.SchemaContext,
   value : @nodes.XamlValue,
   nodes : Array[@nodes.XamlNode],
+  modes~ : Array[@writer.WriterMode] = [RoundTrip, SystemXaml],
 ) -> Unit raise {
   let direct = loaded_from(context, @nodes.NodeListReader::new(nodes))
   expect_same_graph(value, direct, "the nodes")
-  for mode in [@writer.WriterMode::RoundTrip, SystemXaml] {
+  for mode in modes {
     let text = saved_text(context, nodes, mode)
     let reader = @reader.XamlTextReader::new(text, context, max_depth=1_000_000)
     expect_same_graph(value, loaded_from(context, reader), text)
@@ -205,7 +206,7 @@ fn expect_loads(
 
 ///|
 /// Check that `value` is read as the node tree `expected`, as `show` gives it, and, unless `loads` is false,
-/// that the nodes load as an equal graph.
+/// that the nodes load as an equal graph. The mode `SystemXaml` has no text for nodes with the construction first.
 fn expect_saved(
   context : @schema.SchemaContext,
   value : @nodes.XamlValue,
@@ -215,7 +216,9 @@ fn expect_saved(
 ) -> Unit raise {
   let nodes = object_nodes(context, value, settings~)
   assert_eq(show(nodes), expected)
-  if loads {
+  if settings.construction_first {
+    expect_loads(context, value, nodes, modes=[RoundTrip])
+  } else if loads {
     expect_loads(context, value, nodes)
   }
 }

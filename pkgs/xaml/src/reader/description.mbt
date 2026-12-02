@@ -289,6 +289,19 @@ fn DescribedObject::put_dependents_back(
 }
 
 ///|
+/// Put the directives that construct the object before its other members, and leave the order as it is otherwise.
+fn DescribedObject::put_construction_first(self : DescribedObject) -> Unit {
+  let is_construction = (member_ : DescribedMember) => {
+    @syntax.is_construction_directive(member_.name)
+  }
+  let construction = self.members.filter(is_construction)
+  let others = self.members.filter(member_ => !is_construction(member_))
+  self.members.clear()
+  self.members.append(construction)
+  self.members.append(others)
+}
+
+///|
 /// A member with dependencies, or the place of a prerequisite that has none or is not written.
 priv struct DependencyNode {
   mut member_ : DescribedMember?

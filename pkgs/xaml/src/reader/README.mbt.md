@@ -277,8 +277,13 @@ When the graph cannot be written, `read` gives no node, and `diagnostics` has on
 Some graphs are written and then fail to load, as in System.Xaml: an object that its own constructor arguments or
 array items hold, and a reference to an object as the key of a name scope.
 
-The nodes can have members before `x:Arguments`. The object writer rejects that, so go through the text writer in its
-`SystemXaml` mode and the text reader, which gives the construction first.
+By default the nodes have members with text before `x:Arguments`, as in System.Xaml. The object writer rejects that. Use
+one of these:
+
+- `ObjectReaderSettings::new(construction_first=true)` puts the directives that construct an object before its
+  other members. These nodes are for the object writer, to copy a graph, and for the `RoundTrip` mode of the text writer.
+- The `SystemXaml` mode of the text writer takes the default order and writes the members as attributes, which the text
+  reader gives after the construction.
 
 ### Deliberate differences from System.Xaml
 

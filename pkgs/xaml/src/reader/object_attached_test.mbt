@@ -379,3 +379,21 @@ test "attached member on an object with text" {
     ),
   )
 }
+
+///|
+test "text before an attached member" {
+  expect_saved(
+    stored_point_context(),
+    probe("Tag", point_with_row()),
+    (
+      #|Probe
+      #|  Probe.Tag:
+      #|    Point
+      #|      directive x:_Initialization:
+      #|        "1 2"
+      #|      attached Grid.Row:
+      #|        "1"
+    ),
+    settings=construction_first,
+  )
+}

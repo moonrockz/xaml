@@ -368,6 +368,111 @@ test "incomplete descriptor" {
 }
 
 ///|
+/// Settings that put the construction of an object before its members.
+let construction_first : @reader.ObjectReaderSettings = @reader.ObjectReaderSettings::new(
+  construction_first=true,
+)
+
+///|
+test "construction first" {
+  let named = (name : String, describe : @schema.InstanceDescriber) => {
+    let taken = [("Brush", @schema.object_type)]
+    let definition = kept_type(ui_type(name), [
+        ("Title", @schema.string_type),
+        ("Thickness", @schema.double_type),
+        ("Cap", @schema.object_type),
+      ])
+      |> with_arguments(taken)
+      |> with_constructor(name, taken)
+    definition
+    .add_factory_method(
+      "Make",
+      parameters_of(taken),
+      element_maker(ui_type(name), taken),
+    )
+    .instance_descriptor(describe)
+    .aliased_member(Name, "Title")
+  }
+  let context = named_context(more=[
+    named("Pen", described_by(["Brush"], complete=false)),
+    named(
+      "Made",
+      described_by(
+        ["Brush"],
+        complete=false,
+        factory_method=(ui_type("Made"), "Make"),
+      ),
+    ),
+  ])
+  let values : Array[(String, @nodes.XamlValue)] = [
+    ("Brush", label()),
+    ("Title", String("a")),
+    ("Thickness", Double(2.0)),
+    ("Cap", label()),
+  ]
+  expect_saved(
+    context,
+    ui_element("Pen", values),
+    (
+      #|Pen
+      #|  directive x:Arguments:
+      #|    Label
+      #|  Pen.Thickness:
+      #|    "2"
+      #|  Pen.Title:
+      #|    "a"
+      #|  Pen.Cap:
+      #|    Label
+    ),
+    settings=construction_first,
+  )
+  expect_saved(
+    context,
+    ui_element("Made", values),
+    (
+      #|Made
+      #|  directive x:FactoryMethod:
+      #|    "Make"
+      #|  directive x:Arguments:
+      #|    Label
+      #|  Made.Thickness:
+      #|    "2"
+      #|  Made.Title:
+      #|    "a"
+      #|  Made.Cap:
+      #|    Label
+    ),
+    settings=construction_first,
+  )
+}
+
+///|
+test "construction before a generated name" {
+  // Nothing but the order changes: the numbers of the names stay.
+  let pen = ui_element("Pen", [("Brush", label()), ("Thickness", Double(2.0))])
+  expect_saved(
+    pen_context(["Brush"]),
+    ui_element("Panel", [("Tag", pen), ("Child", pen)]),
+    (
+      #|Panel
+      #|  Panel.Tag:
+      #|    x:Reference
+      #|      directive x:_PositionalParameters:
+      #|        "__ReferenceID0"
+      #|  Panel.Child:
+      #|    Pen
+      #|      directive x:Arguments:
+      #|        Label
+      #|      directive x:Name:
+      #|        "__ReferenceID0"
+      #|      Pen.Thickness:
+      #|        "2"
+    ),
+    settings=construction_first,
+  )
+}
+
+///|
 test "wrong arguments of a descriptor" {
   let from_rgb = (ui_type("Color"), "FromRgb")
   expect_unsaved(

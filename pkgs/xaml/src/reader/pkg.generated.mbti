@@ -13,8 +13,9 @@ import {
 // Types and methods
 pub struct ObjectReaderSettings {
   require_explicit_content_visibility : Bool
+  construction_first : Bool
 }
-pub fn ObjectReaderSettings::new(require_explicit_content_visibility? : Bool) -> Self
+pub fn ObjectReaderSettings::new(require_explicit_content_visibility? : Bool, construction_first? : Bool) -> Self
 
 pub struct XamlObjectReader {
   // private fields

@@ -67,6 +67,9 @@ fn GraphWalk::describe(
   }
   for object in objects {
     object.sort_members(objects, self.types.context)
+    if self.settings.construction_first {
+      object.put_construction_first()
+    }
   }
   self.check_references(repeated)
   { objects, declarations: self.declarations.sorted(), }
