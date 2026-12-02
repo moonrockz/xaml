@@ -101,14 +101,18 @@ compatibility error the reader SHALL stop yielding nodes; earlier nodes MAY have
 ### Requirement: Understood namespaces
 
 A namespace SHALL be understood when it is the XML, `xmlns`, XML Schema instance or markup
-compatibility namespace, when the schema context resolves it (a registered type or directive, both
-XAML language URIs, a registered CLR-style namespace), when a registered namespace subsumes it, or
-when the host lists it.
-Markup compatibility SHALL ignore only namespaces that are not understood.
+compatibility namespace, when the schema context resolves it, both XAML language URIs included, when a
+registered namespace subsumes it, when the host lists it, or when it is `clr-namespace:N` without an
+assembly and the reader has a local scope (`XamlXmlReader.IsXmlNamespaceSupported`). Markup
+compatibility SHALL ignore only namespaces that are not understood.
 
 #### Scenario: Ignorable namespace that is registered
 - **WHEN** `mc:Ignorable="u"` lists the prefix of `urn:ui` and `<u:Button/>` is read
 - **THEN** the node stream contains start object `Button`, because `urn:ui` is understood
+
+#### Scenario: Namespace in the local scope
+- **WHEN** `<Panel xmlns:l="clr-namespace:App" mc:MustUnderstand="l"/>` is read with a local scope and without one, and nothing is registered in `App`
+- **THEN** the first read reports no diagnostic and the second reports the must-understand error
 
 #### Scenario: Unknown namespace that is not ignorable
 - **WHEN** `<Panel d:Width="5"/>` is read and loaded, and `d` is not listed in an `mc:Ignorable` in scope
@@ -133,6 +137,10 @@ it: it satisfies `mc:MustUnderstand` and `mc:Choice` `Requires`, and it is not i
 #### Scenario: Listed namespace is not ignored
 - **WHEN** `<Panel mc:Ignorable="v2" v2:Hint="x"/>` is read and loaded with `urn:v2` in the host-understood list and nothing registered in `urn:v2`
 - **THEN** `v2:Hint` is not skipped: the node stream holds the member `Directive(urn:v2, Hint)` without a reader diagnostic, and loading fails with an unknown-member error that covers `v2:Hint`
+
+#### Scenario: Listed namespace in a chain of subsumptions
+- **WHEN** `urn:ui` subsumes `urn:ui-2019`, which registers `Gauge` and subsumes `urn:ui-2015`, the host lists `urn:ui-2019`, and `<Gauge xmlns="urn:ui-2015"/>` is read
+- **THEN** the start object is `Gauge` in `urn:ui-2019`, because the listed namespace maps to itself
 
 #### Scenario: Not listed
 - **WHEN** the same documents are read with an empty list
@@ -198,6 +206,38 @@ its attributes and process its child elements and character data in its place.
 #### Scenario: Namespace not ignorable on the same element
 - **WHEN** `<Panel mc:Ignorable="d"><Label mc:ProcessContent="d:Group"/></Panel>` is read
 - **THEN** the reader reports an error diagnostic that names `urn:design`, states it must be declared ignorable first, and covers the `mc:ProcessContent` attribute
+
+### Requirement: Text around removed markup
+
+Character data SHALL keep its order when elements around or between it are removed, and SHALL form one
+text: around a skipped element, in a processed wrapper, in `mc:AlternateContent` outside its branches and
+in the selected branch. The white space rules SHALL apply to the joined text. `xml:space` on a removed
+wrapper SHALL have no effect, because it is not on a surviving element.
+
+#### Scenario: Text around a skipped element
+- **WHEN** `<Button mc:Ignorable="d">left <d:Note/> right</Button>` is read
+- **THEN** the `Content` member holds the one value `"left right"`
+
+#### Scenario: Space attribute of a wrapper
+- **WHEN** `<Button mc:Ignorable="d" mc:ProcessContent="d:Group">left <d:Group xml:space="preserve">  inner  </d:Group> right</Button>` is read
+- **THEN** the `Content` member holds the one value `"left inner right"`
+
+#### Scenario: Text beside the branches
+- **WHEN** `<Button>left <mc:AlternateContent> before <mc:Choice Requires="u"> inside </mc:Choice> after </mc:AlternateContent> right</Button>` is read with `xmlns:u="urn:ui"`
+- **THEN** the `Content` member holds the one value `"left before inside after right"`, and without a branch that is selected `"left before after right"`
+
+### Requirement: Empty element tags
+
+A start tag and end tag without content and an empty element tag SHALL mean the same, as in XML 1.0, for
+the elements that markup compatibility removes (deliberate difference 35).
+
+#### Scenario: Empty choice
+- **WHEN** `<Panel><mc:AlternateContent><mc:Choice Requires="u"/><mc:Fallback><Button/></mc:Fallback></mc:AlternateContent></Panel>` is read with `xmlns:u="urn:ui"`
+- **THEN** the `Panel` has no items and the reader reports no diagnostic, as for `<mc:Choice Requires="u"></mc:Choice>`
+
+#### Scenario: Scope of an empty wrapper
+- **WHEN** `<Panel mc:Ignorable="d" mc:ProcessContent="d:Group"><d:Group mc:Ignorable="v2"/><v2:Note/></Panel>` is read
+- **THEN** the node stream has an unknown object `v2:Note`, because the scope of the wrapper has ended
 
 ### Requirement: Compatibility list syntax
 
@@ -309,17 +349,22 @@ the element.
 ### Requirement: Choice and fallback attributes
 
 An `mc:Choice` SHALL have an unqualified, nonempty `Requires`. Extra visible attributes on `mc:Choice`
-and `mc:Fallback`, a local `xmlns` included, SHALL be rejected. Each violation SHALL be an error
-diagnostic that covers the attribute or element. These checks SHALL apply to every `mc:Choice` and
-`mc:Fallback`, including those after the winning choice.
+and `mc:Fallback`, a local `xmlns` and `xml:space` included, SHALL be rejected; those on
+`mc:AlternateContent` have no effect. Each violation SHALL be an error diagnostic that covers the
+attribute or element. These checks SHALL apply to every `mc:Choice` and `mc:Fallback`, including those
+after the winning choice, but a `Requires` without a prefix only to a choice that can win.
 
 #### Scenario: Missing Requires
 - **WHEN** `<mc:AlternateContent><mc:Choice><Button/></mc:Choice></mc:AlternateContent>` is read inside a `Panel`
 - **THEN** the reader reports an error diagnostic that states the Choice must contain a Requires attribute
 
 #### Scenario: Empty Requires
-- **WHEN** a `mc:Choice` has `Requires=" "`
+- **WHEN** the first `mc:Choice` has `Requires=" "`, or a later one after the winner has `Requires=""`
 - **THEN** the reader reports an error diagnostic that states Requires must contain a valid namespace prefix
+
+#### Scenario: Requires of white space after the winner
+- **WHEN** an `mc:AlternateContent` holds a choice that wins and then `<mc:Choice Requires=" "/>`
+- **THEN** the reader reports no diagnostic
 
 #### Scenario: Other attribute on a choice
 - **WHEN** a `mc:Choice` has `Requires="u" Order="1"`
@@ -376,6 +421,25 @@ leaves the original URI on the nodes and does not satisfy `mc:MustUnderstand`.
 - **WHEN** `urn:ui-next` subsumes `urn:ui` and nothing is registered in `urn:ui-next`, and `<Button xmlns="urn:ui"/>` and `<Panel xmlns:u="urn:ui" mc:MustUnderstand="u"/>` are read
 - **THEN** the first gives start object `Button` in `urn:ui`, and the second reports the must-understand error for `urn:ui`, because the unresolved replacement makes `urn:ui` unsupported
 
+### Requirement: Chain with a replacement that does not resolve
+
+A chain of subsumptions SHALL end at the last namespace that resolves when a later replacement does not
+(deliberate difference 34).
+
+#### Scenario: Later replacement that does not resolve
+- **WHEN** `urn:ui-2019` (which registers `Gauge`) subsumes `urn:ui-2015`, `urn:ui-next`, in which nothing is registered, subsumes `urn:ui-2019`, and `<Gauge xmlns="urn:ui-2015"/>` is read
+- **THEN** the start object is `Gauge` in `urn:ui-2019`
+
+### Requirement: Mapped prefixes in text
+
+Prefixes that the reader resolves in text, in `x:TypeArguments` and in names of markup extensions, SHALL
+give the mapped namespace, as `XmlCompatibilityReader.LookupNamespace` does. Other text SHALL keep its
+spelling.
+
+#### Scenario: Type arguments with an old namespace
+- **WHEN** `urn:ui` subsumes `urn:ui-2019`, and `<Box xmlns:old="urn:ui-2019" x:TypeArguments="old:Button" Tag="{x:Type old:Button}" Note="(old:Button.Tag)"/>` is read and loaded, where `Box` is generic
+- **THEN** the start object has the type argument `Button` in `urn:ui`, `Tag` gets the type value of `Button` in `urn:ui`, and `Note` is `"(old:Button.Tag)"`
+
 ### Requirement: Subsumption conflicts
 
 `build()` SHALL fail with an error that names the namespaces when one older namespace is subsumed by
@@ -397,5 +461,5 @@ it is given, so ignored content, unchosen alternatives and markup compatibility 
 written back, as System.Xaml `XamlXmlWriter` has no markup compatibility support.
 
 #### Scenario: Round trip after processing
-- **WHEN** a document with `mc:Ignorable`, a `d:` attribute and an `mc:AlternateContent` is read, written and read again
+- **WHEN** a document with `mc:Ignorable`, a `d:` attribute and an `mc:AlternateContent`, with one prefix for each namespace, is read, written and read again
 - **THEN** the second node stream equals the first as the text writer's "Round trip" requirement compares them, and the written text contains no `mc:Ignorable`, `d:` attribute, `mc:AlternateContent`, `mc:Choice` or `mc:Fallback`

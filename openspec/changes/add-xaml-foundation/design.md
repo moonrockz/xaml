@@ -1051,7 +1051,13 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   `XCRInvalidAttribInElement`, `XCRNSProcessContentNotIgnorable`, `XCRNSPreserveNotIgnorable`,
   `XCRInvalidFormat`, `XCRDuplicateProcessContent`, `XCRInvalidProcessContent`,
   `XCRUnknownCompatElement`, `XCRUnknownCompatAttrib`). WPF throws at the first; the reader reports it
-  and produces no node stream, as for any error diagnostic.
+  and gives no further nodes, as for any error diagnostic.
+- Place in the reader (source check of task group 10, .NET 10): compatibility works on the start tags
+  after the XML checks and before the XAML rules for members and their order, so ranges are those of the
+  document. The mapping of namespaces applies to element names, prefixed attribute names, declaration nodes and
+  the prefix lookup of the reader (`XmlCompatibilityReader.LookupNamespace`), so `x:TypeArguments` and the names of
+  markup extensions use it too. Text of removed wrappers, and in `mc:AlternateContent` outside its branches, stays in
+  order and joins the text around it.
 - Subsumption: `XmlnsCompatibleWithAttribute(old, new)` becomes a schema registration that a namespace
   subsumes an older URI. The reader maps the older URI to the newest one, following chains while each
   replacement resolves (F26, `XamlSchemaContext`); the chain is followed hop by hop, each hop one
@@ -1061,13 +1067,16 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   (2F53, `XamlSchemaContext.TryGetCompatibleXamlNamespace`). The mapping works as
   `XmlCompatibilityReader.DeclareNamespaceCompatibility` and `MapNewNamespace` do, and namespace
   declaration nodes carry the mapped URI, as `XmlCompatibilityReader` maps `xmlns` attribute values.
+  Every hop asks the list of the host first, whose entries map to themselves. A later hop that does
+  not resolve ends the chain at the last namespace that does (deliberate difference 34).
   Two newer namespaces for one older one, and cycles, are build conflicts (System.Xaml
   `DuplicateXmlnsCompat`, `XmlnsCompatCycle`).
 - Namespace declarations of ignorable and markup compatibility namespaces stay nodes, as `XamlScanner`
   enqueues every `xmlns` attribute; `mc:` attributes and elements and ignored content do not.
 - Writing: `XamlXmlWriter` has no markup compatibility code, so ignored content and unchosen
   alternatives are lost on a round trip. The text writer and `save` do the same; the node stream after
-  markup compatibility processing is what round trips.
+  markup compatibility processing is what round trips, where the writer accepts it. Two prefixes that map to one namespace
+  follow the rules of the text writer for that case.
 - Not adopted: `XamlXmlReaderSettings.SkipXmlCompatibilityProcessing`; no requirement needs raw markup
   compatibility nodes.
 
@@ -1727,6 +1736,16 @@ Difference 33 comes from task group 8 (Call, the owner has not confirmed it):
     name scope in a dictionary is read in the scope of the item, as it is loaded, a container whose first item
     the member takes has its own element (D20), and the construction cases in D23. Other output of `XamlObjectReader` that does not load stays the same, such as arrays in a
     cycle and an object that its own arguments hold.
+
+Differences 34 and 35 come from the source check of task group 10, checked with .NET 10 (Call, the owner has not
+confirmed them):
+
+34. When a later namespace in a chain of subsumptions does not resolve, the chain ends at the last one that does.
+    `XmlCompatibilityReader` gives the original URI or raises `ArgumentNullException`, depending on what it
+    looked up before, because it keeps null for the unresolved namespace (`MapNewNamespace`).
+35. An empty element tag means the same as a start tag and an end tag. `XmlCompatibilityReader` rejects a
+    selected `<mc:Choice Requires="u"/>` although it takes `<mc:Choice Requires="u"></mc:Choice>`, and it keeps
+    the `mc:Ignorable` of an empty processed wrapper for the element after it.
 
 Decided by the tie-break rule, not differences: the name of a root that is a name scope in its own scope
 (MAUI and Avalonia, D15), no East Asian line-break rule and kept carriage
