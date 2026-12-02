@@ -23,8 +23,14 @@ pub type ValueProvider = (@nodes.XamlObject, MarkupContext) -> @nodes.XamlValue 
 
 ///|
 /// A registered XAML type. Its member table includes the members that it inherits.
+///
+/// A generic type as registered is open: its name carries `type_parameter` references as type
+/// arguments, as do the types of its members. `SchemaContext::resolve_type` gives the closed type for
+/// type arguments, with the arguments substituted into its name, base type and member types.
 pub struct XamlType {
   name : @nodes.XamlTypeName
+  /// The names of the type parameters of a generic type, in order; empty for other types.
+  type_parameters : ReadOnlyArray[String]
   base_type : @nodes.XamlTypeName?
   /// The member that takes element content, declared or inherited.
   content_property : String?
@@ -122,6 +128,7 @@ priv struct MemberDefinition {
 /// The methods add to the definition and return it, so registrations chain.
 pub struct XamlTypeDefinition {
   priv name : @nodes.XamlTypeName
+  priv type_parameters : ReadOnlyArray[String]
   priv mut base_type : @nodes.XamlTypeName?
   priv mut content_property : String?
   priv mut positional_parameters : Array[String]
@@ -134,16 +141,25 @@ pub struct XamlTypeDefinition {
 }
 
 ///|
+/// A type registration. `type_parameters` names the type parameters of a generic type, in order;
+/// member and base types refer to them with `type_parameter`. Types are keyed by namespace, name and
+/// the number of type parameters, so `Tuple` with one and with two parameters are different types.
 pub fn XamlTypeDefinition::new(
   namespace_uri : String,
   name : String,
+  type_parameters~ : Array[String] = [],
   base_type? : @nodes.XamlTypeName,
   content_property? : String,
   factory? : ObjectFactory,
   converter? : ValueConverter,
 ) -> XamlTypeDefinition {
   {
-    name: @nodes.XamlTypeName::new(namespace_uri, name),
+    name: @nodes.XamlTypeName::new(
+      namespace_uri,
+      name,
+      type_arguments=type_parameters.map(type_parameter),
+    ),
+    type_parameters: ReadOnlyArray::from_array(type_parameters),
     base_type,
     content_property,
     positional_parameters: [],

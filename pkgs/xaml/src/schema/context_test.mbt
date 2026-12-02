@@ -91,7 +91,7 @@ test "duplicate type" {
     .add_type(@schema.XamlTypeDefinition::new(ui, "Button"))
     .add_type(@schema.XamlTypeDefinition::new(ui, "Button"))
   let found = conflicts(builder)
-  assert_eq(found, [DuplicateType(ui_type("Button"))])
+  assert_eq(found, [DuplicateType(namespace_uri=ui, name="Button", arity=0)])
   let message = found[0].message()
   assert_true(message.contains("urn:ui"))
   assert_true(message.contains("Button"))
@@ -102,7 +102,13 @@ test "a type that conflicts with a built-in type" {
   let builder = @schema.SchemaContextBuilder::new().add_type(
     @schema.XamlTypeDefinition::new(@nodes.xaml_language_namespace, "String"),
   )
-  assert_eq(conflicts(builder), [DuplicateType(@schema.string_type)])
+  assert_eq(conflicts(builder), [
+    DuplicateType(
+      namespace_uri=@nodes.xaml_language_namespace,
+      name="String",
+      arity=0,
+    ),
+  ])
 }
 
 ///|

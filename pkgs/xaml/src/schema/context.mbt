@@ -2,8 +2,11 @@
 /// A registration problem that `SchemaContextBuilder::build` reports.
 #derive(Eq, Debug)
 pub(all) enum SchemaConflict {
-  /// Two types use the same namespace URI and name.
-  DuplicateType(@nodes.XamlTypeName)
+  /// Two types use the same namespace URI, name and generic arity.
+  DuplicateType(namespace_uri~ : String, name~ : String, arity~ : Int32)
+  /// A member or base type of a generic type refers to a type parameter that the type does not
+  /// declare.
+  UnknownTypeParameter(@nodes.XamlTypeName, String)
   /// A type registers two members, or a member and an attached member, with the same name.
   DuplicateMember(@nodes.XamlTypeName, String)
   /// Two directives use the same namespace URI and name.
@@ -19,7 +22,10 @@ pub(all) enum SchemaConflict {
 ///|
 pub fn SchemaConflict::message(self : SchemaConflict) -> String {
   match self {
-    DuplicateType(t) => "type \{qualified(t)} is registered more than once"
+    DuplicateType(namespace_uri~, name~, arity~) =>
+      "type {\{namespace_uri}}\{name} with \{arity} type parameter(s) is registered more than once"
+    UnknownTypeParameter(t, parameter) =>
+      "type \{qualified(t)} refers to the type parameter \{parameter}, which it does not declare"
     DuplicateMember(t, m) =>
       "type \{qualified(t)} registers member \{m} more than once"
     DuplicateDirective(namespace_uri~, name~) =>
@@ -33,9 +39,9 @@ pub fn SchemaConflict::message(self : SchemaConflict) -> String {
 }
 
 ///|
-/// `{namespace}Name`, the form that messages use.
+/// `{namespace}Name`, with type arguments in the same form, as messages show type names.
 fn qualified(name : @nodes.XamlTypeName) -> String {
-  "{\{name.namespace_uri}}\{name.name}"
+  name.to_string()
 }
 
 ///|
@@ -90,8 +96,18 @@ pub fn SchemaContextBuilder::add_directive(
 ///
 /// Every context contains the XAML language namespace with its built-in types and directives.
 pub struct SchemaContext {
-  priv types : Map[@nodes.XamlTypeName, XamlType]
+  priv types : Map[TypeKey, XamlType]
+  /// The generic arities registered for each namespace and name, for arity mismatch errors.
+  priv arities : Map[(String, String), Array[Int32]]
   priv directives : Map[(String, String), XamlMember]
+}
+
+///|
+/// One definition of a base chain, with the map from its type parameters to their arguments in
+/// terms of the most derived type of the chain.
+priv struct ChainLink {
+  definition : XamlTypeDefinition
+  arguments : Map[String, @nodes.XamlTypeName]
 }
 
 ///|
@@ -100,22 +116,26 @@ pub fn SchemaContextBuilder::build(
   self : SchemaContextBuilder,
 ) -> SchemaContext raise SchemaError {
   let conflicts : Array[SchemaConflict] = []
-  let definitions : Map[@nodes.XamlTypeName, XamlTypeDefinition] = Map([])
-  let order : Array[@nodes.XamlTypeName] = []
+  let definitions : Map[TypeKey, XamlTypeDefinition] = Map([])
+  let order : Array[TypeKey] = []
   for definition in builtin_types() {
-    definitions[definition.name] = definition
-    order.push(definition.name)
+    definitions[definition_key(definition.name)] = definition
+    order.push(definition_key(definition.name))
   }
   for definition in self.types {
-    if definitions.contains(definition.name) {
-      conflicts.push(DuplicateType(definition.name))
+    let key = definition_key(definition.name)
+    if definitions.contains(key) {
+      conflicts.push(
+        DuplicateType(namespace_uri=key.0, name=key.1, arity=key.2),
+      )
       continue
     }
-    definitions[definition.name] = definition
-    order.push(definition.name)
+    definitions[key] = definition
+    order.push(key)
   }
-  for name in order {
-    let definition = definitions[name]
+  for key in order {
+    let definition = definitions[key]
+    let name = definition.name
     let seen : Map[String, Unit] = Map([])
     for entry in definition.members {
       if seen.contains(entry.name) {
@@ -123,47 +143,80 @@ pub fn SchemaContextBuilder::build(
       }
       seen[entry.name] = ()
     }
+    let referenced = definition.base_type.iter().to_array()
+    for entry in definition.members {
+      if entry.value_type is Some(value_type) {
+        referenced.push(value_type)
+      }
+    }
+    let unknown : Array[String] = []
+    for type_name in referenced {
+      for parameter in unknown_parameters(type_name, definition.type_parameters) {
+        if !unknown.contains(parameter) {
+          unknown.push(parameter)
+          conflicts.push(UnknownTypeParameter(name, parameter))
+        }
+      }
+    }
   }
   // Each type with its base chain, most derived first. A type with a broken chain gets none.
-  let chains : Map[@nodes.XamlTypeName, Array[XamlTypeDefinition]] = Map([])
-  for name in order {
-    let chain = [definitions[name]]
+  let chains : Map[TypeKey, Array[ChainLink]] = Map([])
+  for key in order {
+    let name = definitions[key].name
+    let chain = [
+      ChainLink::{ definition: definitions[key], arguments: Map([]), },
+    ]
     let mut broken = false
-    while chain.last().unwrap().base_type is Some(base) {
-      if base == name || chain.iter().any(d => d.name == base) {
+    while chain.last() is Some(last) && last.definition.base_type is Some(base) {
+      let base = substitute(base, last.arguments)
+      let base_key = definition_key(base)
+      if base_key == key ||
+        chain
+        .iter()
+        .any(link => definition_key(link.definition.name) == base_key) {
         conflicts.push(BaseTypeCycle(name))
         broken = true
         break
       }
-      guard definitions.get(base) is Some(base_definition) else {
+      guard definitions.get(base_key) is Some(base_definition) else {
         if chain.length() == 1 {
           conflicts.push(UnknownBaseType(name, base~))
         }
         broken = true
         break
       }
-      chain.push(base_definition)
+      chain.push({
+        definition: base_definition,
+        arguments: parameter_map(base_definition.type_parameters, base),
+      })
     }
     if !broken {
-      chains[name] = chain
+      chains[key] = chain
     }
   }
-  let types : Map[@nodes.XamlTypeName, XamlType] = Map([])
-  for name in order {
-    guard chains.get(name) is Some(chain) else { continue }
-    let definition = chain[0]
+  let types : Map[TypeKey, XamlType] = Map([])
+  let arities : Map[(String, String), Array[Int32]] = Map([])
+  for key in order {
+    guard chains.get(key) is Some(chain) else { continue }
+    let definition = chain[0].definition
+    let name = definition.name
+    match arities.get((key.0, key.1)) {
+      Some(list) => list.push(key.2)
+      None => arities[(key.0, key.1)] = [key.2]
+    }
     let members : Map[String, XamlMember] = Map([])
     let member_order : Array[String] = []
     let attached : Map[String, XamlMember] = Map([])
     for i = chain.length() - 1; i >= 0; i = i - 1 {
-      let declaring = chain[i]
+      let declaring = chain[i].definition
+      let arguments = chain[i].arguments
       for entry in declaring.members {
         let registered = XamlMember::{
           name: entry.name,
           kind: entry.kind,
-          declaring_type: Some(declaring.name),
+          declaring_type: Some(substitute(declaring.name, arguments)),
           namespace_uri: declaring.name.namespace_uri,
-          value_type: entry.value_type,
+          value_type: entry.value_type.map(t => substitute(t, arguments)),
           setter: entry.setter,
           getter: entry.getter,
           converter: entry.converter,
@@ -181,7 +234,7 @@ pub fn SchemaContextBuilder::build(
     }
     let content_property = chain
       .iter()
-      .filter_map(d => d.content_property)
+      .filter_map(link => link.definition.content_property)
       .head()
     // Report a bad content property only on the type that declares it, not on each derived type.
     if definition.content_property is Some(content) &&
@@ -195,9 +248,14 @@ pub fn SchemaContextBuilder::build(
     }
     // Converters, collection and dictionary adders and markup extension behavior are inherited from
     // the nearest base type that registers them. Factories are not: each type creates its own objects.
-    let extension = chain.iter().filter(d => d.provide_value is Some(_)).head()
-    types[name] = {
+    let inherited = chain.map(link => link.definition)
+    let extension = inherited
+      .iter()
+      .filter(d => d.provide_value is Some(_))
+      .head()
+    types[key] = {
       name,
+      type_parameters: definition.type_parameters,
       base_type: definition.base_type,
       content_property,
       positional_parameters: ReadOnlyArray::from_array(
@@ -207,9 +265,9 @@ pub fn SchemaContextBuilder::build(
       member_order: ReadOnlyArray::from_array(member_order),
       attached,
       factory: definition.factory,
-      converter: chain.iter().filter_map(d => d.converter).head(),
-      add_item: chain.iter().filter_map(d => d.add_item).head(),
-      add_entry: chain.iter().filter_map(d => d.add_entry).head(),
+      converter: inherited.iter().filter_map(d => d.converter).head(),
+      add_item: inherited.iter().filter_map(d => d.add_item).head(),
+      add_entry: inherited.iter().filter_map(d => d.add_entry).head(),
       provide_value: extension.bind(d => d.provide_value),
     }
   }
@@ -233,25 +291,70 @@ pub fn SchemaContextBuilder::build(
   if !conflicts.is_empty() {
     raise Conflicts(ReadOnlyArray::from_array(conflicts))
   }
-  { types, directives, }
+  { types, arities, directives, }
 }
 
 ///|
+/// The type that `name` names, closed over its type arguments, or `None` when `resolve_type` fails.
 pub fn SchemaContext::get_type(
   self : SchemaContext,
   name : @nodes.XamlTypeName,
 ) -> XamlType? {
-  self.types.get(name)
+  if name.arity() == 0 {
+    return self.types.get(definition_key(name))
+  }
+  try self.resolve_type(name) catch {
+    _ => None
+  } noraise {
+    t => Some(t)
+  }
 }
 
 ///|
-/// The type registered as `name` in the XAML namespace `namespace_uri`.
+/// The type that `name` names. For a generic type every type argument, at any depth, must resolve
+/// with its arity, and the result is the closed type with the arguments substituted into its base
+/// and member types.
+pub fn SchemaContext::resolve_type(
+  self : SchemaContext,
+  name : @nodes.XamlTypeName,
+) -> XamlType raise TypeResolutionError {
+  let pending = [name]
+  while pending.pop() is Some(current) {
+    if !self.types.contains(definition_key(current)) {
+      match self.arities.get((current.namespace_uri, current.name)) {
+        Some(expected) =>
+          raise ArityMismatch(
+            name=current,
+            expected=ReadOnlyArray::from_array(expected),
+            given=current.arity(),
+          )
+        None => raise UnknownType(current)
+      }
+    }
+    for argument in current.type_arguments {
+      pending.push(argument)
+    }
+  }
+  guard self.types.get(definition_key(name)) is Some(t) else {
+    raise UnknownType(name)
+  }
+  if name.arity() == 0 {
+    t
+  } else {
+    t.close(name)
+  }
+}
+
+///|
+/// The type registered as `name` with `arity` type parameters in the XAML namespace
+/// `namespace_uri`. A generic type is returned open, with its type parameters.
 pub fn SchemaContext::lookup_type(
   self : SchemaContext,
   namespace_uri : String,
   name : String,
+  arity~ : Int32 = 0,
 ) -> XamlType? {
-  self.types.get(@nodes.XamlTypeName::new(namespace_uri, name))
+  self.types.get((namespace_uri, name, arity))
 }
 
 ///|
@@ -283,7 +386,7 @@ pub fn SchemaContext::attached_member(
   owner : @nodes.XamlTypeName,
   name : String,
 ) -> XamlMember? {
-  match self.types.get(owner) {
+  match self.get_type(owner) {
     Some(t) => t.attached_member(name)
     None => None
   }
@@ -323,8 +426,11 @@ pub fn SchemaContext::is_assignable(
     if name == target {
       return true
     }
-    current = match self.types.get(name) {
-      Some(t) => t.base_type
+    current = match self.types.get(definition_key(name)) {
+      Some(t) =>
+        t.base_type.map(base => {
+          substitute(base, parameter_map(t.type_parameters, name))
+        })
       None => None
     }
   }

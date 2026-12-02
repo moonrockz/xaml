@@ -14,6 +14,15 @@ pub let xaml_language_namespace : String
 
 // Errors
 #derive(Eq, @debug.Debug)
+pub(all) suberror TypeNameError {
+  MalformedTypeName(text~ : String, offset~ : Int32, message~ : String)
+  UnknownTypeNamePrefix(text~ : String, prefix~ : String)
+  ArrayTypeName(text~ : String)
+  NoPrefixForNamespace(namespace_uri~ : String)
+}
+pub fn TypeNameError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror XamlWriteError {
   UnbalancedStream(reason~ : UnbalancedReason, node~ : XamlNode?, index~ : Int32)
   InvalidNode(node~ : XamlNode, index~ : Int32, message~ : String)
@@ -135,12 +144,20 @@ pub fn XamlObject::type_name(Self) -> XamlTypeName
 pub impl Eq for XamlObject
 pub impl @debug.Debug for XamlObject
 
-#derive(Compare, Eq, Hash, @debug.Debug)
+#derive(Compare, @debug.Debug)
 pub(all) struct XamlTypeName {
   namespace_uri : String
   name : String
+  type_arguments : ReadOnlyArray[XamlTypeName]
 }
-pub fn XamlTypeName::new(String, String) -> Self
+pub fn XamlTypeName::arity(Self) -> Int32
+pub fn XamlTypeName::new(String, String, type_arguments? : ArrayView[Self]) -> Self
+pub fn XamlTypeName::parse(String, (String) -> String?) -> Self raise TypeNameError
+pub fn XamlTypeName::parse_list(String, (String) -> String?) -> Array[Self] raise TypeNameError
+pub fn XamlTypeName::to_text(Self, (String) -> String?) -> String raise TypeNameError
+pub impl Eq for XamlTypeName
+pub impl Hash for XamlTypeName
+pub impl Show for XamlTypeName
 
 #derive(Eq, @debug.Debug)
 pub(all) enum XamlValue {

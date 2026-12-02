@@ -3,16 +3,68 @@
 pub let xaml_language_namespace : String = "http://schemas.microsoft.com/winfx/2006/xaml"
 
 ///|
-/// The name of a XAML type: a XAML namespace URI and a local name.
-#derive(Eq, Hash, Compare, Debug)
+/// The name of a XAML type: a XAML namespace URI, a local name and the type arguments of a closed
+/// generic type, each itself a type name (design D11). A non-generic name has no type arguments.
+///
+/// Equality and hashing walk the type arguments with an explicit work stack, so deeply nested
+/// names cannot overflow a target's stack.
+#derive(Compare, Debug)
 pub(all) struct XamlTypeName {
   namespace_uri : String
   name : String
+  type_arguments : ReadOnlyArray[XamlTypeName]
 }
 
 ///|
-pub fn XamlTypeName::new(namespace_uri : String, name : String) -> XamlTypeName {
-  { namespace_uri, name, }
+pub fn XamlTypeName::new(
+  namespace_uri : String,
+  name : String,
+  type_arguments~ : ArrayView[XamlTypeName] = [],
+) -> XamlTypeName {
+  {
+    namespace_uri,
+    name,
+    type_arguments: ReadOnlyArray::from_array(type_arguments),
+  }
+}
+
+///|
+/// The number of type arguments: the generic arity that the name looks a type up by.
+pub fn XamlTypeName::arity(self : XamlTypeName) -> Int32 {
+  self.type_arguments.length()
+}
+
+///|
+pub impl Eq for XamlTypeName with fn equal(self, other) {
+  let pending = [(self, other)]
+  while pending.pop() is Some((a, b)) {
+    if physical_equal(a, b) {
+      continue
+    }
+    if a.namespace_uri != b.namespace_uri ||
+      a.name != b.name ||
+      a.type_arguments.length() != b.type_arguments.length() {
+      return false
+    }
+    for i, argument in a.type_arguments {
+      pending.push((argument, b.type_arguments[i]))
+    }
+  }
+  true
+}
+
+///|
+pub impl Hash for XamlTypeName with fn hash_combine(self, hasher) {
+  // Pre-order with argument counts, so different trees feed different sequences.
+  let pending = [self]
+  while pending.pop() is Some(name) {
+    hasher.combine_string(name.namespace_uri)
+    hasher.combine_string(name.name)
+    hasher.combine_int(name.type_arguments.length())
+    for i = name.type_arguments.length() - 1; i >= 0; i = i - 1 {
+      pending.push(name.type_arguments[i])
+    }
+  }
 }
 
 ///|
