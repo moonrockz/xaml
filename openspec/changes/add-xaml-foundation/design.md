@@ -520,7 +520,8 @@ Consequences:
   element (`XamlXmlWriterNamespaceAlreadyHasPrefixInCurrentScope`, "Namespace '{0}' already has a
   prefix defined in current scope.", `Strings.resx:1065`). Both apply to explicit declaration nodes;
   generated declarations never conflict, because `FindPrefix` reuses an in-scope prefix of the URI
-  before it defines one (`XamlXmlWriter.cs:407-424`). The prefix `xml` is an error ("The prefix 'xml'
+  before it defines one (`XamlXmlWriter.cs:407-424`), except for a directive on an element that declares
+  its URI as the default, which is an error in the mode `RoundTrip`. The prefix `xml` is an error ("The prefix 'xml'
   is reserved.", `XamlXmlWriter.cs:238-241`), as are `xmlns` and an empty URI for a non-empty prefix
   (Namespaces in XML 1.0). One URI under different prefixes on different elements, and a prefix
   declared again on a nested element, are allowed, because each element has its own maps. A document
@@ -656,11 +657,12 @@ Alternatives: strings for the three types (loses validation and equality), or mo
   `Static` and `Type` to one type (`XamlLanguage.LookupXamlType`).
 - `x:Name` on an extension registers the extension instance; a provider error fails the load with
   the extension type, the callback error and the span when available (2F40).
-- The writer uses curly syntax only for an eligible attribute member, and only when the emitted name
+- The writer in the mode `RoundTrip` (D26) uses curly syntax only for an eligible attribute member, and only when the emitted name
   resolves back to the original registered type and the expression preserves argument values and
   namespace scope (F34, `XamlXmlWriter` attribute selection); it quotes and escapes argument strings
   before XML escaping (`XamlMarkupExtensionWriter`), and otherwise uses element syntax or reports an
-  error. Generic extensions, outer or nested, use element syntax. An argument is quoted with `"` when
+  error. Generic extensions, outer or nested, use element syntax unless their positional parameters need
+  the attribute (D26). An argument is quoted with `"` when
   it is empty or contains white space, `'`, `"`, `,`, `=`, `{`, `}`, `\` or a registered bracket
   character; `\` and the quote are escaped and a leading `{` is written as `{}` (2F44). Because braces try `NameExtension` first, a registered `Echo` beside `EchoExtension` is
   written in element syntax. It escapes string values that begin with `{` as `{}`. It drops the
@@ -876,7 +878,7 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   eligible `x:_Initialization`, an unknown type included, goes into `x:_UnknownContent`, and loading
   reports it (below). XML declarations, comments and
   processing instructions are ignored without splitting a text run; CDATA joins the text.
-- Writer white space (F32, 2F42, `XamlXmlWriter`): attribute syntax only where rereading preserves
+- Writer white space in the mode `RoundTrip` (F32, 2F42, D26): attribute syntax only where rereading preserves
   member order; indentation only where the reader discards it, never in white-space significant
   collections, preserved scopes or mixed content; string content written inline;
   `xml:space="preserve"` only where element text needs it; a carriage return as a character
@@ -885,10 +887,9 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   the order of declarations on one element; positional-parameter expansion is a transformation, not
   a round trip (3F1). A value whose element text would be discarded on rereading
   (whitespace-only text in a non-string content member) or would conflict with an explicit
-  `xml:space="default"` stays an attribute. Significant white space in a property element after
-  element children without `xml:space="preserve"` in scope, and in a non-initial item of an
-  unpreserved white-space significant collection, are errors, as `XamlXmlWriter` throws
-  `CannotWriteXmlSpacePreserveOnMember` and `WhiteSpaceInCollection`.
+  `xml:space="default"` stays an attribute. Where `XamlXmlWriter` throws
+  `CannotWriteXmlSpacePreserveOnMember` and `WhiteSpaceInCollection`, the object element gets
+  `xml:space="preserve"`; only the mode `SystemXaml` reports those errors.
 - Nesting depth (Owner, 2026-12-01, F33): the text reader takes `max_depth`, default 512 as
   `XamlPullParser.MaxXamlNestingDepth`, carried by `LoadSettings` for `parse`; deeper elements are a
   diagnostic. The check runs after compatibility filtering, so `max_depth` counts surviving object
@@ -1305,39 +1306,60 @@ form that does not reread. The writer here therefore keeps the nodes and writes 
 object ends or at `close()`. It then knows the members that follow, the next tag after a text and every
 prefix in use. Errors that depend on later nodes carry the index and the span of the node they name.
 
-Forms, as in `XamlXmlWriter` (`XamlXmlWriter.cs:1066-1207, 1589-1755`):
+Forms of `XamlXmlWriter` (`XamlXmlWriter.cs:1066-1209, 1589-1763`), which the mode `SystemXaml` writes:
 
 | Member | Form |
 | --- | --- |
-| Implicit directive | Its values as element content, with no tag |
+| `x:_PositionalParameters` | Expanded into the members that its parameters map to (`ExpandPositionalParameters`) |
+| Other implicit directive | Its values as element content, with no tag |
 | Collection directive, such as `x:Arguments` | Directive element |
-| Content member with objects, or with text when `x:String` is assignable to its type | Element content |
-| Content member with `""`, or with text when its type does not accept strings | As another member |
-| Other member with one text value | Attribute if one is still possible, else property element |
+| Content member with objects | Element content |
+| Content member with text, `x:String` assignable to its type | Element content; `""` is an attribute if one is possible, else empty element content |
+| Content member with other text | Attribute if one is possible, else property element |
+| Other member with one text value | Attribute if one is possible, else property element |
 | Other member with one markup extension | Curly text in an attribute if both are possible, else property element |
-| Anything else | Property element |
+| Member with a get object, an object or several values | Property element |
+| Member without values | Error: no state accepts the end member |
 
 - An attribute is possible until the first member in element form. A namespace declaration before the
-  value and a second value or object also rule it out.
+  value and a second value or object also rule it out, and so does, for an attached member or a directive,
+  a prefix that is missing or shadowed (`:1140-1153`).
 - Curly text allows positional parameters first, then members with one text value or one extension each.
-  A namespace declaration, a get object, another implicit directive, a collection directive, a type that
-  is generic or not a markup extension, or a name without a prefix in scope rules it out for the whole
-  attribute (`XamlMarkupExtensionWriter`). The nodes are then written in element syntax.
+  A namespace declaration, a get object, another implicit directive, a collection directive, a nested type
+  that is not a markup extension, an outer type that is generic or not a markup extension (`:1612-1617`),
+  or a name without a prefix in scope rules it out for the whole attribute (`XamlMarkupExtensionWriter`).
+  The nodes are then written in element syntax.
 - A get object has no tag of its own.
 
-Where that output would reread as other nodes, the round trip that `AGENTS.md` requires decides by default
-(difference 27):
+The mode `RoundTrip` starts from the same forms. Where they would reread as other nodes, the round trip
+that `AGENTS.md` requires decides (difference 27):
 
-- Member order: the reader gives construction directives, other directives, the `x:Name` alias and then
-  other attributes, and moves construction elements before the attributes (D17). A member that would move
-  is a property element. After construction directives, the writer goes back to the start tag for
-  directives that are allowed only as attributes, as in `<x:String x:Name="s">a</x:String>`, for which
-  `XamlXmlWriter` writes an `<x:Name>` element that no reader accepts.
+- The start tag. In a stream of the reader, the members that were attributes come before the members that
+  were elements, except that construction directives come first in either form (D17). A start tag can
+  therefore always hold again what it held. Two rules follow from that:
+  - A construction directive in element form does not end the attributes. `XamlXmlWriter` writes property
+    elements after it, and for `<x:String x:Name="s">a</x:String>` an `<x:Name>` element that no reader
+    accepts.
+  - Some members reread as the same nodes only as attributes: a directive that is allowed only there, an
+    empty text, an extension with positional parameters at any depth, and an `x:Key` that makes a markup
+    extension an entry instead of the value of a writable dictionary member. The writer finds the last such
+    member of the object. If every member before it can be an attribute, all of them are. So
+    `<Button Content="OK" Tag="{local:Echo a}"/>` is written as it was, and
+    `<Button Content="OK" Width="3"/>` as `XamlXmlWriter` writes it, with `OK` as element text.
+- Member order: rereading gives construction directives, other directives, the `x:Name` alias and then
+  other attributes. A member that would move is a property element.
+- Curly text also takes a content member and a generic extension when the attribute is needed for
+  positional parameters, because the reader accepts both. `XamlXmlWriter` expands the parameters there,
+  which needs a zero-parameter constructor.
 - Prefixes: `XamlXmlWriter` declares a missing prefix on a property element, which the reader rejects
-  (D8). The writer declares it on the object element.
-- White space: the writer adds `xml:space="preserve"` when the reader's normalization would change a text,
-  trimming elements included. `XamlXmlWriter.HasSignificantWhitespace` does not look at trimming elements,
-  and it rejects an interior `" a"` in an ordinary collection, which rereads unchanged.
+  (D8), and a new one when the nearest declaration is shadowed and an outer one is visible. The writer
+  declares it on the object element and reuses the outer one. A missing prefix does not rule out an
+  attribute or curly text.
+- White space: the writer adds `xml:space="preserve"` to the object element when the reader's
+  normalization would change a text in it, in property elements, later items and text beside trimming
+  elements too. `XamlXmlWriter.HasSignificantWhitespace` does not look at trimming elements, and
+  `XamlXmlWriter` fails for property elements and later items. Descendants keep their text in the preserved
+  scope, because the writer adds no indentation there.
 - Curly arguments are quoted for registered brackets and a leading `{` as well (D13).
 - The writer fails for a spelling that names another member, for a get object that would be assigned, for
   an empty text value that cannot be an attribute and for a second text value in a row. `XamlXmlWriter`
@@ -1351,14 +1373,17 @@ carries it for `save`:
 - `SystemXaml`: the output and the errors of `XamlXmlWriter`, for callers who compare with .NET output or
   prefer its result to an error. Differences 15 and 27 do not apply. It is one switch and not one for each
   case, because the reference is one implementation. A missing prefix is declared where `XamlXmlWriter`
-  declares it, the `Extension` suffix is always dropped, curly arguments are quoted only for its fixed set
-  of characters, and white space follows `HasSignificantWhitespace` and
-  `isFirstElementOfWhitespaceSignificantCollection`. One defect is not copied: `InMember.WriteValue` writes
-  a first item with a leading and a trailing space twice (`XamlXmlWriter.cs:1293-1306`).
+  declares it, a directive with only the empty prefix in scope is written without one, the `Extension`
+  suffix is always dropped, curly arguments are quoted only for its fixed set of characters, and white
+  space follows `HasSignificantWhitespace` and `isFirstElementOfWhitespaceSignificantCollection`. One defect
+  is not copied: `InMember.WriteValue` writes a first item with a leading and a trailing space twice
+  (`XamlXmlWriter.cs:1293-1306`). Such an item gets `xml:space="preserve"` and is written once.
 
-The other differences, such as LF line breaks and ordinal prefix order, apply in both modes, and so do the
-checks of payloads, names, cardinality and duplicate members. `WriterMode` can get more cases later. The
-modes differ only in the choice of forms, so the writer keeps one traversal and one serializer.
+Shared by both modes: the checks of payloads, characters, NCNames, namespace conflicts, cardinality,
+duplicate members and get objects on other members than containers; LF line breaks, ordinal prefix order,
+indentation and the commit at `close()`; and no XML declaration. The writer rules in D11, D13 and D17 that
+keep names, arguments or text the same on rereading are for `RoundTrip`. `WriterMode` can get more cases
+later. The modes differ only in the choice of forms, so the writer keeps one traversal and one serializer.
 
 The lookups that decide what a spelling names are those of the text reader (`Names` in
 `pkgs/xaml/src/reader/names.mbt`), and so are white-space admission and normalization. The writer uses the
