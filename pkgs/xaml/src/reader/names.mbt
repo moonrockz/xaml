@@ -82,7 +82,9 @@ fn namespace_error(
 
 ///|
 /// The type `name` of the namespace `namespace_uri`, closed over `type_arguments`, which are named by
-/// their identities. `span` is the range of an error.
+/// their identities. A name outside braces is the type `name`, else the type `nameExtension`, for an
+/// element, the owner of a member and a type argument alike (System.Xaml `XamlNamespace.GetXamlType`).
+/// `span` is the range of an error.
 fn Names::type_of(
   self : Names,
   namespace_uri : String,
@@ -92,26 +94,58 @@ fn Names::type_of(
 ) -> NamedType raise ReadError {
   let namespace_uri = self.normalized(namespace_uri, span)
   let arity = type_arguments.length()
-  let found = self.context.lookup_type_in(namespace_uri, name, arity~) catch {
+  let found = try {
+    match self.context.lookup_type_in(namespace_uri, name, arity~) {
+      None =>
+        self.context.lookup_type_in(namespace_uri, name + "Extension", arity~)
+      found => found
+    }
+  } catch {
     error => raise namespace_error(error, span)
   }
-  let type_name = match found {
-    Some(found) if arity == 0 => found.name
-    Some(found) =>
-      @nodes.XamlTypeName::new(
-        found.name.namespace_uri,
-        found.name.name,
-        type_arguments~,
-      )
-    None => @nodes.XamlTypeName::new(namespace_uri, name, type_arguments~)
+  self.closed(found, namespace_uri, name, type_arguments)
+}
+
+///|
+/// The type that a document names as `name` in `namespace_uri` with `type_arguments`. `found` is its
+/// registered type, open when it is generic.
+fn Names::closed(
+  self : Names,
+  found : @schema.XamlType?,
+  namespace_uri : String,
+  name : String,
+  type_arguments : Array[@nodes.XamlTypeName],
+) -> NamedType {
+  guard found is Some(type_) else {
+    return {
+      name: @nodes.XamlTypeName::new(namespace_uri, name, type_arguments~),
+      definition: None,
+      namespace_uri,
+    }
   }
-  // A generic type with an unknown type argument is unknown.
-  let definition = if arity == 0 {
-    found
-  } else {
-    found.bind(_ => self.context.get_type(type_name))
+  if type_arguments.is_empty() {
+    return { name: type_.name, definition: found, namespace_uri, }
   }
-  { name: type_name, definition, namespace_uri, }
+  let identity = type_.name
+  let type_name = @nodes.XamlTypeName::new(
+    identity.namespace_uri,
+    identity.name,
+    type_arguments~,
+  )
+  match self.context.get_type(type_name) {
+    None =>
+      // A generic type with an unknown type argument is unknown, so its name stays as written.
+      {
+        name: @nodes.XamlTypeName::new(
+          identity.namespace_uri,
+          name,
+          type_arguments~,
+        ),
+        definition: None,
+        namespace_uri,
+      }
+    definition => { name: type_name, definition, namespace_uri, }
+  }
 }
 
 ///|
