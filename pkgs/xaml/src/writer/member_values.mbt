@@ -25,6 +25,26 @@ fn XamlObjectWriter::convert(
 }
 
 ///|
+/// `value` as the converter of `type_` converts it, or as it is when the converter does not take it. `what`
+/// names the place of the value in an error.
+fn XamlObjectWriter::convert_to(
+  self : XamlObjectWriter,
+  object : ObjectFrame,
+  type_ : @schema.XamlType,
+  value : @nodes.XamlValue,
+  site : Site,
+  what : String,
+) -> @nodes.XamlValue raise @nodes.XamlWriteError {
+  let services = self.services(object)
+  if !type_.can_convert_from(value, context=services) {
+    return value
+  }
+  type_.convert_from(value, context=services) catch {
+    error => raise site.error("\{what}: \{error.message()}")
+  }
+}
+
+///|
 /// Whether `value` as it is can be the value of `target`.
 fn XamlObjectWriter::fits(
   self : XamlObjectWriter,
@@ -39,23 +59,23 @@ fn XamlObjectWriter::fits(
 }
 
 ///|
-/// Set the member `target` of `object` to `value`, which the node of `site` gives.
+/// Set the member `definition` of `object`, which starts at `member_site`, to `value`, which the node of
+/// `site` gives.
 fn XamlObjectWriter::set_member(
   self : XamlObjectWriter,
   object : ObjectFrame,
-  target : MemberFrame,
+  definition : @schema.XamlMember,
+  member_site : Site,
   value : @nodes.XamlValue,
   site : Site,
 ) -> Unit raise @nodes.XamlWriteError {
-  let name = member_text(target.definition.member_name())
-  let (instance, own) = self.member_of(object, target)
+  let name = member_text(definition.member_name())
+  let (instance, own) = object.member_of(definition, member_site)
   guard own.setter() is Some(set) else {
-    raise target.site.error("\{name} of \{object.type_.name} has no setter")
+    raise member_site.error("\{name} of \{object.type_.name} has no setter")
   }
-  if !self.fits(target.definition, value) {
-    let expected = target.definition.value_type
-      .map(t => t.to_string())
-      .unwrap_or("")
+  if !self.fits(definition, value) {
+    let expected = definition.value_type.map(t => t.to_string()).unwrap_or("")
     raise site.error("\{name} takes a \{expected}, not \{value_text(value)}")
   }
   set(instance, value) catch {
@@ -67,20 +87,18 @@ fn XamlObjectWriter::set_member(
 }
 
 ///|
-/// The handle of `object` and the member `target` with the operations that take it.
-fn XamlObjectWriter::member_of(
-  _self : XamlObjectWriter,
-  object : ObjectFrame,
-  target : MemberFrame,
+/// The handle of the object and the member `definition` with the operations that take it.
+fn ObjectFrame::member_of(
+  self : ObjectFrame,
+  definition : @schema.XamlMember,
+  site : Site,
 ) -> (@nodes.XamlObject, @schema.XamlMember) raise @nodes.XamlWriteError {
-  let name = member_text(target.definition.member_name())
-  guard object.instance is Some(Object(instance)) else {
-    raise target.site.error(
-      "\{object.type_.name} has no members to set, such as \{name}",
-    )
+  let name = member_text(definition.member_name())
+  guard self.instance is Some(Object(instance)) else {
+    raise site.error("\{name} cannot be set on a value of \{self.type_.name}")
   }
-  guard object.runtime.own_member(target.definition) is Some(own) else {
-    raise target.site.error("\{name} is not a member of \{object.runtime.name}")
+  guard self.runtime.own_member(definition) is Some(own) else {
+    raise site.error("\{name} is not a member of \{self.runtime.name}")
   }
   (instance, own)
 }

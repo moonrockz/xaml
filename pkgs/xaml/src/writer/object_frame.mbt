@@ -33,6 +33,11 @@ priv struct ObjectFrame {
   mut instance : @nodes.XamlValue?
   /// The type of the instance, which can derive from `type_`. Its operations take the instance.
   mut runtime : @schema.XamlType
+  /// Whether initialization text gave the instance.
+  mut is_from_text : Bool
+  mut arguments : ConstructorArguments?
+  /// The text of `x:FactoryMethod` and where it is.
+  mut factory_method : (String, Site)?
   mut open_member : MemberFrame?
 }
 
@@ -48,16 +53,109 @@ fn ObjectFrame::new(
     namespaces,
     instance: None,
     runtime: type_,
+    is_from_text: false,
+    arguments: None,
+    factory_method: None,
     open_member: None,
   }
 }
 
 ///|
+/// The arguments of the constructor or factory method.
+priv enum ConstructorArguments {
+  /// The values of `x:Arguments`, which select a constructor by their types.
+  Bound(Array[@nodes.XamlValue], Site)
+  /// Positional parameters, converted for the constructor that their count selects.
+  Positional(@schema.XamlConstructor, Array[@nodes.XamlValue], Site)
+}
+
+///|
 priv struct MemberFrame {
-  definition : @schema.XamlMember
+  role : MemberRole
   site : Site
-  /// The value node of the member. An object goes to the member at its own end.
-  mut value : (@nodes.XamlValue, Site)?
+  /// The values of the member that wait for its end. An object goes to a property at its own end.
+  values : Array[MemberValue]
+}
+
+///|
+priv struct MemberValue {
+  value : @nodes.XamlValue
+  site : Site
+  /// Whether a value node gives it. A completed object is never converted.
+  is_raw : Bool
+}
+
+///|
+fn values_of(values : Array[MemberValue]) -> Array[@nodes.XamlValue] {
+  values.map(entry => entry.value)
+}
+
+///|
+/// What a member does with its values.
+priv enum MemberRole {
+  /// Sets a property or an attached property.
+  Property(@schema.XamlMember)
+  Arguments
+  PositionalParameters
+  FactoryMethod
+  Initialization
+  /// Nothing: its content is skipped, without creating objects.
+  Ignored
+}
+
+///|
+fn member_role(definition : @schema.XamlMember) -> MemberRole? {
+  if definition.is_event() {
+    return None
+  }
+  guard definition.member_name() is Directive(namespace_uri~, name~) else {
+    return Some(Property(definition))
+  }
+  if namespace_uri != @nodes.xaml_language_namespace {
+    return Some(Ignored)
+  }
+  match name {
+    "Arguments" => Some(Arguments)
+    "_PositionalParameters" => Some(PositionalParameters)
+    "FactoryMethod" => Some(FactoryMethod)
+    "_Initialization" => Some(Initialization)
+    "_Items" => None
+    _ => Some(Ignored)
+  }
+}
+
+///|
+/// Whether `name` is a directive that selects a constructor, so that it cannot come after the object is
+/// created (System.Xaml `XamlObjectWriter.IsTextConstructionDirective`).
+fn selects_constructor(name : @nodes.XamlMemberName) -> Bool {
+  name != @syntax.initialization_directive &&
+  name != base_directive &&
+  @syntax.is_construction_directive(name)
+}
+
+///|
+let base_directive : @nodes.XamlMemberName = Directive(
+  namespace_uri=@schema.xml_namespace,
+  name="base",
+)
+
+///|
+/// Whether the start of the member `name` creates an object of type `type_`. WPF's loader does not pass
+/// `xml:space` to the object writer, because it would create the object (`WpfXamlLoader.cs`).
+fn creates_object(
+  name : @nodes.XamlMemberName,
+  type_ : @schema.XamlType,
+) -> Bool {
+  guard name is Directive(namespace_uri~, name=local_name) else { return true }
+  let comes_before = @syntax.is_construction_directive(name) ||
+    name == @syntax.key_directive ||
+    (namespace_uri == @schema.xml_namespace && local_name == "space") ||
+    (
+      namespace_uri == @nodes.xaml_language_namespace &&
+      local_name == @schema.directive_uid &&
+      type_.aliased_member(Uid) is None
+    )
+  !comes_before
 }
 
 ///|

@@ -205,7 +205,7 @@ load with an error naming the type, as `XamlObjectWriter` reports `NonMEWithPosi
 
 #### Scenario: Positional parameter on an ordinary type
 - **WHEN** `<Probe Tag="{local:Gauge 5}"/>` is read and loaded with the same `Gauge`
-- **THEN** reading gives start object `Gauge` with `x:_PositionalParameters` `"5"` and no diagnostic, and loading fails with an error that names `Gauge`, states that positional parameters need a markup extension and covers the `Tag` value
+- **THEN** reading gives start object `Gauge` with `x:_PositionalParameters` `"5"` and no diagnostic, and loading fails with an error that names `Gauge`, states that positional parameters need a markup extension and covers `5`, the first parameter
 
 ### Requirement: Positional arguments
 

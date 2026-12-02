@@ -51,8 +51,8 @@ create the object when a member starts that is not a construction directive (`x:
 Once a frame has an instance, including a supplied root, `x:Arguments`, `x:FactoryMethod`,
 `x:TypeArguments` and `x:_PositionalParameters` SHALL be errors at their range, as System.Xaml reports
 `LateConstructionDirective`; late `x:_Initialization` SHALL replace the instance. `xml:space` SHALL be
-kept on the object frame and SHALL NOT create the object, as WPF's loader withholds it. After
-`x:_Initialization`, only directives and attached members SHALL be accepted.
+ignored and SHALL NOT create the object, as WPF's loader withholds it. After `x:_Initialization`, only
+directives and attached members SHALL be accepted.
 
 #### Scenario: Late construction directive
 - **WHEN** a node stream gives `Thickness` the member `Left` and then `x:Arguments`

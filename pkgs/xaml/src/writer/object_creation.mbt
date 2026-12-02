@@ -1,22 +1,159 @@
 // How the object writer creates an object.
 
 ///|
-/// Create the object of `object`.
+/// Create the object of `object` with its factory method or constructor.
 fn XamlObjectWriter::create(
   self : XamlObjectWriter,
   object : ObjectFrame,
 ) -> Unit raise @nodes.XamlWriteError {
+  let instance = match object.factory_method {
+    Some((name, site)) => self.call_factory_method(object, name, site)
+    None => self.call_constructor(object)
+  }
+  object.instance = Some(instance)
+  object.runtime = self.runtime_type(instance, object.type_)
+}
+
+///|
+fn XamlObjectWriter::call_constructor(
+  self : XamlObjectWriter,
+  object : ObjectFrame,
+) -> @nodes.XamlValue raise @nodes.XamlWriteError {
   let type_ = object.type_
   let site = object.start
   if type_.is_abstract() {
     raise site.error("\{type_.name} is abstract")
   }
-  guard type_.default_constructor() is Some(selected) else {
-    raise site.error("\{type_.name} has no constructor without parameters")
+  match object.arguments {
+    None => {
+      guard type_.default_constructor() is Some(selected) else {
+        raise site.error("\{type_.name} has no constructor without parameters")
+      }
+      self.invoke(type_, type_, selected, [], site)
+    }
+    Some(Bound(values, arguments_site)) => {
+      let found = self.types.context.select_constructor(type_, values) catch {
+        error => raise arguments_site.error(error.message())
+      }
+      self.invoke(type_, type_, found.selected, found.arguments[:], site)
+    }
+    Some(Positional(selected, values, _)) =>
+      self.invoke(type_, type_, selected, values, site)
   }
-  let instance = self.invoke(type_, type_, selected, [], site)
-  object.instance = Some(instance)
-  object.runtime = self.runtime_type(instance, type_)
+}
+
+///|
+/// Call the factory method that `text` names: `Method` of the type of `object`, or `prefix:Type.Method`.
+fn XamlObjectWriter::call_factory_method(
+  self : XamlObjectWriter,
+  object : ObjectFrame,
+  text : String,
+  site : Site,
+) -> @nodes.XamlValue raise @nodes.XamlWriteError {
+  guard @syntax.split_qname(text) is Some((prefix, local_name)) else {
+    raise site.error(
+      "x:FactoryMethod: \{@syntax.quoted(text)} is not the name of a factory method",
+    )
+  }
+  let (owner, name) = match local_name.find(".") {
+    None => (object.type_, local_name)
+    Some(dot) => {
+      let owner_name = match prefix {
+        "" => local_name[:dot].to_owned()
+        _ => "\{prefix}:\{local_name[:dot]}"
+      }
+      let found = self.names(object).registered_type(owner_name)
+      guard found.bind(name => self.types.get_type(name)) is Some(owner) else {
+        raise site.error(
+          "x:FactoryMethod \{text}: \{owner_name} is not a known type",
+        )
+      }
+      (owner, local_name[dot + 1:].to_owned())
+    }
+  }
+  if owner.factory_methods(name).is_empty() {
+    raise site.error("\{owner.name} has no factory method \{name}")
+  }
+  let (values, arguments_site) = match object.arguments {
+    Some(Bound(values, site) | Positional(_, values, site)) => (values, site)
+    None => ([], site)
+  }
+  let found = self.types.context.select_constructor(
+    owner,
+    values,
+    factory_method=name,
+  ) catch {
+    error => raise arguments_site.error(error.message())
+  }
+  self.invoke(object.type_, owner, found.selected, found.arguments[:], site)
+}
+
+///|
+/// The arguments that the member `target`, `x:_PositionalParameters`, gives. The constructor is the one
+/// with their count, and text converts for its parameters (Owner, 2F-OD1).
+fn XamlObjectWriter::positional_arguments(
+  self : XamlObjectWriter,
+  object : ObjectFrame,
+  target : MemberFrame,
+) -> ConstructorArguments raise @nodes.XamlWriteError {
+  let type_ = object.type_
+  if !type_.is_markup_extension() {
+    raise target.site.error(
+      "positional parameters need a markup extension, and \{type_.name} is none",
+    )
+  }
+  let count = target.values.length()
+  guard type_.positional_signature(count) is Some(selected) else {
+    raise target.site.error(
+      "\{type_.name} has no constructor that takes \{count} positional parameter(s)",
+    )
+  }
+  let arguments = []
+  for i, entry in target.values {
+    let parameter = selected.parameters[i]
+    let what = "the parameter \{parameter.name} of \{type_.name}"
+    let value = match self.types.get_type(parameter.type_name) {
+      Some(parameter_type) if entry.is_raw =>
+        self.convert_to(object, parameter_type, entry.value, entry.site, what)
+      _ => entry.value
+    }
+    if !self.types.context.accepts(
+        parameter.type_name,
+        value,
+        nullable=parameter.nullable,
+      ) {
+      raise entry.site.error(
+        "\{what} takes a \{parameter.type_name}, not \{value_text(value)}",
+      )
+    }
+    arguments.push(value)
+  }
+  Positional(selected, arguments, target.site)
+}
+
+///|
+/// Create the object from the value of `x:_Initialization`. It replaces an object that a member created
+/// before, and null is no object, as in System.Xaml `Logic_CreateFromInitializationValue`.
+fn XamlObjectWriter::create_from_value(
+  self : XamlObjectWriter,
+  object : ObjectFrame,
+  value : @nodes.XamlValue,
+  site : Site,
+) -> Unit raise @nodes.XamlWriteError {
+  let type_ = object.type_
+  if type_.type_converter() is None && type_.parse_function() is None {
+    raise site.error(
+      "\{type_.name} has no type converter that creates it from \{value_text(value)}",
+    )
+  }
+  object.is_from_text = true
+  match self.convert_to(object, type_, value, site, "x:_Initialization") {
+    Null => object.instance = None
+    instance => {
+      object.instance = Some(instance)
+      object.runtime = self.runtime_type(instance, type_)
+    }
+  }
 }
 
 ///|

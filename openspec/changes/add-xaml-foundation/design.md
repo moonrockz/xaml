@@ -770,7 +770,7 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   directive (`x:Arguments`, `x:FactoryMethod`, `x:TypeArguments`, `x:_Initialization`,
   `x:_PositionalParameters`, `xml:base`), `x:Key`, or `x:Uid` on a type without a `Uid` alias, or at its
   end object, as `XamlObjectWriter.WriteStartMember` and `IsDirectiveAllowedOnNullInstance` do
-  (`XamlObjectWriter.cs:615-665, 1118-1134`). `xml:space` is kept on the object frame and never
+  (`XamlObjectWriter.cs:615-665, 1118-1134`). `xml:space` is ignored and never
   creates the object, as WPF's `WpfXamlLoader` withholds it from the object writer "because it
   induces object instantiation" (`WpfXamlLoader.cs:249-261, 381-385`). Once a frame has an instance,
   a supplied root included, `x:Arguments`, `x:FactoryMethod`, `x:TypeArguments` and
@@ -794,7 +794,13 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
 - Raw values: when the selected converter declines the source type, or there is none, the value passes
   through and only the check for assignability can reject it
   (`ClrObjectRuntime.CreateObjectWithTypeConverter`, `ClrObjectRuntime.cs:653-685`). The conversion
-  functions of the schema raise there, so the object writer asks the converter first.
+  functions of the schema raise there, so the object writer asks the converter first
+  (`can_convert_from`, `can_convert_member_value`).
+- Assignability (Call): a member takes an instance of its value type and, unless the type is a built-in value
+  type or an enumeration or the member is nullable, null. System.Xaml has no such check, and reflection sets an
+  `Int32` as a `Double` and null as the zero value (checked with .NET 10). Avalonia rejects both
+  (`XamlTransformHelpers.TryGetCorrectlyTypedValue` and the `{x:Null}` pseudo type), and MAUI rejects the first
+  (`ApplyPropertiesVisitor.TrySetProperty`) and ignores null for a bindable property of a value type.
 - Aliased `x:Uid` and `xml:lang` set their alias member, with its converter and a duplicate check through
   either spelling (`XamlObjectWriter.cs:1620-1632`). Without an alias they are ignored.
 - Get objects and adds (F31): a get object reads the member through its getter and diagnoses a

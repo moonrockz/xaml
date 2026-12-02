@@ -79,3 +79,16 @@ test "a member of another type" {
     ["Name", "{urn:ui}Button", "{urn:ui}Control"],
   )
 }
+
+///|
+test "derived object from a factory method" {
+  let trace = []
+  ignore(
+    load(
+      derived_context(trace),
+      "<Control x:FactoryMethod=\"Create\" Tag=\"a\" Name=\"b\"/>",
+    ),
+  )
+  // `Name` is the member of `Control`, which the element names, not the one that hides it in `Button`.
+  assert_eq(trace, ["Control.Tag = \"a\"", "Control.Name = \"b\""])
+}
