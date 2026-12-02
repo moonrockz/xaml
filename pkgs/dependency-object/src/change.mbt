@@ -48,8 +48,8 @@ pub fn DependencyObject::remove_change_handler(
 }
 
 ///|
-/// Run the callbacks of the metadata, base first, and then the handlers. The list of handlers is read between the two, so a
-/// handler that a callback adds already runs, and one that a handler adds does not.
+/// Change the logical content, run the callbacks of the metadata, base first, and then the handlers. The list of handlers is
+/// read after the callbacks, so a handler that a callback adds already runs, and one that a handler adds does not.
 fn DependencyObject::notify(
   self : DependencyObject,
   property : PropertyInfo,
@@ -57,6 +57,11 @@ fn DependencyObject::notify(
   old : AnyValue,
   new : AnyValue,
 ) -> Unit raise {
+  let old_content = (metadata.logical_content)(old)
+  let new_content = (metadata.logical_content)(new)
+  if old_content != new_content {
+    self.change_content(old_content, new_content)
+  }
   for changed in metadata.changed {
     changed(self, property, old, new)
   }

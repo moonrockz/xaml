@@ -13,6 +13,10 @@ pub suberror DependencyError {
   InvalidValue(String)
   /// A read-only property was used without its key, or a key was used with another property.
   ReadOnly(String)
+  /// The logical tree cannot be changed in this way, or not at this time.
+  InvalidTreeEdit(String)
+  /// The logical tree is deeper than a walk goes, as it is when an element is its own ancestor.
+  TreeLoop(String)
   /// Changes and events caused each other until they were `nesting_limit` levels deep.
   NestingLimit(String)
 }
@@ -26,6 +30,8 @@ pub impl Show for DependencyError with fn output(self, logger) {
     | HostAlreadySet(text)
     | InvalidValue(text)
     | ReadOnly(text)
+    | InvalidTreeEdit(text)
+    | TreeLoop(text)
     | NestingLimit(text) => logger.write_string(text)
   }
 }

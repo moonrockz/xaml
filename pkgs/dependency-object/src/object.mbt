@@ -21,6 +21,11 @@ pub struct DependencyObject {
   priv mut handlers : Array[ChangeHandler]
   priv mut host : Host
   priv mut extensions : Array[AnyValue]?
+  priv mut parent : DependencyObject?
+  /// The logical children of the parent before and after this one.
+  priv mut previous : DependencyObject?
+  priv mut next : DependencyObject?
+  priv mut children : Children?
 }
 
 ///|
@@ -49,6 +54,10 @@ pub fn DependencyObject::new(
     handlers: no_handlers,
     host: NotSet,
     extensions: None,
+    parent: None,
+    previous: None,
+    next: None,
+    children: None,
   }
 }
 

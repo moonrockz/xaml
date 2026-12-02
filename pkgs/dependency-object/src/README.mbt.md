@@ -113,9 +113,9 @@ found by its name, and which objects use its metadata.
 | `coerce` | computes the effective value | that of the base type |
 | `changed` | runs after a change | that of the base type, which also runs, and first, when there is one |
 | `inherits` | whether objects use the value of their logical parent | that of the base type |
-| `logical_content` | the element in a value | that of the base type |
+| `logical_content` | the element in a value, see [The logical tree](#the-logical-tree) | that of the base type |
 
-`inherits` and `logical_content` are only stored for now, because objects have no logical parents.
+`inherits` is only stored for now.
 
 The metadata of `register` is for objects of the owner type and of the types that derive from it. The metadata of an
 attached property is for objects of every type. `override_metadata` gives a property metadata for one more type, and so does
@@ -254,6 +254,137 @@ rest of the notification, and the new value stays. The caller of the operation g
 Changes can cause each other. At `nesting_limit` levels the next change fails with a `DependencyError`, before the stack is
 full. Other code that calls handlers takes part with `guard_nesting`.
 
+## The logical tree
+
+An **element** is an object of a type that was registered with `element=true`, or that derives from such a type. An element
+can have a logical parent and logical children. Only a control changes them, for the elements that it contains: a panel for
+its children, a button for its content. There are two ways to do this without code for each change:
+
+- An `ElementCollection` is the list of the children of a panel. It links the elements that it gets and unlinks those that it
+  loses.
+- `logical_content` in the metadata of a property gives the element in a value. This element is a logical child of the object
+  as long as the property has the value.
+
+```mbt check
+///|
+let element_type : @dependency.OwnerType = try! @dependency.register_owner_type(
+  "FrameworkElement",
+  element=true,
+)
+
+///|
+let stack_type : @dependency.OwnerType = try! @dependency.register_owner_type(
+  "StackPanel",
+  base=element_type,
+)
+
+///|
+let card_type : @dependency.OwnerType = try! @dependency.register_owner_type(
+  "Card",
+  base=element_type,
+)
+
+///|
+let element_key : @dependency.ValueKey[@dependency.DependencyObject?] = @dependency.ValueKey::new(
+  "Element",
+)
+
+///|
+let card_content : @dependency.DependencyProperty[@dependency.DependencyObject?] = try! @dependency.register(
+  "Content",
+  card_type,
+  element_key,
+  default_value=None,
+  metadata=@dependency.PropertyMetadata::new(logical_content=value => value),
+)
+
+///|
+priv struct StackPanel {
+  object : @dependency.DependencyObject
+  children : @dependency.ElementCollection
+}
+
+///|
+fn StackPanel::new() -> StackPanel raise {
+  let object = @dependency.DependencyObject::new(stack_type)
+  { object, children: @dependency.ElementCollection::new(object), }
+}
+
+///|
+test "a panel and a card" {
+  let panel = StackPanel::new()
+  let card = @dependency.DependencyObject::new(card_type)
+  let image = @dependency.DependencyObject::new(element_type)
+  panel.children.add(card)
+  card.set_value(card_content, Some(image))
+  assert_eq(panel.object.logical_children(), [card])
+  assert_eq(image.logical_parent(), Some(card))
+  panel.children.clear()
+  card.clear_value(card_content)
+  assert_eq(card.logical_parent(), None)
+  assert_eq(image.logical_parent(), None)
+}
+```
+
+| Function | What it does |
+| --- | --- |
+| `logical_parent` | gives the parent, or `None` |
+| `logical_children` | gives a copy of the list of the children |
+| `route_parent` | gives the next element on the route of an event, which is the logical parent |
+| `add_logical_child`, `insert_logical_child` | link a child |
+| `remove_logical_child` | unlinks a child |
+
+A control that has its elements in another form, such as two named parts, calls the last three itself. The tree has only
+elements. Other objects that a control contains, such as text, are not in it: `add_logical_child` ignores them.
+
+### What fails
+
+An element has one parent at most, and both have the same registry. The messages of the first four cases are those of WPF.
+
+| Case | Message |
+| --- | --- |
+| the element has another parent | Specified element is already the logical child of another element. Disconnect it first. |
+| the element is the parent itself | Element cannot be its own parent. |
+| a callback changes the children over which a walk goes | Cannot modify the logical children for this node at this time because a tree walk is in progress. |
+| an element becomes a descendant of itself | Logical tree depth exceeded while traversing the tree. This could indicate a cycle in the tree. |
+| the element is in another slot of the collection | names the element and the index |
+| the parent or an item of a collection is not an element | names the type |
+| the elements have two registries | names both types |
+
+To add an element to the parent that it has already is no error, and changes nothing. To remove one that is no child is none
+either.
+
+All but the loop are found before something changes. As in WPF, a loop is linked first, and then the walk over the new child
+fails because it gets more than 4,096 levels deep. Remove the child again to repair the tree.
+
+### Collections
+
+- `add` and `insert` store the element and then link it. MAUI and Avalonia do the same, and WPF links first.
+- `remove` and `remove_at` remove the element from the collection and then unlink it.
+- `replace` unlinks the old element while it still has the slot, then puts the new one in the slot, and then links it.
+- `clear` empties the collection and then unlinks one element after the other.
+
+The logical children have the order of the collection, as long as nothing else changes them.
+
+### Logical content
+
+When the effective value of a property with `logical_content` changes, three steps follow after the new value is stored and
+before callbacks and handlers run. They are those of `ContentControl` in WPF:
+
+1. The old element is unlinked, when it still is a child of the object.
+2. The new element is unlinked from the parent that it has, so content moves from one parent to another without an error.
+3. The new element is linked.
+
+The former parent does not hear of step 2. An `ElementCollection` keeps the element in its slot, and the property of another
+control keeps its value. Both leave the element alone when they lose it, because they are not its parent any more.
+
+### Errors while the tree changes
+
+A callback or a handler that hears of a new inherited value can fail. The edit then stops with this error. What it has done
+stays, and it does not go on with the next step or the next element. So a `replace` can leave the old element in its slot
+without a parent, and a `clear` can leave later elements linked that the collection does not have any more. A collection can
+add those again or remove them.
+
 ## Value keys
 
 A `ValueKey[T]` stands for the type `T` at run time. It wraps a value as `AnyValue`, and only the same key gives the value
@@ -323,6 +454,10 @@ refer to each other in a circle. A control and its object are such a circle, so 
 control on these targets. A handler that refers to the object on which it is needs `remove_change_handler`, so use the
 object that the handler gets as its argument. A value that refers to the object needs `clear_value`.
 
+A parent and its child are such a circle too. On native and wasm, nothing frees a tree that a program just drops. Unlink every
+element of it, not only the root: `clear` each collection and `clear_value` each property with logical content. An element that
+is unlinked is freed, also when the program goes on to use its former parent.
+
 A registry of your own needs no such call, as long as your default values, your functions and your tables in it do not refer
 to it. A dependency object refers to its registry.
 
@@ -341,9 +476,15 @@ MoonBit forces these:
 5. **A control has a dependency object.** In WPF it is one, and MoonBit has no inheritance between structs.
 6. **`release_host`.** In WPF the control is the dependency object, and nothing has to be released.
 7. **The default value is required.** WPF uses the default value of the .NET type when there is none.
+8. **An element is an object of an element type.** In WPF it is an object of a class that derives from `FrameworkElement` or
+   `FrameworkContentElement`.
+9. **The logical children are a stored list.** In WPF a panel computes them from its collection, and so lists an element that was
+   unlinked and still has its slot.
 
-Two more follow MAUI and Avalonia, which agree with each other and not with WPF:
+These follow MAUI and Avalonia, which agree with each other and not with WPF:
 
 - **A coerced value is not validated.** WPF validates it.
 - **A coercion returns a value.** In WPF it can also return `UnsetValue`, which keeps the old value. Here it returns the old
   value for that.
+- **A collection stores an element before it links it**, and **`replace` works for a slot that has an element.** In WPF such a
+  replacement fails, after the old element has lost its parent.

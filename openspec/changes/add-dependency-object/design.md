@@ -565,8 +565,9 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   children of `A` during a walk over the children of its parent, because the walk enumerates the children of `A` after
   that callback (checked with .NET 10, source check of groups 5 and 6).
 - Order of a tree edit (review D10): the shared nesting guard is entered (D9, 2D12), then validation in the
-  order of `AddLogicalChild` and `ChangeLogicalParent` (`dl-wpf/Gen_FrameworkElement.cs:184-307`): element types, a walk in
-  progress, an existing parent, self-parenting, and then the index and the registry, which WPF does not have here; a
+  order of `AddLogicalChild` and `ChangeLogicalParent` (`dl-wpf/Gen_FrameworkElement.cs:184-307`): the type of the parent, a walk
+  in progress (also for a child that is no element and is then ignored, `:190-203`), an existing parent, self-parenting, and then
+  the registry and the index, which WPF does not have here; a
   pre-edit validation failure leaves state unchanged. Then the link is
   committed so that both sides agree, and only then
   do the inheritance walks and their notifications run. Collection slots follow the order of D12.
@@ -588,6 +589,10 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   writes nothing to it. WPF writes and notifies the old value here. Descendants that a failed walk did not
   reach keep their last stored values until a later walk reaches them or a tree edit re-evaluates
   them (Owner, 3D-OD1; difference O3 under "Owner differences from WPF").
+- Call: the logical children are a list through the elements, each of which has its neighbors, and the parent has the first, the
+  last, their number and the number of walks over them. So the cost to add, to insert before a known child and to remove does not
+  depend on the number of children, and nothing is left in a buffer. `logical_children` gives a copy. A walk finds its way back
+  through the parents, which cannot change while the walk goes over their children, so it needs no stack.
 - `route_parent(element)` returns the logical parent, or nothing at the root (review D17).
   `add-routed-events` builds routes with it. Routes that combine visual and logical ancestry (WPF's
   visual parent, else logical parent) are out of scope; a later visual tree may extend `route_parent`.
@@ -615,6 +620,11 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
 - Call: WPF's `Panel` enumerates its `Children`, so its logical children have the order of the slots. Here the list is stored (deliberate
   difference 9), and a linked element is put before the element of the nearest later slot that the owner parents, or at the end.
   The two orders are the same as long as only the collection changes the children.
+- Call: an object that is no element cannot be in the collection, because `UIElementCollection` takes a `UIElement`. An element
+  that has another parent and a slot gets the error of the parent, which `AddInternal` finds first
+  (`dl-wpf/UIElementCollection.cs:174-184`). The collection has a set of its elements beside the slots, so the check for another
+  slot does not depend on their number. `replace` makes its checks again after the walk over the old element, and fails when a
+  callback has changed the slot, which WPF does not check: it writes to the index.
 - Collection edit order (2D7, correcting the review D10 wording; conflict check K6). All edits
   validate first. `add` and `insert` store the slot, then link the element and walk its subtree:
   MAUI `Layout.Add`/`Insert` insert and then call `AddLogicalChild` (`dl-maui/Layout.cs:65-90,
@@ -645,7 +655,8 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   current parent.
 - The `logical_content` metadata option makes a property's element value a logical child, as
   `ContentControl.Content`. It takes a function from `T` to an optional dependency object (Call,
-  because values are typed).
+  because values are typed). When two unequal values have the same element, the tree does not change (Call; in WPF the element is
+  the value).
 - Owner, 2026-12-01 (review D12 option A, wording corrected by 2D6; 4D-OD2): logical content always
   detaches incoming content from its current logical parent, as WPF `ContentControl.OnContentChanged`
   (`dl-wpf/ContentControl.cs:259-293`), which tests `logicalParent != null` and removes the content
@@ -872,9 +883,11 @@ them with the differences above.
   verify the four shapes of D4 before the host API is frozen. `release_host`,
   `remove_change_handler` and detaching subtrees (`remove_logical_child`, clearing the
   `ElementCollection`) break each cycle; the README states which steps each backend needs.
-- A pair of linked elements stays allocated on native and linear wasm when a program drops it, and on native also when only the slots are
-  cleared, because `Array::remove` and `Array::clear` leave the element in the buffer (probe of the source check). So an unlink removes both directions and
-  leaves no reference in a buffer, and a program that drops a tree has to unlink every element of it, not only its root.
+- Linked elements stay allocated on native and linear wasm when a program drops them, and also the children of an element that was
+  unlinked itself (task 5.3, debug builds). So a program that drops a tree has to unlink every element of it, not only its root.
+  After that everything is freed, and an element that was unlinked is freed while its former parent and its former collection are
+  in use. `Array::remove` leaves the former last element in the buffer, so a collection overwrites it, and `clear` takes a new
+  array. The probe on native fails without that.
 - Packaging of the reclamation checks (2D18): `pkgs/dependency-object/src` stays pure MoonBit. The probes are in the
   unpublished module `pkgs/dependency-object-probes`, because a package outside `src` cannot belong to the module. On native an
   external object counts the markers of a fixture that still exist after it. On linear wasm a fixture runs 16,000 times with
@@ -907,8 +920,6 @@ Change dependencies: this change depends on no other change. `add-xaml-dependenc
 
 - The nesting limit of 128 is measured for changes of properties (D9). The raise tasks of `add-routed-events` measure
   event-only and mixed recursion on all four targets (review D19). Changing `nesting_limit` changes no spec scenario.
-- Whether MoonBit native and linear wasm free a linked element tree without detaching it (task 5.3). They do not free the
-  other cycles (Risks). The answer changes only the README guidance on release steps.
 
 ## Review items
 

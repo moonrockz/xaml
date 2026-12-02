@@ -54,6 +54,8 @@ pub suberror DependencyError {
   HostAlreadySet(String)
   InvalidValue(String)
   ReadOnly(String)
+  InvalidTreeEdit(String)
+  TreeLoop(String)
   NestingLimit(String)
 }
 pub impl Show for DependencyError
@@ -68,13 +70,17 @@ pub struct DependencyObject {
   // private fields
 }
 pub fn DependencyObject::add_change_handler(Self, (Self, PropertyInfo, AnyValue, AnyValue) -> Unit raise) -> HandlerToken
+pub fn DependencyObject::add_logical_child(Self, Self) -> Unit raise
 pub fn[T] DependencyObject::clear_value(Self, DependencyProperty[T]) -> Unit raise
 pub fn[T] DependencyObject::clear_with_key(Self, DependencyPropertyKey[T]) -> Unit raise
 pub fn[T] DependencyObject::coerce_value(Self, DependencyProperty[T]) -> Unit raise
 pub fn[T] DependencyObject::extension(Self, ValueKey[T]) -> T?
 pub fn[T] DependencyObject::get_value(Self, DependencyProperty[T]) -> T raise DependencyError
 pub fn DependencyObject::host(Self) -> AnyValue?
+pub fn DependencyObject::insert_logical_child(Self, Int32, Self) -> Unit raise
 pub fn DependencyObject::local_values(Self) -> Array[(PropertyInfo, AnyValue)]
+pub fn DependencyObject::logical_children(Self) -> Array[Self]
+pub fn DependencyObject::logical_parent(Self) -> Self?
 pub fn DependencyObject::new(OwnerType, registry? : PropertyRegistry) -> Self raise DependencyError
 pub fn DependencyObject::owner_type(Self) -> OwnerType
 pub fn[T] DependencyObject::read_local_value(Self, DependencyProperty[T]) -> T? raise DependencyError
@@ -82,6 +88,8 @@ pub fn DependencyObject::registry(Self) -> PropertyRegistry
 pub fn DependencyObject::registry_id(Self) -> RegistryId
 pub fn DependencyObject::release_host(Self) -> Unit
 pub fn DependencyObject::remove_change_handler(Self, HandlerToken) -> Bool
+pub fn DependencyObject::remove_logical_child(Self, Self) -> Unit raise
+pub fn DependencyObject::route_parent(Self) -> Self?
 pub fn[T] DependencyObject::set_current_value(Self, DependencyProperty[T], T) -> Unit raise
 pub fn[T] DependencyObject::set_extension(Self, ValueKey[T], T) -> Unit
 pub fn DependencyObject::set_host(Self, AnyValue) -> Unit raise DependencyError
@@ -104,6 +112,21 @@ pub struct DependencyPropertyKey[T] {
 }
 pub fn[T] DependencyPropertyKey::info(Self[T]) -> PropertyKeyInfo
 pub fn[T] DependencyPropertyKey::property(Self[T]) -> DependencyProperty[T]
+
+pub struct ElementCollection {
+  // private fields
+}
+pub fn ElementCollection::add(Self, DependencyObject) -> Unit raise
+pub fn ElementCollection::clear(Self) -> Unit raise
+pub fn ElementCollection::contains(Self, DependencyObject) -> Bool
+pub fn ElementCollection::get(Self, Int32) -> DependencyObject?
+pub fn ElementCollection::insert(Self, Int32, DependencyObject) -> Unit raise
+pub fn ElementCollection::iter(Self) -> Iter[DependencyObject]
+pub fn ElementCollection::length(Self) -> Int32
+pub fn ElementCollection::new(DependencyObject) -> Self raise DependencyError
+pub fn ElementCollection::remove(Self, DependencyObject) -> Unit raise
+pub fn ElementCollection::remove_at(Self, Int32) -> Unit raise
+pub fn ElementCollection::replace(Self, Int32, DependencyObject) -> Unit raise
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct HandlerToken {

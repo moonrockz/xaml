@@ -201,3 +201,85 @@ fn isolated_registry() -> Unit raise {
 test "an isolated registry with records is freed" {
   @probes.check_freed(isolated_registry)
 }
+
+///|
+let panel_type : @dependency.OwnerType = try! @dependency.register_owner_type(
+  "Panel",
+  element=true,
+)
+
+///|
+/// A panel with a marker.
+fn marked_panel() -> @dependency.DependencyObject raise {
+  let panel = @dependency.DependencyObject::new(panel_type)
+  panel.set_extension(marker_key, @probes.Marker::new())
+  panel
+}
+
+///|
+fn linked_tree() -> Unit raise {
+  let panel = marked_panel()
+  let children = [marked_panel(), marked_panel()]
+  children.each(child => panel.add_logical_child(child))
+  assert_eq(panel.logical_children(), children)
+  children.each(child => panel.remove_logical_child(child))
+  assert_eq(panel.logical_children(), [])
+}
+
+///|
+test "a linked tree is freed after each element is unlinked" {
+  @probes.check_freed(linked_tree)
+}
+
+///|
+let child : @dependency.DependencyProperty[@dependency.DependencyObject?] = try! @dependency.register(
+  "Child",
+  panel_type,
+  tag_key,
+  default_value=None,
+  metadata=@dependency.PropertyMetadata::new(logical_content=value => value),
+)
+
+///|
+/// A panel that stays in use.
+let long_lived : @dependency.DependencyObject = try! @dependency.DependencyObject::new(
+  panel_type,
+)
+
+///|
+let long_lived_items : @dependency.ElementCollection = try! @dependency.ElementCollection::new(
+  long_lived,
+)
+
+///|
+/// Each way in which an element leaves a parent and a collection that the program goes on to use.
+fn removed_elements() -> Unit raise {
+  long_lived.set_value(child, Some(marked_panel()))
+  long_lived.set_value(child, Some(marked_panel()))
+  long_lived.clear_value(child)
+  let direct = marked_panel()
+  long_lived.add_logical_child(direct)
+  long_lived.remove_logical_child(direct)
+  let items = long_lived_items
+  for _ in 0..<3 {
+    items.add(marked_panel())
+  }
+  items.clear()
+  for _ in 0..<3 {
+    items.add(marked_panel())
+  }
+  let first = marked_panel()
+  items.insert(0, first)
+  items.replace(1, marked_panel())
+  items.remove(first)
+  items.remove_at(2)
+  items.remove_at(0)
+  items.remove_at(0)
+  assert_eq(items.length(), 0)
+  assert_eq(long_lived.logical_children(), [])
+}
+
+///|
+test "a removed element is freed while its former parent is in use" {
+  @probes.check_freed(removed_elements)
+}

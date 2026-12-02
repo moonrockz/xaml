@@ -91,6 +91,17 @@ The set of owner types and dependency properties that can be used together. A pr
 **Owner type**:
 A registered type of dependency objects, which owns the names of its properties. It can derive from another one.
 
+**Element**:
+A dependency object that can have a place in the logical tree, because its owner type is an element type.
+_Avoid_: Node, control
+
+**Logical tree**:
+The elements with their logical parents and logical children, which the controls that contain them set.
+_Avoid_: Visual tree, element hierarchy
+
+**Route parent**:
+The next element on the route of an event to the root, which is the logical parent.
+
 **Value key**:
 The run-time identity of a value type, which wraps a value as one of unknown type and reads it back.
 
