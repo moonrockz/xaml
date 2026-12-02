@@ -205,6 +205,20 @@ test "initialization text after a member" {
 }
 
 ///|
+test "initialization text after a member of the root" {
+  // The root has no parent that it could be in, so the result is the object that the text gives.
+  let point = local_type("Point")
+  let late = object(point, [
+    prop(point, "X", [text("a")]),
+    directive("_Initialization", [text("1 2")]),
+  ])
+  for usable in [false, true] {
+    let root = loaded(load_nodes(order_context([], usable~), late))
+    assert_eq(root.values.get("X"), Some(String("1")))
+  }
+}
+
+///|
 test "callbacks of derived objects" {
   // The callbacks of `Control` take the base view of the `Button` that its factory method gives.
   let trace = []

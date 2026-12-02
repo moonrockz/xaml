@@ -16,7 +16,8 @@ fn XamlObjectWriter::create(
   object.runtime = self.runtime_type(instance, object.type_)
   self.table.bind_scope(object)
   object.initialize(object.runtime.begin_init(), "begin")
-  if object.type_.is_usable_during_initialization() &&
+  if self.objects.length() > 1 &&
+    object.type_.is_usable_during_initialization() &&
     !object.runtime.is_markup_extension() &&
     !self.is_dictionary_entry(self.objects.length() - 1) {
     self.deliver(object, instance)
