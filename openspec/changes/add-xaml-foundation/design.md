@@ -715,7 +715,10 @@ a root extension it is the extension. `resolve_type` gives `None` for a name tha
 `IXamlTypeResolver` throws, because the caller names the member in its own error. `parents` has no counterpart in System.Xaml,
 whose ambient lookup goes through the frames of the writer. It has the objects of elements and extensions, as MAUI
 `IProvideParentValues` does (Call): a container that a getter gives has no element, so that the parents of a child of a
-`Panel` start with the `Panel` and not with the collection in `Children`. The root `xml:base` is checked before the root is created
+`Panel` start with the `Panel` and not with the collection in `Children`. It is a linked list, so that the lists of
+nested objects share their tails. A value that is no object, such as an `x:Int32` with an `x:Name`, is in none of the
+fields, which hold object handles. A context that is kept does not change. It holds the objects in its fields, and its
+name resolver finds nothing and gives no token after the load. The root `xml:base` is checked before the root is created
 (`Logic_CheckBaseUri`, `XamlObjectWriter.cs:2092-2097`). There is no setting for a base URI that the document does not
 have (`XamlReaderSettings.BaseUri`).
 

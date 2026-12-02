@@ -4,6 +4,7 @@ package "moonrockz/xaml/schema"
 import {
   "moonbitlang/core/bigint",
   "moonbitlang/core/debug",
+  "moonbitlang/core/list",
   "moonrockz/xaml/nodes",
 }
 
@@ -330,12 +331,12 @@ pub struct ServiceContext {
   resolve_prefix : ((String) -> String?)?
   prefixes : (() -> ReadOnlyArray[NamespaceDeclaration])?
   name_resolver : NameResolver?
-  parents : ReadOnlyArray[@nodes.XamlObject]
+  parents : @list.List[@nodes.XamlObject]
   base_uri : XamlUri?
   lookup_prefix : ((String) -> String)?
   name_provider : ((@nodes.XamlObject) -> String)?
 }
-pub fn ServiceContext::for_load(SchemaContext, resolve_prefix~ : (String) -> String?, prefixes~ : () -> ReadOnlyArray[NamespaceDeclaration], resolve_type? : (String) -> @nodes.XamlTypeName?, target_object? : @nodes.XamlObject, target_member? : XamlMember, root_object? : @nodes.XamlObject, name_resolver? : NameResolver, parents? : ArrayView[@nodes.XamlObject], base_uri? : XamlUri) -> Self
+pub fn ServiceContext::for_load(SchemaContext, resolve_prefix~ : (String) -> String?, prefixes~ : () -> ReadOnlyArray[NamespaceDeclaration], resolve_type? : (String) -> @nodes.XamlTypeName?, target_object? : @nodes.XamlObject, target_member? : XamlMember, root_object? : @nodes.XamlObject, name_resolver? : NameResolver, parents? : @list.List[@nodes.XamlObject], base_uri? : XamlUri) -> Self
 pub fn ServiceContext::for_save(SchemaContext, lookup_prefix~ : (String) -> String, name_provider~ : (@nodes.XamlObject) -> String) -> Self
 pub fn ServiceContext::new(SchemaContext) -> Self
 

@@ -47,7 +47,7 @@ fn LoadedNameScope::of(
 
 ///|
 /// The names of an object and its descendants. An object refers to its scope by the index in
-/// `XamlObjectWriter::scopes`, so that a scope and the objects that it names are no cycle of references.
+/// `NameTable::scopes`, so that a scope and the objects that it names are no cycle of references.
 priv struct Scope {
   /// The enclosing scope. The root scope has none.
   parent : Int32?
@@ -64,9 +64,31 @@ priv struct Scope {
 }
 
 ///|
+/// The names of a load. The name resolvers keep it, and it is empty when the load is over. So a context that an
+/// extension keeps holds nothing of the load but what its fields say, and is in no cycle of references with it.
+priv struct NameTable {
+  types : TypeLookup
+  /// The open objects, the root first.
+  objects : Array[ObjectFrame]
+  /// The name scopes of the document, the root scope first.
+  scopes : Array[Scope]
+  mut root : ObjectFrame?
+  /// Whether the root has ended, so that no name comes any more.
+  mut is_ending : Bool
+}
+
+///|
+fn NameTable::clear(self : NameTable) -> Unit {
+  self.objects.clear()
+  self.scopes.clear()
+  self.root = None
+  self.is_ending = true
+}
+
+///|
 /// The index of the scope of an object of type `type_` inside an object with the scope `parent`.
-fn XamlObjectWriter::scope_index(
-  self : XamlObjectWriter,
+fn NameTable::scope_index(
+  self : NameTable,
   type_ : @schema.XamlType,
   parent : Int32?,
 ) -> Int32 {
@@ -88,10 +110,7 @@ fn XamlObjectWriter::scope_index(
 
 ///|
 /// Let the scope that `object` is below the root use its instance, which is new.
-fn XamlObjectWriter::bind_scope(
-  self : XamlObjectWriter,
-  object : ObjectFrame,
-) -> Unit {
+fn NameTable::bind_scope(self : NameTable, object : ObjectFrame) -> Unit {
   let scope = self.scopes[object.scope]
   if object.type_.is_name_scope() &&
     scope.parent is Some(_) &&
@@ -103,15 +122,15 @@ fn XamlObjectWriter::bind_scope(
 ///|
 /// The operations of the scope with the index `index`. It raises while there is no object to use them on, as
 /// System.Xaml does for names in the `x:Arguments` of a name scope.
-fn XamlObjectWriter::scope_operations(
-  self : XamlObjectWriter,
+fn NameTable::operations(
+  self : NameTable,
   index : Int32,
 ) -> LoadedNameScope raise @schema.ValueError {
   let scope = self.scopes[index]
   if scope.operations is Some(found) {
     return found
   }
-  let found = match (scope.parent, self.objects.get(0)) {
+  let found = match (scope.parent, self.root) {
     (None, Some(root)) => self.root_scope(root)
     _ => raise no_scope_yet(scope.type_)
   }
@@ -129,8 +148,8 @@ fn no_scope_yet(type_ : @schema.XamlType) -> @schema.ValueError {
 ///|
 /// The scope of the document: the root itself, else the scope in its name-scope property, else a new one
 /// (System.Xaml `ObjectWriterContext.HuntAroundForARootNameScope`).
-fn XamlObjectWriter::root_scope(
-  self : XamlObjectWriter,
+fn NameTable::root_scope(
+  self : NameTable,
   root : ObjectFrame,
 ) -> LoadedNameScope raise @schema.ValueError {
   let property = match root.type_.name_scope() {
@@ -168,8 +187,8 @@ fn XamlObjectWriter::root_scope(
 
 ///|
 /// The registered type of `value`.
-fn XamlObjectWriter::type_of(
-  self : XamlObjectWriter,
+fn NameTable::type_of(
+  self : NameTable,
   value : @nodes.XamlValue,
 ) -> @schema.XamlType? {
   @schema.value_type_name(value).bind(name => self.types.get_type(name))
@@ -224,7 +243,7 @@ fn XamlObjectWriter::register_name(
     raise site.error("x:Name \{name} has no object")
   }
   let index = if object.type_.is_name_scope() {
-    self.scopes[object.scope].parent.unwrap_or(object.scope)
+    self.table.scopes[object.scope].parent.unwrap_or(object.scope)
   } else {
     object.scope
   }
@@ -233,12 +252,12 @@ fn XamlObjectWriter::register_name(
       "cannot register the name \{name}: \{@schema.error_message(error)}",
     )
   }
-  let operations = self.scope_operations(index) catch {
+  let operations = self.table.operations(index) catch {
     error => raise failed(error)
   }
   operations.register(name, instance) catch {
     error => raise failed(error)
   }
-  self.scopes[index].names[name] = object
+  self.table.scopes[index].names[name] = object
   object.name = Some((index, name))
 }

@@ -89,13 +89,13 @@ test "a load context carries its target, root, parents and base URI" {
     target_object=probe,
     target_member=padding,
     root_object=root,
-    parents=[probe, root],
+    parents=@list.List([probe, root]),
     base_uri~,
   )
   assert_eq(services.target_object, Some(probe))
   assert_eq(services.target_member.map(m => m.name), Some("Padding"))
   assert_eq(services.root_object, Some(root))
-  assert_eq(services.parents.iter().collect(), [probe, root])
+  assert_eq(services.parents.to_array(), [probe, root])
   assert_eq(services.base_uri, Some(base_uri))
 }
 

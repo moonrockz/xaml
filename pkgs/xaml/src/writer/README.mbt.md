@@ -268,6 +268,7 @@ test "load an object" {
 - A member without a setter gets items through its getter. A dictionary item has the key `x:Key`, converted with
   the key type, or the value of the member that is the `x:Key` alias of its type.
 - An event member gives its nodes to the event adder, unchanged and in one call. Nothing in it is created.
+- `xml:base` is an absolute URI on the root. Converters and markup extensions get it in their services.
 - `x:Uid` and `xml:lang` set the alias members of the type and are ignored without one. The compile-time
   directives, such as `x:Code`, `x:FieldModifier` and `x:DataType`, and `x:ConnectionId` are ignored with their
   content.
@@ -403,6 +404,4 @@ The rest of the `add-xaml-foundation` change in `openspec/changes/` adds these:
 
 - Markup extensions and converters can wait for names only as `x:Reference` does, with a token for one name that
   is assigned directly.
-- `x:Class` and `xml:base` are accepted and not checked or used, and no root object can be given.
-- The service context of converters and markup extensions has the prefixes and the names of types. The target
-  object and member, the parents, the root object and the base URI are missing.
+- `x:Class` is accepted and not checked, and no root object can be given.

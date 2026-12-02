@@ -15,7 +15,7 @@ fn XamlObjectWriter::convert(
   if !(value is String(_)) && self.fits(target, value) {
     return value
   }
-  let services = self.services(object)
+  let services = self.value_services(object)
   if !context.can_convert_member_value(target, value, context=services) {
     return value
   }
@@ -27,15 +27,13 @@ fn XamlObjectWriter::convert(
 ///|
 /// `value` as the converter of `type_` converts it, or as it is when the converter does not take it. `what`
 /// names the place of the value in an error.
-fn XamlObjectWriter::convert_to(
-  self : XamlObjectWriter,
-  object : ObjectFrame,
+fn convert_to(
   type_ : @schema.XamlType,
   value : @nodes.XamlValue,
+  services : @schema.ServiceContext,
   site : Site,
   what : String,
 ) -> @nodes.XamlValue raise @nodes.XamlWriteError {
-  let services = self.services(object)
   if !type_.can_convert_from(value, context=services) {
     return value
   }

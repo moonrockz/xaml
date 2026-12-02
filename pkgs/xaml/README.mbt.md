@@ -10,7 +10,7 @@ references, constructor arguments, markup extensions, type converters, attached 
 [markup compatibility](src/reader/README.mbt.md#markup-compatibility) (`mc:Ignorable`). These are missing:
 
 - Loading into an object that exists already, and checking `x:Class`.
-- The target object, the parents and the root object for markup extensions and type converters.
+- Markup extensions and type converters that wait for a name and run again.
 
 The `add-xaml-foundation` change in `openspec/changes/` adds them.
 

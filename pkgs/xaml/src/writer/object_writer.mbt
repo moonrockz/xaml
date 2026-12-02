@@ -13,10 +13,9 @@ pub struct XamlObjectWriter {
   priv types : TypeLookup
   priv settings : LoadSettings
   priv validator : @nodes.NodeStreamValidator
-  /// The open objects, the root first.
+  /// The open objects, the root first. The name table has them too.
   priv objects : Array[ObjectFrame]
-  /// The name scopes of the document, the root scope first.
-  priv scopes : Array[Scope]
+  priv table : NameTable
   /// The references that had to wait, in document order.
   priv references : Array[Reference]
   /// The objects that had to wait at their end node.
@@ -24,8 +23,8 @@ pub struct XamlObjectWriter {
   priv queues : Queues
   /// What objects that are complete now lead to. It is empty between nodes.
   priv work : Array[Work]
-  /// Whether the root has ended, so that no name comes any more.
-  priv mut is_ending : Bool
+  /// The value of `xml:base` on the root.
+  priv mut base_uri : @schema.XamlUri?
   /// Whether `close` writes the end nodes that are missing.
   priv mut is_closing : Bool
   /// How many objects are open in a member that the writer skips. They are not in `objects`.
@@ -35,6 +34,7 @@ pub struct XamlObjectWriter {
   priv mut span : @nodes.SourceSpan?
   priv mut error : @nodes.XamlWriteError?
   priv mut result : @nodes.XamlValue?
+  priv mut root_names : LoadedNameScope?
   priv mut closed : Bool
 }
 
@@ -46,25 +46,27 @@ pub fn XamlObjectWriter::new(
   settings~ : LoadSettings = LoadSettings::new(),
 ) -> XamlObjectWriter {
   let types = TypeLookup::new(schema_context)
+  let objects = []
   {
     types,
     settings,
     validator: @nodes.NodeStreamValidator::new(member_rule=name => {
       types.member_rule(name)
     }),
-    objects: [],
-    scopes: [],
+    objects,
+    table: { types, objects, scopes: [], root: None, is_ending: false, },
     references: [],
     unfinished: [],
     queues: { hashed: Map([]), unhashed: [], },
     work: [],
-    is_ending: false,
+    base_uri: None,
     is_closing: false,
     skipped: 0,
     declared: None,
     span: None,
     error: None,
     result: None,
+    root_names: None,
     closed: false,
   }
 }
@@ -86,8 +88,8 @@ pub fn XamlObjectWriter::result(self : XamlObjectWriter) -> @nodes.XamlValue? {
 pub fn XamlObjectWriter::root_name_scope(
   self : XamlObjectWriter,
 ) -> LoadedNameScope? {
-  if self.closed && self.error is None && self.scopes is [root, ..] {
-    root.operations
+  if self.closed && self.error is None {
+    self.root_names
   } else {
     None
   }
@@ -110,9 +112,20 @@ pub impl @nodes.XamlWriter for XamlObjectWriter with fn write_node(self, node) {
   self.add(node) catch {
     UnbalancedStream(..) | InvalidNode(..) | ReaderFailed(..) as error => {
       self.error = Some(error)
+      self.forget()
       raise error
     }
   }
+}
+
+///|
+/// Let go of the objects of the load, which is over. What is left of it are the result and its name scope.
+fn XamlObjectWriter::forget(self : XamlObjectWriter) -> Unit {
+  self.table.clear()
+  self.references.clear()
+  self.unfinished.clear()
+  self.queues.clear()
+  self.work.clear()
 }
 
 ///|
@@ -187,14 +200,17 @@ fn XamlObjectWriter::add(
       if self.objects.last() is Some(object) {
         self.end_object(object)
         if self.objects.length() == 1 {
-          ignore(self.scope_operations(0)) catch {
+          self.root_names = Some(self.table.operations(0)) catch {
             error => raise object.start.error(@schema.error_message(error))
           }
         }
         ignore(self.objects.pop())
         self.leave_stack(object)
-        if self.objects.is_empty() && !self.is_closing {
-          self.complete_references()
+        if self.objects.is_empty() {
+          if !self.is_closing {
+            self.complete_references()
+          }
+          self.forget()
         }
       }
   }
@@ -239,14 +255,21 @@ fn XamlObjectWriter::push_object(
   type_ : @schema.XamlType,
   site : Site,
 ) -> ObjectFrame {
-  let parent = self.objects.last().map(object => object.scope)
+  let parent = self.objects.last()
   let object = ObjectFrame::new(
     type_,
     site,
     self.next_namespaces(),
-    self.scope_index(type_, parent),
+    self.table.scope_index(type_, parent.map(object => object.scope)),
+    match parent {
+      Some(parent) => parent.parents_inside()
+      None => @list.List([])
+    },
     self.references.length(),
   )
+  if parent is None {
+    self.table.root = Some(object)
+  }
   self.objects.push(object)
   object
 }
@@ -383,6 +406,10 @@ fn XamlObjectWriter::end_member(
       if target.queue is Some(queue) && !queue.is_complete && !queue.is_open {
         object.wait_for(queue)
       }
+    Base =>
+      if target.values is [{ value, .. }] {
+        self.set_base_uri(object, target, value)
+      }
     Ignored => ()
   }
 }
@@ -404,14 +431,14 @@ fn XamlObjectWriter::end_object(
     object.type_.is_markup_extension() &&
     object.instance is Some(Object(_))
   if is_extension && waits {
-    object.place = Some(self.place_of(object))
+    object.place = Some((self.place_of(object), self.own_services(object)))
   } else if is_extension {
     self.finish(object)
     if object.instance is Some(Object(extension)) {
-      let value = self.provide_value(
-        object,
+      let value = provide_value(
         extension,
         object.runtime,
+        self.own_services(object),
         object.start,
       )
       self.deliver(object, value)
@@ -480,41 +507,5 @@ fn XamlObjectWriter::set_property(
     Converted if fixup_of(value) is None =>
       self.register_name(object, value, site)
     _ => ()
-  }
-}
-
-///|
-/// The services of converters and markup extensions at `object`.
-fn XamlObjectWriter::services(
-  self : XamlObjectWriter,
-  object : ObjectFrame,
-) -> @schema.ServiceContext {
-  let names = self.names(object)
-  @schema.ServiceContext::for_load(
-    self.types.context,
-    name_resolver=self.name_resolver(object.scope),
-    resolve_prefix=names.namespace_of,
-    prefixes=() => {
-      ReadOnlyArray::from_array(
-        object.namespaces
-        .to_array()
-        .map(entry => { prefix: entry.0, namespace_uri: entry.1, }),
-      )
-    },
-    resolve_type=text => names.registered_type(text),
-  )
-}
-
-///|
-/// The names of the document where `object` is.
-fn XamlObjectWriter::names(
-  self : XamlObjectWriter,
-  object : ObjectFrame,
-) -> @syntax.Names {
-  let namespaces = object.namespaces
-  {
-    context: self.types.context,
-    local_scope: self.settings.local_scope,
-    namespace_of: prefix => namespaces.get(prefix),
   }
 }

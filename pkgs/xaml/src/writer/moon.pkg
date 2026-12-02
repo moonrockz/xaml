@@ -2,6 +2,7 @@
 // the writer of `Milky2018/xml` cannot add declarations to a start tag that is written (design D5).
 import {
   "moonbitlang/core/immut/sorted_map",
+  "moonbitlang/core/list",
   "moonrockz/xaml/internal/syntax",
   "moonrockz/xaml/nodes",
   "moonrockz/xaml/schema",

@@ -4,43 +4,52 @@
 ///|
 /// The types of `names_context` and `Wrapper`, whose constructor takes a value, `local:WrapExtension` and
 /// `local:HoldExtension`, which give their argument and their `Item`, and `local:Early`, which is usable during
-/// initialization.
-fn reference_context(trace : Array[String]) -> @schema.SchemaContext raise {
+/// initialization, and what `more` adds.
+fn reference_context(
+  trace : Array[String],
+  more~ : Array[@schema.XamlTypeDefinition] = [],
+) -> @schema.SchemaContext raise {
   let argument = [@schema.XamlParameter::new("value", @schema.object_type)]
   let hold = local_type("HoldExtension")
-  names_context(trace, more=[
-    @schema.XamlTypeDefinition::new(
-      "urn:ui",
-      "Wrapper",
-      content_property="Content",
-    )
-    .object_key(element_key)
-    .add_member("Content", value_type=@schema.object_type, setter=(
-      target,
-      value,
-    ) => element_of(target).values["Content"] = value)
-    .add_constructor(argument, (_, arguments) => {
-      trace.push("wrap \{who(arguments[0])}")
-      let made = new_element(ui("Wrapper"), trace)
-      loaded(made).values["value"] = arguments[0]
-      made
-    }),
-    recorded_extension(trace, "WrapExtension", [("value", @schema.object_type)]),
-    @schema.XamlTypeDefinition::new("urn:local", "HoldExtension")
-    .object_key(element_key)
-    .add_member("Item", value_type=@schema.object_type, setter=(target, value) => {
-      trace.push("hold \{who(value)}")
-      element_of(target).values["Item"] = value
-    })
-    .add_constructor([], (_, _) => new_element(hold, trace))
-    .initialization(begin=_ => (), end=_ => trace.push("end hold"))
-    .markup_extension((target, _) => {
-      let item = element_of(target).values.get("Item").unwrap_or(Null)
-      trace.push("provide \{who(item)}")
-      item
-    }),
-    node_type(trace, local_type("Early")).usable_during_initialization(true),
-  ])
+  names_context(
+    trace,
+    more=[
+      @schema.XamlTypeDefinition::new(
+        "urn:ui",
+        "Wrapper",
+        content_property="Content",
+      )
+      .object_key(element_key)
+      .add_member("Content", value_type=@schema.object_type, setter=(
+        target,
+        value,
+      ) => element_of(target).values["Content"] = value)
+      .add_constructor(argument, (_, arguments) => {
+        trace.push("wrap \{who(arguments[0])}")
+        let made = new_element(ui("Wrapper"), trace)
+        loaded(made).values["value"] = arguments[0]
+        made
+      }),
+      recorded_extension(trace, "WrapExtension", [
+        ("value", @schema.object_type),
+      ]),
+      @schema.XamlTypeDefinition::new("urn:local", "HoldExtension")
+      .object_key(element_key)
+      .add_member("Item", value_type=@schema.object_type, setter=(target, value) => {
+        trace.push("hold \{who(value)}")
+        element_of(target).values["Item"] = value
+      })
+      .add_constructor([], (_, _) => new_element(hold, trace))
+      .initialization(begin=_ => (), end=_ => trace.push("end hold"))
+      .markup_extension((target, _) => {
+        let item = element_of(target).values.get("Item").unwrap_or(Null)
+        trace.push("provide \{who(item)}")
+        item
+      }),
+      node_type(trace, local_type("Early")).usable_during_initialization(true),
+      ..more,
+    ],
+  )
 }
 
 ///|

@@ -70,15 +70,15 @@ priv struct Named {
 
 ///|
 /// The value of `name` in the first scope that has it, from the one with the index `index` outward.
-fn XamlObjectWriter::find_name(
-  self : XamlObjectWriter,
+fn NameTable::find_name(
+  self : NameTable,
   index : Int32,
   name : String,
 ) -> Named? raise {
   let mut next = Some(index)
-  while next is Some(index) {
-    let scope = self.scopes[index]
-    if self.scope_operations(index).find(name) is Some(value) {
+  // Without a scope the load is over.
+  while next is Some(index) && self.scopes.get(index) is Some(scope) {
+    if self.operations(index).find(name) is Some(value) {
       let owner = scope.names.get(name)
       let is_complete = match owner {
         Some(owner) => owner.is_complete
@@ -92,8 +92,8 @@ fn XamlObjectWriter::find_name(
 }
 
 ///|
-fn XamlObjectWriter::is_under_construction(
-  self : XamlObjectWriter,
+fn NameTable::is_under_construction(
+  self : NameTable,
   value : @nodes.XamlValue,
 ) -> Bool {
   value is Object(handle) &&
@@ -106,10 +106,7 @@ fn XamlObjectWriter::is_under_construction(
 ///|
 /// The names of the scope with the index `scope`, as an extension or converter sees them. Until the document
 /// ends only complete objects are found (System.Xaml `ObjectWriterContext.ResolveName`).
-fn XamlObjectWriter::name_resolver(
-  self : XamlObjectWriter,
-  scope : Int32,
-) -> @schema.NameResolver {
+fn NameTable::resolver(self : NameTable, scope : Int32) -> @schema.NameResolver {
   @schema.NameResolver::new(
     resolve=name => {
       match self.find_name(scope, name) {
@@ -147,7 +144,7 @@ fn XamlObjectWriter::put(
   site : Site,
 ) -> Unit raise @nodes.XamlWriteError {
   if fixup_of(value) is Some(fixup) {
-    if self.is_ending {
+    if self.table.is_ending {
       raise site.error("the name \{fixup.name} is not resolved")
     }
     // The result has no object that waits for it.
@@ -176,11 +173,11 @@ fn XamlObjectWriter::wait_for(
   reference : Reference,
 ) -> Unit {
   let name = reference.fixup.name
-  let mut scope = self.scopes[reference.fixup.scope]
+  let mut scope = self.table.scopes[reference.fixup.scope]
   while scope.is_closed &&
         !scope.names.contains(name) &&
         scope.parent is Some(parent) {
-    scope = self.scopes[parent]
+    scope = self.table.scopes[parent]
   }
   scope.waiting.get_or_init(name, () => []).push(reference)
   self.references.push(reference)
@@ -206,8 +203,12 @@ fn XamlObjectWriter::check_is_complete(
   object? : ObjectFrame,
 ) -> Unit raise @nodes.XamlWriteError {
   let is_used_at_once = match target.role {
-    Arguments | PositionalParameters | FactoryMethod | Initialization | Name =>
-      true
+    Arguments
+    | PositionalParameters
+    | FactoryMethod
+    | Initialization
+    | Name
+    | Base => true
     _ => false
   }
   if fixup_of(value) is Some(fixup) {
@@ -328,14 +329,10 @@ fn XamlObjectWriter::provide_late(
   self : XamlObjectWriter,
   object : ObjectFrame,
   place : Place,
+  services : @schema.ServiceContext,
 ) -> Unit raise @nodes.XamlWriteError {
   if object.instance is Some(Object(extension)) {
-    let value = self.provide_value(
-      object,
-      extension,
-      object.runtime,
-      object.start,
-    )
+    let value = provide_value(extension, object.runtime, services, object.start)
     self.put(
       object.waiters.get(0).unwrap_or(object),
       place,
@@ -354,7 +351,7 @@ fn XamlObjectWriter::leave_stack(
 ) -> Unit raise @nodes.XamlWriteError {
   object.is_open = false
   if object.type_.is_name_scope() {
-    self.close_scope(self.scopes[object.scope])
+    self.close_scope(self.table.scopes[object.scope])
   }
   if object.pending == 0 {
     self.complete(object)
@@ -365,8 +362,8 @@ fn XamlObjectWriter::leave_stack(
   for next = 0; next < self.work.length(); next = next + 1 {
     match self.work[next] {
       Ended(object) => {
-        if object.place is Some(place) {
-          self.provide_late(object, place)
+        if object.place is Some((place, services)) {
+          self.provide_late(object, place, services)
         }
         for waiter in object.waiters {
           self.release(waiter)
@@ -394,7 +391,7 @@ fn XamlObjectWriter::look_up(
   reference : Reference,
 ) -> Named? raise @nodes.XamlWriteError {
   let { name, scope, } = reference.fixup
-  self.find_name(scope, name) catch {
+  self.table.find_name(scope, name) catch {
     error =>
       raise reference.site.error(
         "cannot look up the name \{name}: \{@schema.error_message(error)}",
@@ -410,7 +407,7 @@ fn XamlObjectWriter::close_scope(
 ) -> Unit {
   scope.is_closed = true
   guard scope.parent is Some(parent) else { return }
-  let parent = self.scopes[parent]
+  let parent = self.table.scopes[parent]
   for name, references in scope.waiting {
     if scope.names.contains(name) {
       continue
@@ -440,7 +437,7 @@ fn XamlObjectWriter::complete(
     self.work.push(Ended(object))
   }
   if object.name is Some((scope, name)) {
-    let waiting = self.scopes[scope].waiting
+    let waiting = self.table.scopes[scope].waiting
     if waiting.get(name) is Some(references) {
       waiting.remove(name)
       for reference in references {
@@ -469,7 +466,7 @@ fn XamlObjectWriter::release(
 fn XamlObjectWriter::complete_references(
   self : XamlObjectWriter,
 ) -> Unit raise @nodes.XamlWriteError {
-  self.is_ending = true
+  self.table.is_ending = true
   let missing = []
   for reference in self.references {
     if reference.is_done {
@@ -493,11 +490,6 @@ fn XamlObjectWriter::complete_references(
     raise first.site.error("unresolved names: \{names.join(", ")}")
   }
   self.finish_in_order()
-  self.references.clear()
-  self.unfinished.clear()
-  self.scopes.truncate(1)
-  self.scopes[0].names.clear()
-  self.scopes[0].waiting.clear()
 }
 
 ///|
@@ -585,8 +577,8 @@ fn XamlObjectWriter::finish_in_order(
     let object = objects[node / 2]
     if node % 2 == 0 {
       self.finish(object)
-    } else if object.place is Some(place) {
-      self.provide_late(object, place)
+    } else if object.place is Some((place, services)) {
+      self.provide_late(object, place, services)
     }
   }
 }

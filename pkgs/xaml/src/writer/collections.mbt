@@ -42,7 +42,7 @@ fn XamlObjectWriter::start_get_object(
   object.instance = Some(value)
   object.runtime = self.runtime_type(value, declared)
   object.retrieved_from = Some(definition)
-  self.bind_scope(object)
+  self.table.bind_scope(object)
 }
 
 ///|
@@ -91,6 +91,12 @@ fn Queues::find(self : Queues, instance : @nodes.XamlObject) -> ObjectFrame? {
     }
     None
   }
+}
+
+///|
+fn Queues::clear(self : Queues) -> Unit {
+  self.hashed.clear()
+  self.unhashed.clear()
 }
 
 ///|
@@ -190,10 +196,13 @@ fn XamlObjectWriter::add_item(
       !(type_.item_type is Some(item_type) &&
       item_type != @schema.object_type &&
       self.types.context.accepts(item_type, value)) =>
-      self.provide_value(
-        item.unwrap_or(container),
+      provide_value(
         extension,
         extension_type,
+        match item {
+          Some(item) => self.own_services(item)
+          None => self.value_services(container)
+        },
         site,
       )
     _ => value
@@ -273,7 +282,11 @@ fn XamlObjectWriter::implicit_key(
   value : @nodes.XamlValue,
   site : Site,
 ) -> @nodes.XamlValue raise @nodes.XamlWriteError {
-  let type_ = if item_type is Some(_) { item_type } else { self.type_of(value) }
+  let type_ = if item_type is Some(_) {
+    item_type
+  } else {
+    self.table.type_of(value)
+  }
   guard type_ is Some(type_) &&
     type_.aliased_member(Key) is Some(definition) &&
     value is Object(instance) else {
@@ -310,7 +323,7 @@ fn XamlObjectWriter::convert_key(
     self.types.get_type(key_type) is Some(key_type) else {
     return value
   }
-  self.convert_to(object, key_type, value, site, "x:Key")
+  convert_to(key_type, value, self.value_services(object), site, "x:Key")
 }
 
 ///|

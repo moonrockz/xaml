@@ -14,7 +14,7 @@ fn XamlObjectWriter::create(
   }
   object.instance = Some(instance)
   object.runtime = self.runtime_type(instance, object.type_)
-  self.bind_scope(object)
+  self.table.bind_scope(object)
   object.initialize(object.runtime.begin_init(), "begin")
   if object.type_.is_usable_during_initialization() &&
     !object.runtime.is_markup_extension() &&
@@ -147,13 +147,14 @@ fn XamlObjectWriter::positional_arguments(
       "\{type_.name} has no constructor that takes \{count} positional parameter(s)",
     )
   }
+  let services = self.own_services(object)
   let arguments = []
   for i, entry in target.values {
     let parameter = selected.parameters[i]
     let what = "the parameter \{parameter.name} of \{type_.name}"
     let value = match self.types.get_type(parameter.type_name) {
       Some(parameter_type) if entry.is_raw =>
-        self.convert_to(object, parameter_type, entry.value, entry.site, what)
+        convert_to(parameter_type, entry.value, services, entry.site, what)
       _ => entry.value
     }
     self.check_is_complete(object, target, value, entry.site)
@@ -187,12 +188,13 @@ fn XamlObjectWriter::create_from_value(
     )
   }
   object.is_from_text = true
-  match self.convert_to(object, type_, value, site, "x:_Initialization") {
+  let services = self.value_services(object)
+  match convert_to(type_, value, services, site, "x:_Initialization") {
     Null => object.instance = None
     instance => {
       object.instance = Some(instance)
       object.runtime = self.runtime_type(instance, type_)
-      self.bind_scope(object)
+      self.table.bind_scope(object)
     }
   }
 }

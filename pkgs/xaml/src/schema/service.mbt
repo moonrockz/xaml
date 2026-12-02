@@ -64,13 +64,16 @@ pub fn NameResolver::fixup_token(
 /// A load context has the load services: the target fields (`IProvideValueTarget`, absent when
 /// there is no destination), `root_object` (`IRootObjectProvider`), `resolve_type`
 /// (`IXamlTypeResolver`), `resolve_prefix` and `prefixes` (`IXamlNamespaceResolver`),
-/// `name_resolver` (`IXamlNameResolver`), `parents`, the objects under construction from the
-/// nearest outward, and `base_uri`, the root `xml:base` (`IUriContext`). A save context has
+/// `name_resolver` (`IXamlNameResolver`), `parents`, the objects of the enclosing elements and extensions
+/// from the nearest outward, and `base_uri`, the root `xml:base` (`IUriContext`). A save context has
 /// `lookup_prefix` (`INamespacePrefixLookup`) and `name_provider` (`IXamlNameProvider`). The services
 /// of the other direction are absent.
+///
+/// A context that is kept after the call holds the objects in its fields, and after the load its name resolver
+/// finds no name.
 pub struct ServiceContext {
   schema_context : SchemaContext
-  /// The object whose member receives the value.
+  /// The object whose member receives the value, or the collection or dictionary of an item.
   target_object : @nodes.XamlObject?
   /// The member that receives the value.
   target_member : XamlMember?
@@ -82,8 +85,9 @@ pub struct ServiceContext {
   /// The namespace declarations in scope.
   prefixes : (() -> ReadOnlyArray[NamespaceDeclaration])?
   name_resolver : NameResolver?
-  /// The objects under construction, from the nearest outward.
-  parents : ReadOnlyArray[@nodes.XamlObject]
+  /// The objects of the enclosing elements and extensions, the nearest first. Those that do not exist yet and
+  /// collections that a getter gives are not in it.
+  parents : @list.List[@nodes.XamlObject]
   base_uri : XamlUri?
   /// The prefix of a namespace in the saved document. A namespace not yet seen is given a prefix,
   /// which the document declares on its root.
@@ -105,7 +109,7 @@ pub fn ServiceContext::new(schema_context : SchemaContext) -> ServiceContext {
     resolve_prefix: None,
     prefixes: None,
     name_resolver: None,
-    parents: [],
+    parents: @list.List([]),
     base_uri: None,
     lookup_prefix: None,
     name_provider: None,
@@ -124,7 +128,7 @@ pub fn ServiceContext::for_load(
   target_member? : XamlMember,
   root_object? : @nodes.XamlObject,
   name_resolver? : NameResolver,
-  parents~ : ArrayView[@nodes.XamlObject] = [],
+  parents~ : @list.List[@nodes.XamlObject] = @list.List([]),
   base_uri? : XamlUri,
 ) -> ServiceContext {
   let resolve_type = match resolve_type {
@@ -146,7 +150,7 @@ pub fn ServiceContext::for_load(
     resolve_prefix: Some(resolve_prefix),
     prefixes: Some(prefixes),
     name_resolver,
-    parents: ReadOnlyArray::from_array(parents),
+    parents,
     base_uri,
   }
 }

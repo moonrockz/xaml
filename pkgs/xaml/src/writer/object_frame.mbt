@@ -43,6 +43,8 @@ priv struct ObjectFrame {
   namespaces : Namespaces
   /// The index of the scope that has the names of the members and items.
   scope : Int32
+  /// The objects of the enclosing elements and extensions, the nearest first.
+  parents : @list.List[@nodes.XamlObject]
   /// The object, once it is created. It is never `Null`.
   mut instance : @nodes.XamlValue?
   /// The type of the instance, which can derive from `type_`. Its operations take the instance.
@@ -72,8 +74,8 @@ priv struct ObjectFrame {
   waiters : Array[ObjectFrame]
   /// The adds to this collection that wait, in document order.
   adds : Array[PendingAdd]
-  /// Where the value of this extension goes, when it comes after the end node.
-  mut place : Place?
+  /// Where the value of this extension goes, when it comes after the end node, and the services for it.
+  mut place : (Place, @schema.ServiceContext)?
   /// How many references there were before the object, so that the later ones are in it.
   first_reference : Int32
   /// The position of this collection in `Queues::unhashed`.
@@ -95,6 +97,7 @@ fn ObjectFrame::new(
   start : Site,
   namespaces : Namespaces,
   scope : Int32,
+  parents : @list.List[@nodes.XamlObject],
   first_reference : Int32,
 ) -> ObjectFrame {
   {
@@ -102,6 +105,7 @@ fn ObjectFrame::new(
     start,
     namespaces,
     scope,
+    parents,
     instance: None,
     runtime: type_,
     is_from_text: false,
@@ -229,6 +233,8 @@ priv enum MemberRole {
   Initialization
   /// Names the object, which has no `x:Name` alias.
   Name
+  /// Gives the base URI of the document.
+  Base
   /// Nothing: its content is skipped, without creating objects.
   Ignored
 }
@@ -242,7 +248,11 @@ fn member_role(definition : @schema.XamlMember) -> MemberRole {
     return Property(definition)
   }
   if namespace_uri != @nodes.xaml_language_namespace {
-    return Ignored
+    return if definition.member_name() == base_directive {
+      Base
+    } else {
+      Ignored
+    }
   }
   match name {
     "_Items" => Items

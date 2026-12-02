@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/bigint",
   "moonbitlang/core/double",
   "moonbitlang/core/debug",
+  "moonbitlang/core/list",
 }
 
 // Derived trait methods are reached through the traits (`==`, `compare`), not as methods, so the

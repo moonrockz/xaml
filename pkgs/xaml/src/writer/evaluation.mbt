@@ -1,18 +1,17 @@
-// The evaluation of markup extensions. Every evaluation goes through `XamlObjectWriter::provide_value`.
+// The evaluation of markup extensions. Every evaluation goes through `provide_value`.
 
 ///|
-/// The value that `extension`, a markup extension of type `type_`, gives at `object`.
-fn XamlObjectWriter::provide_value(
-  self : XamlObjectWriter,
-  object : ObjectFrame,
+/// The value that `extension`, a markup extension of type `type_`, gives with `services`.
+fn provide_value(
   extension : @nodes.XamlObject,
   type_ : @schema.XamlType,
+  services : @schema.ServiceContext,
   site : Site,
 ) -> @nodes.XamlValue raise @nodes.XamlWriteError {
   guard type_.value_provider() is Some(provide) else {
     raise site.error("\{type_.name} is not a markup extension")
   }
-  provide(extension, self.services(object)) catch {
+  provide(extension, services) catch {
     error =>
       raise site.error(
         "\{type_.name} gives no value: \{@schema.error_message(error)}",
@@ -60,6 +59,6 @@ fn XamlObjectWriter::node_value(
   if takes_extension {
     return { value, site, is_raw: false, }
   }
-  let value = self.provide_value(object, extension, type_, site)
+  let value = provide_value(extension, type_, self.value_services(object), site)
   { value, site, is_raw: false, }
 }
