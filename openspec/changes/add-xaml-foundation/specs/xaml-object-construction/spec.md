@@ -27,8 +27,8 @@ registered setter in node stream order, and return the root object when the stre
 The object writer SHALL reuse a supplied root, retrieve a get object instance, convert
 `x:_Initialization`, or call the selected constructor or factory (zero-parameter by default). It SHALL
 create the object when a member starts that is not a construction directive (`x:Arguments`,
-`x:FactoryMethod`, `x:TypeArguments`, `x:_Initialization`, `x:_PositionalParameters`), `x:Key`, or
-`x:Uid` on a type without a `Uid` alias, as System.Xaml does.
+`x:FactoryMethod`, `x:TypeArguments`, `x:_Initialization`, `x:_PositionalParameters`, `xml:base`),
+`x:Key`, or `x:Uid` on a type without a `Uid` alias, as System.Xaml does.
 
 #### Scenario: Initialization text
 - **WHEN** `<x:Int32>5</x:Int32>` is the value of a member of type `x:Object`
@@ -48,10 +48,11 @@ create the object when a member starts that is not a construction directive (`x:
 
 ### Requirement: Late construction directives
 
-Once a frame has an instance, including a supplied root, a construction directive SHALL be an error at
-its range, as System.Xaml reports `LateConstructionDirective`. `xml:space` SHALL be kept on the object
-frame and SHALL NOT create the object, as WPF's loader withholds it. After `x:_Initialization`, only
-directives and attached members SHALL be accepted.
+Once a frame has an instance, including a supplied root, `x:Arguments`, `x:FactoryMethod`,
+`x:TypeArguments` and `x:_PositionalParameters` SHALL be errors at their range, as System.Xaml reports
+`LateConstructionDirective`; late `x:_Initialization` SHALL replace the instance. `xml:space` SHALL be
+kept on the object frame and SHALL NOT create the object, as WPF's loader withholds it. After
+`x:_Initialization`, only directives and attached members SHALL be accepted.
 
 #### Scenario: Late construction directive
 - **WHEN** a node stream gives `Thickness` the member `Left` and then `x:Arguments`
@@ -60,6 +61,10 @@ directives and attached members SHALL be accepted.
 #### Scenario: Construction directive on a supplied root
 - **WHEN** a node stream gives the root `Page` the member `x:Arguments` and is loaded with a supplied root object
 - **THEN** loading fails with an error that names `x:Arguments` and its source range
+
+#### Scenario: Late initialization text
+- **WHEN** a node stream gives `Point`, which has a zero-parameter constructor and a type converter, the member `X` and then `x:_Initialization` with `"1 2"`
+- **THEN** loading reports no error and the result is the `Point` that the converter gives, as `XamlObjectWriter.Logic_CreateFromInitializationValue` replaces the instance
 
 #### Scenario: White-space directive before arguments
 - **WHEN** a node stream gives `Size` the members `xml:space`, then `x:Arguments`, and is loaded with `load`
@@ -101,8 +106,8 @@ from positional markup-extension text.
 
 For an object with an `x:FactoryMethod` directive, the object writer SHALL call the factory method of
 that name registered on the element's type, or on the type that a `Type.Method` value names, selected
-with the `x:Arguments` values as constructors are; generic factory methods SHALL receive the resolved
-type arguments. A result that is null or not assignable to the element's type SHALL be an error.
+with the `x:Arguments` values as constructors are. A factory method SHALL receive the type arguments of
+the type that registers it. A result that is null or not assignable to the element's type SHALL be an error.
 
 #### Scenario: Named factory method
 - **WHEN** `<Color x:FactoryMethod="FromRgb"><x:Arguments><x:Byte>255</x:Byte><x:Byte>0</x:Byte><x:Byte>0</x:Byte></x:Arguments></Color>` is loaded
@@ -111,6 +116,14 @@ type arguments. A result that is null or not assignable to the element's type SH
 #### Scenario: Unknown factory method
 - **WHEN** `<Color x:FactoryMethod="FromHsv"/>` is loaded and `Color` registers no `FromHsv`
 - **THEN** loading fails with an error that names `Color`, `FromHsv` and the source range of the directive
+
+#### Scenario: Factory method of another type
+- **WHEN** `<Color x:FactoryMethod="local:Palette.Accent"/>` is loaded and `Palette` registers the factory method `Accent`, which returns a `Color`
+- **THEN** that `Color` is the object
+
+#### Scenario: Factory result of null
+- **WHEN** the factory method `Parse` of `Color` returns null
+- **THEN** loading fails with an error that names `Color` and `Parse`
 
 #### Scenario: Factory result of another type
 - **WHEN** the factory method `Parse` of `Color` returns a `Brush`
@@ -142,6 +155,33 @@ error that names the member, the value and its source range otherwise.
 #### Scenario: Member converter on an object member
 - **WHEN** the member `Tag` of type `x:Object` registers a converter that reads `"one"` as the Int32 1, and `<Probe Tag="one"/>` is loaded
 - **THEN** the `Tag` setter receives the Int32 1
+
+#### Scenario: Converter that declines the value
+- **WHEN** the member `Tag` of type `x:Object` registers a converter that does not convert from text, and `<Probe Tag="one"/>` is loaded
+- **THEN** the `Tag` setter receives the string `"one"`, as `ClrObjectRuntime` passes the value through
+
+#### Scenario: Declined value that does not fit
+- **WHEN** the member `Size` of type `Point` registers a converter that does not convert from text, and `<Probe Size="one"/>` is loaded
+- **THEN** loading fails with an error that names `Size`, `"one"` and its source range, and the setter is not called
+
+### Requirement: Members of derived objects
+
+The object writer SHALL call the operations of an inherited member as the type of the object at hand
+holds them, through its base views (`xaml-schema-context`), also when a factory method or a supplied
+root gives a type derived from the element's. The identity of the member SHALL stay that of its
+declaring type.
+
+#### Scenario: Inherited setter
+- **WHEN** `Control` registers `Tag` with its key, `Button` derives from it with its own key and a base view, and `<Button Tag="a"/>` is loaded
+- **THEN** the setter of `Control` receives the base view of the `Button`
+
+#### Scenario: Inherited collection getter
+- **WHEN** `Panel` registers the getter of `Children` with its key, `Grid` derives from it with its own key and a base view, and `<Grid><Button/></Grid>` is loaded
+- **THEN** the `Button` is added to the collection that the getter gives for the base view of the `Grid`
+
+#### Scenario: Derived object from a factory method
+- **WHEN** the factory method `Create` of `Control` returns a `Button`, and `<Control x:FactoryMethod="Create" Tag="a"/>` is loaded
+- **THEN** the setter of `Control` receives the base view of that `Button`
 
 ### Requirement: Values that are not converted
 
@@ -360,12 +400,30 @@ and a mismatch SHALL be errors at the directive's range. No member kind requires
 
 The object writer SHALL accept and ignore `x:ClassAttributes`, `x:ClassModifier`, `x:FieldModifier`,
 `x:Members`, `x:Subclass`, `x:Shared`, `x:SynchronousMode`, `x:AsyncRecords`, `x:ConnectionId` (no
-wiring), `x:DataType`, `x:CompileBindings`, `x:Uid`, `xml:lang` and `xml:space`, with their content.
-Compiling `x:Subclass` is out of scope.
+wiring), `x:DataType`, `x:CompileBindings`, `xml:space`, and `x:Uid` and `xml:lang` on a type without an
+alias for them, with their content. Compiling `x:Subclass` is out of scope.
 
 #### Scenario: Compile-time directives
 - **WHEN** `<Page x:ClassModifier="internal" x:DataType="local:ViewModel" x:CompileBindings="True"/>` is loaded
 - **THEN** loading succeeds and no setter is called for these directives
+
+### Requirement: Aliased directives
+
+On a type with a `Uid` or `Lang` alias, the object writer SHALL convert the value of `x:Uid` or
+`xml:lang` for the alias member and set it, as System.Xaml `Logic_ApplyPropertyValue` does. The directive
+and the alias member on one object SHALL be a duplicate-member error in either order.
+
+#### Scenario: Uid alias
+- **WHEN** `Label` has the `x:Uid` alias `Id` of type `x:Int32`, and `<Label x:Uid="7"/>` is loaded
+- **THEN** the `Id` setter receives the Int32 7
+
+#### Scenario: Language alias
+- **WHEN** `Label` has the `xml:lang` alias `Language`, and `<Label xml:lang="de"/>` is loaded
+- **THEN** the `Language` setter receives `"de"`
+
+#### Scenario: Directive and alias member
+- **WHEN** node streams give that `Label` the members `x:Uid` and `Id` in this order and in the other one
+- **THEN** loading either fails with a duplicate-member error that names `Id` and covers the second member
 
 ### Requirement: Code directive
 

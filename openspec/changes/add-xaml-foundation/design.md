@@ -320,7 +320,10 @@ Consequences:
   registers its `ObjectKey` (D3, 2F3), base views compose along the base chain and `build()` can find
   a missing one: it fails naming the derived type, the base type and the inherited member or callback
   whose key cannot be reached. Identity is preserved, `x:Reference` included. Assignability then
-  follows the base chain, not names alone.
+  follows the base chain, not names alone. Nodes name a member by its declaring type, and `resolve_member` gives
+  that type's operations. The object writer therefore uses the resolved member for identity, value type
+  and converter, and calls the getter or setter of the member with that identity on the runtime type of
+  the object, which the schema has already put behind the base view.
 - `XamlValue` equality treats NaN as equal to NaN, `Single` included, as .NET `Double.Equals` and
   `Single.Equals` do (F52); the derived `Eq` is replaced. Equality, comparison, hashing, formatting,
   parsing and debug output of the recursive `XamlTypeName` and `XamlValue` use explicit work stacks
@@ -355,7 +358,9 @@ Consequences:
   member, and `NodeListWriter` checks duplicate member names only. Event members (`Event`,
   `AttachedEvent`) are exempt from the value cardinality check: the object writer passes all their
   top-level nodes to one adder call (D3), whose owner diagnoses extra values; the duplicate-member
-  check still applies to them.
+  check still applies to them. System.Xaml reports a second text at its node (`_nextNodeMustBeEndMember`)
+  and a second object when it is assigned, after its constructor and setters have run
+  (`XamlObjectWriter.cs:2029-2045`). Here both are reported at their first node (difference 28).
 - Failures (F21): a failing writer reports the offending node, its span when one exists, else its
   zero-based index, and returns no result; assignments and callbacks already run may remain
   observable.
@@ -763,14 +768,16 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
 
 - Construction trigger (2F2): an object is created when a member starts that is not a construction
   directive (`x:Arguments`, `x:FactoryMethod`, `x:TypeArguments`, `x:_Initialization`,
-  `x:_PositionalParameters`), `x:Key`, or `x:Uid` on a type without a `Uid` alias, or at its end
-  object, as `XamlObjectWriter.WriteStartMember` and `IsDirectiveAllowedOnNullInstance` do
+  `x:_PositionalParameters`, `xml:base`), `x:Key`, or `x:Uid` on a type without a `Uid` alias, or at its
+  end object, as `XamlObjectWriter.WriteStartMember` and `IsDirectiveAllowedOnNullInstance` do
   (`XamlObjectWriter.cs:615-665, 1118-1134`). `xml:space` is kept on the object frame and never
   creates the object, as WPF's `WpfXamlLoader` withholds it from the object writer "because it
   induces object instantiation" (`WpfXamlLoader.cs:249-261, 381-385`). Once a frame has an instance,
-  a supplied root included, a construction directive is an error at its range
-  (`LateConstructionDirective`); after `x:_Initialization` only directives and attached members are
-  accepted. With the text reader's attribute order (D17, 2F20), `<Size x:Name="a"><x:Arguments>…`
+  a supplied root included, `x:Arguments`, `x:FactoryMethod`, `x:TypeArguments` and
+  `x:_PositionalParameters` are errors at their range (`LateConstructionDirective`,
+  `IsTextConstructionDirective`, `:1107-1116`). `xml:base` may come late, and late `x:_Initialization`,
+  which the text reader never gives, replaces the instance as in `Logic_CreateFromInitializationValue`.
+  After `x:_Initialization` only directives and attached members are accepted. With the text reader's attribute order (D17, 2F20), `<Size x:Name="a"><x:Arguments>…`
   loads from text.
 - The construction path is chosen before instance members are assigned (F9): reuse a supplied root,
   retrieve a get object instance, construct from `x:_Initialization` with the type converter, or call
@@ -780,9 +787,16 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   to the CLR binder): resolved values are matched with the binder rules this release supports, exact
   type, a more specific assignable type, primitive widening, and `Null` for reference and nullable
   parameters; a tie is an ambiguity error and a missing match is diagnosed at the directive.
-  Parameter arrays are out of scope. Generic factory methods receive the resolved type arguments. A
-  null or unassignable factory result is an error. This is separate from positional markup-extension
+  Parameter arrays are out of scope. A factory method receives the type arguments of the closed type that
+  registers it; System.Xaml does not bind type parameters of a method either
+  (`ClrObjectRuntime.cs:108-134`). A null or unassignable factory result is an error. This is separate from positional markup-extension
   text (D13).
+- Raw values: when the selected converter declines the source type, or there is none, the value passes
+  through and only the check for assignability can reject it
+  (`ClrObjectRuntime.CreateObjectWithTypeConverter`, `ClrObjectRuntime.cs:653-685`). The conversion
+  functions of the schema raise there, so the object writer asks the converter first.
+- Aliased `x:Uid` and `xml:lang` set their alias member, with its converter and a duplicate check through
+  either spelling (`XamlObjectWriter.cs:1620-1632`). Without an alias they are ignored.
 - Get objects and adds (F31): a get object reads the member through its getter and diagnoses a
   missing or null result; missing keys, failed key conversions and rejected adds are diagnosed.
 - Keys (2F31, `XamlObjectWriter` key handling): raw `x:Key` text converts with the dictionary's key
@@ -1527,6 +1541,11 @@ Difference 27 comes from the source check of task group 5 and follows the round-
 
 27. Where the output of `XamlXmlWriter` would reread as other nodes, the text writer uses another form or
     fails by default (D26). Difference 15 is one case of it. The writer mode `SystemXaml` turns both off.
+
+Difference 28 comes from the source check of task group 6 (Call, the owner has not confirmed it):
+
+28. A second object in a member that holds one is an error at its start, before it is constructed.
+    System.Xaml constructs it and fails when it assigns it (D8). Loading gives no result in both.
 
 Decided by the tie-break rule, not differences: no East Asian line-break rule and kept carriage
 returns (MAUI and Avalonia, D17), text beside a trimming element that is trimmed also when the element

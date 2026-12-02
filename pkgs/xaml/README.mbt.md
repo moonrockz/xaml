@@ -120,4 +120,8 @@ Owner decision about the text writer:
 27. Where the output of System.Xaml would reread as other nodes, the writer uses another form or fails.
     The writer mode `SystemXaml` turns this and number 15 off.
 
+About loading:
+
+28. A second object in a member that holds one is an error before it is constructed, not after.
+
 The design of `add-xaml-foundation` gives the reasons for each.

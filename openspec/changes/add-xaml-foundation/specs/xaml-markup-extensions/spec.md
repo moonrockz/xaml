@@ -318,8 +318,8 @@ Load-only services are absent.
 ### Requirement: Null and type extensions
 
 `{x:Null}` SHALL give the null value. `x:Type` and `x:TypeExtension` SHALL both resolve to the extension
-`x:TypeExtension`, which SHALL return its supplied `Type` member value or resolve `TypeName` with its
-type arguments, as System.Xaml `TypeExtension` does. Its result SHALL be a value of the built-in type
+`x:TypeExtension`, which SHALL return its `Type` member value or resolve `TypeName` with its type
+arguments, the last one set, as System.Xaml `TypeExtension` does. Its result SHALL be a value of the built-in type
 `TypeValue` in `urn:moonrockz:xaml`. A missing input or an unresolved name SHALL be an error.
 
 #### Scenario: Type value
@@ -333,6 +333,10 @@ type arguments, as System.Xaml `TypeExtension` does. Its result SHALL be a value
 #### Scenario: Unresolved type
 - **WHEN** `<Probe Tag="{x:Type local:Missing}"/>` is loaded
 - **THEN** loading fails with an error that names `local:Missing` and the source range of the value
+
+#### Scenario: Type and type name
+- **WHEN** an `x:TypeExtension` gets `Type` and then `TypeName`, and another one gets them in the other order
+- **THEN** the first gives the type that `TypeName` names and the second the value of `Type`
 
 #### Scenario: No type given
 - **WHEN** `<Probe><Probe.Tag><x:Type/></Probe.Tag></Probe>` is loaded
@@ -383,7 +387,7 @@ is empty or holds derived items.
 
 #### Scenario: Wrong item type
 - **WHEN** an `x:Array` with `Type="x:String"` contains `<x:Int32>1</x:Int32>`
-- **THEN** loading fails with an error that names `x:Int32`, `x:String` and the source range of the item
+- **THEN** loading fails with an error that names `x:Int32`, `x:String` and the source range of the `x:Array`, because `ArrayExtension.ProvideValue` checks the items
 
 #### Scenario: Missing item type
 - **WHEN** an `x:Array` without `Type` is loaded

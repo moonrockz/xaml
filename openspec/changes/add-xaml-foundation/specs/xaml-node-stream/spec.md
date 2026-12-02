@@ -123,6 +123,10 @@ SHALL check duplicate member names only. The text reader reports neither.
 - **WHEN** an object writer receives start object `Panel`, start member `Width`, value `"1"`, value `"2"`, end member and end object, and `Width` has the value type `x:Double`
 - **THEN** the writer reports an error that names `Width` and the second value node
 
+#### Scenario: Second object is not constructed
+- **WHEN** an object writer receives start object `Panel`, start member `Tag`, a `Button` and then start object `Label`
+- **THEN** the writer reports an error that names `Tag` and the start object `Label`, and no constructor of `Label` runs
+
 #### Scenario: Two values in an event member
 - **WHEN** an object writer receives start object `Button`, start member `Member(Button, Tapped)` for a registered `Event` member, values `"A"` and `"B"`, end member and end object
 - **THEN** the writer reports no cardinality error and calls the member's event adder once with both value nodes
