@@ -1367,9 +1367,11 @@ pull-reader trait, with no line information.
   `x:_Initialization`, `x:_PositionalParameters`) and collection directives are never attributes.
 - Collections and dictionaries are enumerated with the registered enumerators (System.Xaml uses
   `IEnumerable` and `IDictionaryEnumerator` through `XamlTypeInvoker.GetItems`). An equal key is left
-  out only when its alias passes the round-trip member check (`ShouldOmitKey`). The alias value is the one
-  that saving writes, so a save reader that gives another value or none keeps the key (Call; System.Xaml has
-  no save readers). An explicit non-null
+  out only when its alias passes the round-trip member check (`ShouldOmitKey`) and the document has the value
+  of the alias or it is the default. `ShouldOmitKey` does not ask whether the alias is written, so `XamlServices.Save` loses
+  the key of an entry whose alias is hidden or has a check that answers false (difference 33, checked with .NET
+  10). The alias value is the one that saving writes, so a save reader that gives another value or none keeps the
+  key (Call; System.Xaml has no save readers). An explicit non-null
   key whose runtime type differs from the declared key type is an object node; otherwise the key
   type's text rules apply (F55, 2F60). A writable collection's `StartObject` is elided only when its
   runtime type equals the member type, the only member is nonempty `x:_Items`, the first item is not a
@@ -1804,9 +1806,10 @@ Difference 33 comes from task group 8 (Call, the owner has not confirmed it):
 
 33. Where `XamlObjectReader` writes a document that does not load or that loses a value or a name, the object
     reader writes another one: a name scope with an `x:Name` alias has only that name (D24), the key of a
-    name scope in a dictionary is read in the scope of the item, as it is loaded, a container whose first item
-    the member takes has its own element (D20), and the construction cases in D23. Other output of `XamlObjectReader` that does not load stays the same, such as arrays in a
-    cycle and an object that its own arguments hold.
+    name scope in a dictionary is read in the scope of the item, as it is loaded, an entry has its key when the
+    `x:Key` alias is not written (D20), a container whose first item the member takes has its own element
+    (D20), and the construction cases in D23. Other output of `XamlObjectReader` that does not load stays the
+    same, such as arrays in a cycle and an object that its own arguments hold.
 
 Differences 34 and 35 come from the source check of task group 10, checked with .NET 10 (Call, the owner has not
 confirmed them):

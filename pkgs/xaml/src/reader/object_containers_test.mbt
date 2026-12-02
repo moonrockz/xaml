@@ -283,6 +283,7 @@ test "key of another runtime type than the key type" {
 fn entry_context(
   saved? : @schema.SaveReader,
   visibility~ : @schema.SerializationVisibility = Visible,
+  should_serialize? : (@nodes.XamlObject) -> Bool raise,
 ) -> @schema.SchemaContext raise {
   let entry = saved_type(ui_type("Entry"), [])
     .add_member(
@@ -292,6 +293,7 @@ fn entry_context(
       setter=kept_setter("Id"),
       save_reader?=saved,
       visibility~,
+      should_serialize?,
     )
     .aliased_member(Key, "Id")
   container_context(more=[entry])
@@ -374,15 +376,57 @@ test "alias whose save reader gives another value" {
 }
 
 ///|
-test "hidden alias" {
-  // As in System.Xaml, the key is left out because the item has it, whether or not the member is written.
-  assert_eq(
-    show(
-      object_nodes(
-        entry_context(visibility=Hidden),
-        ui_dictionary("ResourceDictionary", [(String("a"), entry(String("a")))]),
-      ),
-    ),
+/// Check that the only key of `context`, a dictionary of text keys with `value`, is read as `expected` and loaded again.
+fn expect_key_kept(
+  context : @schema.SchemaContext,
+  value : @nodes.XamlValue,
+  expected : String,
+) -> Unit raise {
+  let dictionary = ui_dictionary("ResourceDictionary", [(String("a"), value)])
+  let nodes = object_nodes(context, dictionary)
+  assert_eq(show(nodes), expected)
+  let loaded = loaded_from(context, @nodes.NodeListReader::new(nodes))
+  assert_eq(element(loaded).items[0].0, String("a"))
+}
+
+///|
+test "alias that is not written" {
+  let expected =
+    #|ResourceDictionary
+    #|  directive x:_Items:
+    #|    Entry
+    #|      directive x:Key:
+    #|        "a"
+  // System.Xaml leaves the key out, so that the entry gets the key null.
+  expect_key_kept(
+    entry_context(visibility=Hidden),
+    entry(String("a")),
+    expected,
+  )
+  expect_key_kept(
+    entry_context(should_serialize=_ => false),
+    entry(String("a")),
+    expected,
+  )
+}
+
+///|
+test "alias with its default value" {
+  // A new `Entry` has the key already.
+  let entry = saved_type(ui_type("Entry"), [])
+    .add_member(
+      "Id",
+      value_type=@schema.string_type,
+      getter=target => {
+        element_of(target).values.get_or_default("Id", String("a"))
+      },
+      setter=kept_setter("Id"),
+      default_value=String("a"),
+    )
+    .aliased_member(Key, "Id")
+  expect_key_kept(
+    container_context(more=[entry]),
+    ui_element("Entry", []),
     (
       #|ResourceDictionary
       #|  directive x:_Items:

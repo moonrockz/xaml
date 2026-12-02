@@ -161,8 +161,9 @@ fn GraphWalk::key_child(
 }
 
 ///|
-/// Whether loading `value` without `x:Key` gives it the key `key`, because that is the value of its `x:Key` alias
-/// (System.Xaml `MemberMarkupInfo.ShouldOmitKey`). A save reader gives the value that the document has.
+/// Whether loading `value` without `x:Key` gives it the key `key`, because that is the value of its `x:Key` alias. The
+/// document must have that value, unless it is the default, which System.Xaml `MemberMarkupInfo.ShouldOmitKey` does not
+/// check. A save reader gives the value that the document has.
 fn GraphWalk::gives_key(
   self : GraphWalk,
   value : @nodes.XamlValue,
@@ -170,10 +171,12 @@ fn GraphWalk::gives_key(
 ) -> Bool raise SaveFailure {
   guard value is Object(handle) &&
     self.type_of(value).aliased_member(Key) is Some(definition) &&
-    self.is_eligible(definition) else {
+    self.is_eligible(definition) &&
+    self.value_to_write(handle, definition, None) == Some(key) else {
     return false
   }
-  self.value_to_write(handle, definition, None) == Some(key)
+  definition.default_value == Some(key) ||
+  self.saved_member(handle, definition) is Some(Set(_))
 }
 
 ///|

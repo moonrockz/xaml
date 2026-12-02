@@ -198,8 +198,8 @@ and no name is needed. Otherwise the start object of the container's type SHALL 
 Each dictionary item SHALL have the member `x:Key`, sorted as a directive. An explicit non-null key
 whose runtime type differs from the dictionary's key type SHALL be an object node; otherwise the key
 type's text rules SHALL apply, as System.Xaml `XamlObjectReader` does. The key SHALL be left out only
-when the item's `x:Key` alias passes the round-trip member check and its saved value equals the key, as
-`ShouldOmitKey` does. `Resources` in the scenarios has the key type `x:String`.
+when its item has an eligible `x:Key` alias whose saved value equals the key and is written or the default
+(difference 33). `Resources` in the scenarios has the key type `x:String`.
 
 #### Scenario: Explicit key
 - **WHEN** a `Resources` dictionary maps `"accent"` to a `Brush`
@@ -220,6 +220,14 @@ when the item's `x:Key` alias passes the round-trip member check and its saved v
 #### Scenario: Alias whose save reader gives another value
 - **WHEN** the dictionary maps `"a"` to an `Entry` whose `x:Key` alias `Id` has the getter value `"a"` and a save reader that gives `"b"` or `None`
 - **THEN** the `Entry` item keeps its `x:Key` member with the text `"a"`, because a load would not get it from `Id`
+
+#### Scenario: Alias that is not written
+- **WHEN** the dictionary maps `"a"` to an `Entry` whose `x:Key` alias `Id` is `"a"` and is hidden or has a should-serialize check that answers false
+- **THEN** the `Entry` item has no `Id` and keeps its `x:Key` member with the text `"a"`, and the key is `"a"` after a load, where `XamlObjectReader` writes neither and the key is lost
+
+#### Scenario: Alias with its default value
+- **WHEN** the dictionary maps `"a"` to an `Entry` whose `x:Key` alias `Id` has the default `"a"` and that value
+- **THEN** the `Entry` item has neither `Id` nor `x:Key`, because the `Id` of a new `Entry` is the key
 
 ### Requirement: Lists as arrays
 
