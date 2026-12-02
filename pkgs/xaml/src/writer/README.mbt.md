@@ -216,7 +216,9 @@ fn gauge_of(target : @nodes.XamlObject) -> Gauge raise {
 }
 
 ///|
-fn gauge_context() -> @schema.SchemaContext raise {
+fn gauge_context(
+  extensions~ : Array[@schema.XamlTypeDefinition] = [],
+) -> @schema.SchemaContext raise {
   let gauge = @schema.XamlTypeDefinition::new("urn:ui", "Gauge")
     .object_key(gauge_key)
     .add_constructor([], (_, _) => {
@@ -233,7 +235,11 @@ fn gauge_context() -> @schema.SchemaContext raise {
         gauge_of(target).label = label
       }
     })
-  @schema.SchemaContextBuilder::new().add_type(gauge).build()
+  let builder = @schema.SchemaContextBuilder::new().add_type(gauge)
+  for extension in extensions {
+    ignore(builder.add_type(extension))
+  }
+  builder.build()
 }
 
 ///|
@@ -349,6 +355,103 @@ one time. Without a hash the writer searches all of them.
 This release gives a load no names from outside, and has no list of all names in a scope and no event when a scope
 is complete (`IXamlNameResolver.GetAllNamesAndValuesInScope`, `OnNameScopeInitializationComplete`).
 
+### Markup extensions and converters
+
+The object writer evaluates your markup extensions and type converters with a `ServiceContext`. It says where the value
+goes and what is known there:
+
+| Field | Content |
+| --- | --- |
+| `target_object`, `target_member` | The object and the member that get the value. The value of a directive has no member, and the root and a constructor argument have neither |
+| `root_object`, `parents` | The root, and the objects of the enclosing elements, the nearest first. Objects that do not exist yet are not there |
+| `resolve_type`, `resolve_prefix`, `prefixes` | The names of types and the namespaces at this place in the document |
+| `name_resolver` | The named objects, searched from the name scope of this place outward |
+| `base_uri` | The `xml:base` of the root |
+
+The resolver gives an object only when it is complete, so a name that comes later in the document has none yet. Then ask
+the resolver for a token with the names that are missing, and return it as the value. The writer runs the extension or
+the converter again when these objects are complete. This extension adds up gauges that can come after it:
+
+```mbt check
+///|
+let sum_key : @nodes.ObjectKey[Ref[String]] = @nodes.ObjectKey::new()
+
+///|
+fn sum_of_gauges(
+  names : String,
+  context : @schema.ServiceContext,
+) -> @nodes.XamlValue raise {
+  guard context.name_resolver is Some(resolver) else {
+    raise @schema.ValueError("no names here")
+  }
+  let mut sum = 0.0
+  let missing = []
+  for name in names.split(" ") {
+    match resolver.resolve(name.to_owned()) {
+      Some({ value: Object(gauge), .. }) => sum += gauge_of(gauge).value
+      _ => missing.push(name.to_owned())
+    }
+  }
+  if missing.is_empty() {
+    return Double(sum)
+  }
+  guard resolver.fixup_token(missing) is Some(token) else {
+    raise @schema.ValueError("no gauges named \{missing.join(", ")}")
+  }
+  Object(token)
+}
+
+///|
+test "an extension that waits for names" {
+  let name = @nodes.XamlTypeName::new("urn:ui", "SumExtension")
+  let sum = @schema.XamlTypeDefinition::new("urn:ui", "SumExtension")
+    .object_key(sum_key)
+    .add_constructor(
+      [@schema.XamlParameter::new("names", @schema.string_type)],
+      (_, arguments) => {
+        guard arguments[0] is String(names) else {
+          raise @schema.ValueError("no names")
+        }
+        Object(sum_key.wrap(name, Ref(names)))
+      },
+    )
+    .markup_extension((extension, context) => {
+      guard sum_key.unwrap(extension) is Some(names) else {
+        raise @schema.ValueError("not a SumExtension")
+      }
+      sum_of_gauges(names.val, context)
+    })
+  let context = gauge_context(extensions=[sum])
+  let text =
+    #|<x:Array Type='Gauge' xmlns='urn:ui' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+    #|  <Gauge Value='{Sum "left right"}'/>
+    #|  <Gauge x:Name='left' Value='2.5'/>
+    #|  <Gauge x:Name='right' Value='4'/>
+    #|</x:Array>
+  let writer = @writer.XamlObjectWriter::new(context)
+  @nodes.transfer(@reader.XamlTextReader::new(text, context), writer)
+  guard writer.result() is Some(root) &&
+    @schema.as_array(root) is Some({ items, .. }) &&
+    items[0] is Object(total) else {
+    fail("no gauges")
+  }
+  assert_eq(gauge_of(total).value, 6.5)
+}
+```
+
+- Each run has the same context, and can return another token. An extension gets its members and its end callback only
+  once. The object that gets the value has its end callback after the last run.
+- A token waits for objects that complete after it, so leave out the names that the resolver has found. What still waits at
+  the end of the document runs once more there. That includes a producer that waits for its own parent. Then the
+  resolver gives each object with a name and says in `fully_initialized` whether it is complete, and `fixup_token`
+  gives `None`: return a value or raise an error.
+- `fixup_token([name], can_assign_directly=true)` takes one name. The writer assigns the object itself, without
+  another run, and a name that is missing is an error, as with `x:Reference`.
+- The converter of an initialization text, such as `<Point>right of ok</Point>`, gives the object of its element. When it
+  waits, the object gets its `x:Name` after the second run and has no end callback, as in System.Xaml.
+- The places where a token works are those of a reference that waits. At the root it waits for the end of the document.
+- A context can be kept and used after the load, but the names are gone then.
+
 ### Settings
 
 `XamlObjectWriter::new` takes the schema context and `LoadSettings`:
@@ -397,11 +500,12 @@ test "an error with its place" {
 - `x:Arguments` works on dictionary types, where System.Xaml asks for a key of each argument.
 - Items stay in document order when a markup extension among them waits, and when two members give one
   collection that waits. System.Xaml fails or changes the order.
+- An extension or a converter can wait for a name at the root and in the text of an `x:Key`, several of them can wait for
+  one name until the end, and a token can be kept and returned again. System.Xaml gives its token as the
+  value or fails.
 
 ### Not implemented yet
 
-The rest of the `add-xaml-foundation` change in `openspec/changes/` adds these:
+The rest of the `add-xaml-foundation` change in `openspec/changes/` adds this:
 
-- Markup extensions and converters can wait for names only as `x:Reference` does, with a token for one name that
-  is assigned directly.
 - `x:Class` is accepted and not checked, and no root object can be given.

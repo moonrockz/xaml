@@ -7,12 +7,10 @@ alone.
 
 **Status:** in development and unpublished. `parse`, `load` and `save` work, with shared objects and circles, names and
 references, constructor arguments, markup extensions, type converters, attached members and
-[markup compatibility](src/reader/README.mbt.md#markup-compatibility) (`mc:Ignorable`). These are missing:
-
-- Loading into an object that exists already, and checking `x:Class`.
-- Markup extensions and type converters that wait for a name and run again.
-
-The `add-xaml-foundation` change in `openspec/changes/` adds them.
+[markup compatibility](src/reader/README.mbt.md#markup-compatibility) (`mc:Ignorable`). Your own
+[markup extensions and type converters](src/writer/README.mbt.md#markup-extensions-and-converters) can wait for objects that
+come later in the document. Loading into an object that exists already and checking `x:Class` are missing. The
+`add-xaml-foundation` change in `openspec/changes/` adds them.
 
 The module depends on `Milky2018/xml`, which reads the XML. It does not depend on dependency objects:
 those are the separate module `moonrockz/dependency-object`, and the
@@ -162,5 +160,11 @@ About markup compatibility:
     resolves counts. System.Xaml takes the original namespace or fails.
 35. An empty element tag means the same as a start tag and an end tag, also for `mc:Choice` and for an element that
     is replaced by its content.
+
+About markup extensions and converters that wait:
+
+36. A markup extension or a type converter can wait for a name also at the root and in the text of an `x:Key`, several
+    of them can wait for one name until the end, and one can return a token that it kept. System.Xaml gives its
+    token as the value or fails.
 
 The design of `add-xaml-foundation` gives the reasons for each.
