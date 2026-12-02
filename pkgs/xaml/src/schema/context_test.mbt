@@ -207,13 +207,18 @@ test "built-in markup extensions" {
 test "x:Null and x:Type provide values" {
   let context = @schema.SchemaContextBuilder::new().build()
   let ns = @nodes.xaml_language_namespace
-  let markup = @schema.MarkupContext::new(resolve_type=name => {
-    if name == "local:Button" {
-      Some(ui_type("Button"))
-    } else {
-      None
-    }
-  })
+  let markup = @schema.ServiceContext::for_load(
+    context,
+    resolve_prefix=_ => None,
+    prefixes=() => [],
+    resolve_type=name => {
+      if name == "local:Button" {
+        Some(ui_type("Button"))
+      } else {
+        None
+      }
+    },
+  )
   guard context.lookup_markup_extension(ns, "Null") is Some(null_extension) else {
     fail("x:Null is missing")
   }

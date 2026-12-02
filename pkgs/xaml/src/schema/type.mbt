@@ -11,15 +11,9 @@ pub type ItemAdder = (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise
 pub type EntryAdder = (@nodes.XamlObject, @nodes.XamlValue, @nodes.XamlValue) -> Unit raise
 
 ///|
-/// What a markup extension can ask of the writer that evaluates it.
-pub struct MarkupContext {
-  /// Resolve a qualified type name such as `local:Button` with the namespace declarations in scope.
-  resolve_type : (String) -> @nodes.XamlTypeName?
-}
-
-///|
-/// Evaluates a markup extension object to the value that it stands for.
-pub type ValueProvider = (@nodes.XamlObject, MarkupContext) -> @nodes.XamlValue raise
+/// Evaluates a markup extension object to the value that it stands for, with the services of the
+/// load (design D14).
+pub type ValueProvider = (@nodes.XamlObject, ServiceContext) -> @nodes.XamlValue raise
 
 ///|
 /// A registered XAML type. Its member table includes the members that it inherits.
@@ -334,11 +328,4 @@ pub fn XamlTypeDefinition::markup_extension(
   self.provide_value = Some(provide_value)
   self.positional_parameters = positional
   self
-}
-
-///|
-pub fn MarkupContext::new(
-  resolve_type~ : (String) -> @nodes.XamlTypeName?,
-) -> MarkupContext {
-  { resolve_type, }
 }

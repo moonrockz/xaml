@@ -159,7 +159,10 @@ fn builtin_types() -> Array[XamlTypeDefinition] {
         guard state.type_name is Some(text) else {
           raise ValueError("x:Type needs a type name")
         }
-        guard (context.resolve_type)(text) is Some(name) else {
+        guard context.resolve_type is Some(resolve_type) else {
+          raise ValueError("x:Type needs a type resolver to resolve \{text}")
+        }
+        guard resolve_type(text) is Some(name) else {
           raise ValueError("x:Type cannot resolve the type \{text}")
         }
         type_value(name)

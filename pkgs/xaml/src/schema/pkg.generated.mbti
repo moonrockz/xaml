@@ -103,10 +103,24 @@ pub(all) suberror ValueError {
 }
 
 // Types and methods
-pub struct MarkupContext {
-  resolve_type : (String) -> @nodes.XamlTypeName?
+pub struct NameResolver {
+  // private fields
 }
-pub fn MarkupContext::new(resolve_type~ : (String) -> @nodes.XamlTypeName?) -> Self
+pub fn NameResolver::fixup_token(Self, ArrayView[String], can_assign_directly? : Bool) -> @nodes.XamlObject?
+pub fn NameResolver::new(resolve~ : (String) -> ResolvedName?, fixup_token~ : (ReadOnlyArray[String], Bool) -> @nodes.XamlObject?) -> Self
+pub fn NameResolver::resolve(Self, String) -> ResolvedName?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NamespaceDeclaration {
+  prefix : String
+  namespace_uri : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResolvedName {
+  value : @nodes.XamlObject
+  fully_initialized : Bool
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SchemaConflict {
@@ -154,6 +168,24 @@ pub fn SchemaContextBuilder::add_preferred_prefix(Self, String, String) -> Self
 pub fn SchemaContextBuilder::add_type(Self, XamlTypeDefinition) -> Self
 pub fn SchemaContextBuilder::build(Self) -> SchemaContext raise SchemaError
 pub fn SchemaContextBuilder::new() -> Self
+
+pub struct ServiceContext {
+  schema_context : SchemaContext
+  target_object : @nodes.XamlObject?
+  target_member : XamlMember?
+  root_object : @nodes.XamlObject?
+  resolve_type : ((String) -> @nodes.XamlTypeName?)?
+  resolve_prefix : ((String) -> String?)?
+  prefixes : (() -> ReadOnlyArray[NamespaceDeclaration])?
+  name_resolver : NameResolver?
+  parents : ReadOnlyArray[@nodes.XamlObject]
+  base_uri : XamlUri?
+  lookup_prefix : ((String) -> String)?
+  name_provider : ((@nodes.XamlObject) -> String)?
+}
+pub fn ServiceContext::for_load(SchemaContext, resolve_prefix~ : (String) -> String?, prefixes~ : () -> ReadOnlyArray[NamespaceDeclaration], resolve_type? : (String) -> @nodes.XamlTypeName?, target_object? : @nodes.XamlObject, target_member? : XamlMember, root_object? : @nodes.XamlObject, name_resolver? : NameResolver, parents? : ArrayView[@nodes.XamlObject], base_uri? : XamlUri) -> Self
+pub fn ServiceContext::for_save(SchemaContext, lookup_prefix~ : (String) -> String, name_provider~ : (@nodes.XamlObject) -> String) -> Self
+pub fn ServiceContext::new(SchemaContext) -> Self
 
 pub struct XamlArray {
   item_type : @nodes.XamlTypeName
@@ -226,7 +258,7 @@ pub fn XamlType::is_dictionary(Self) -> Bool
 pub fn XamlType::is_markup_extension(Self) -> Bool
 pub fn XamlType::item_adder(Self) -> ((@nodes.XamlObject, @nodes.XamlValue) -> Unit raise)?
 pub fn XamlType::members(Self) -> Iter[XamlMember]
-pub fn XamlType::value_provider(Self) -> ((@nodes.XamlObject, MarkupContext) -> @nodes.XamlValue raise)?
+pub fn XamlType::value_provider(Self) -> ((@nodes.XamlObject, ServiceContext) -> @nodes.XamlValue raise)?
 
 pub struct XamlTypeDefinition {
   // private fields
@@ -239,7 +271,7 @@ pub fn XamlTypeDefinition::clr_namespace(Self, String, String) -> Self
 pub fn XamlTypeDefinition::collection(Self, (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise) -> Self
 pub fn XamlTypeDefinition::content_property(Self, String) -> Self
 pub fn XamlTypeDefinition::dictionary(Self, (@nodes.XamlObject, @nodes.XamlValue, @nodes.XamlValue) -> Unit raise) -> Self
-pub fn XamlTypeDefinition::markup_extension(Self, (@nodes.XamlObject, MarkupContext) -> @nodes.XamlValue raise, positional? : Array[String]) -> Self
+pub fn XamlTypeDefinition::markup_extension(Self, (@nodes.XamlObject, ServiceContext) -> @nodes.XamlValue raise, positional? : Array[String]) -> Self
 pub fn XamlTypeDefinition::new(String, String, type_parameters? : Array[String], base_type? : @nodes.XamlTypeName, content_property? : String, factory? : () -> @nodes.XamlObject raise, converter? : (String) -> @nodes.XamlValue raise) -> Self
 pub fn XamlTypeDefinition::new_clr(String, String, String, type_parameters? : Array[String], base_type? : @nodes.XamlTypeName, content_property? : String, factory? : () -> @nodes.XamlObject raise, converter? : (String) -> @nodes.XamlValue raise) -> Self
 pub fn XamlTypeDefinition::type_name(Self) -> @nodes.XamlTypeName
@@ -268,6 +300,6 @@ pub type ObjectFactory = () -> @nodes.XamlObject raise
 
 pub type ValueConverter = (String) -> @nodes.XamlValue raise
 
-pub type ValueProvider = (@nodes.XamlObject, MarkupContext) -> @nodes.XamlValue raise
+pub type ValueProvider = (@nodes.XamlObject, ServiceContext) -> @nodes.XamlValue raise
 
 // Traits
