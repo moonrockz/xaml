@@ -20,6 +20,8 @@ pub fn as_decimal(@nodes.XamlValue) -> XamlDecimal?
 
 pub fn as_enum_value(@nodes.XamlValue) -> XamlEnumValue?
 
+pub fn as_name_scope(@nodes.XamlValue) -> NameScope?
+
 pub fn as_time_span(@nodes.XamlValue) -> XamlTimeSpan?
 
 pub fn as_type_name(@nodes.XamlValue) -> @nodes.XamlTypeName?
@@ -69,6 +71,10 @@ pub let int64_type : @nodes.XamlTypeName
 pub let member_definition_type : @nodes.XamlTypeName
 
 pub let moonrockz_namespace : String
+
+pub let name_scope_type : @nodes.XamlTypeName
+
+pub fn name_scope_value(NameScope) -> @nodes.XamlValue
 
 pub fn normalize_clr_namespace(String, local_scope? : String) -> String raise NamespaceError
 
@@ -209,12 +215,19 @@ pub(all) struct InstanceDescriptor {
 pub struct NameResolver {
   // private fields
 }
-pub fn NameResolver::fixup_token(Self, ArrayView[String], can_assign_directly? : Bool) -> @nodes.XamlObject?
-pub fn NameResolver::new(resolve~ : (String) -> ResolvedName?, fixup_token~ : (ReadOnlyArray[String], Bool) -> @nodes.XamlObject?) -> Self
-pub fn NameResolver::resolve(Self, String) -> ResolvedName?
+pub fn NameResolver::fixup_token(Self, ArrayView[String], can_assign_directly? : Bool) -> @nodes.XamlObject? raise
+pub fn NameResolver::new(resolve~ : (String) -> ResolvedName? raise, fixup_token~ : (ReadOnlyArray[String], Bool) -> @nodes.XamlObject? raise) -> Self
+pub fn NameResolver::resolve(Self, String) -> ResolvedName? raise
+
+pub struct NameScope {
+  // private fields
+}
+pub fn NameScope::find(Self, String) -> @nodes.XamlValue?
+pub fn NameScope::new() -> Self
+pub fn NameScope::register(Self, String, @nodes.XamlValue) -> Unit raise ValueError
 
 pub(all) enum NameScopeAccess {
-  Operations(lookup~ : (@nodes.XamlObject, String) -> @nodes.XamlObject? raise, register~ : (@nodes.XamlObject, String, @nodes.XamlObject) -> Unit raise)
+  Operations(lookup~ : (@nodes.XamlObject, String) -> @nodes.XamlValue? raise, register~ : (@nodes.XamlObject, String, @nodes.XamlValue) -> Unit raise)
   Property(XamlMember)
 }
 
@@ -226,7 +239,7 @@ pub(all) struct NamespaceDeclaration {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ResolvedName {
-  value : @nodes.XamlObject
+  value : @nodes.XamlValue
   fully_initialized : Bool
 }
 
@@ -540,7 +553,7 @@ pub fn XamlTypeDefinition::initialization(Self, begin~ : (@nodes.XamlObject) -> 
 pub fn XamlTypeDefinition::instance_descriptor(Self, (@nodes.XamlObject) -> InstanceDescriptor raise) -> Self
 pub fn XamlTypeDefinition::item_enumerator(Self, (@nodes.XamlObject) -> ReadOnlyArray[@nodes.XamlValue] raise) -> Self
 pub fn XamlTypeDefinition::markup_extension(Self, (@nodes.XamlObject, ServiceContext) -> @nodes.XamlValue raise) -> Self
-pub fn XamlTypeDefinition::name_scope(Self, lookup~ : (@nodes.XamlObject, String) -> @nodes.XamlObject? raise, register~ : (@nodes.XamlObject, String, @nodes.XamlObject) -> Unit raise) -> Self
+pub fn XamlTypeDefinition::name_scope(Self, lookup~ : (@nodes.XamlObject, String) -> @nodes.XamlValue? raise, register~ : (@nodes.XamlObject, String, @nodes.XamlValue) -> Unit raise) -> Self
 pub fn XamlTypeDefinition::name_scope_property(Self, String, attached_owner? : @nodes.XamlTypeName) -> Self
 pub fn XamlTypeDefinition::new(String, String, type_parameters? : Array[String], base_type? : @nodes.XamlTypeName, content_property? : String, type_converter? : TypeConverter) -> Self
 pub fn XamlTypeDefinition::new_clr(String, String, String, type_parameters? : Array[String], base_type? : @nodes.XamlTypeName, content_property? : String, type_converter? : TypeConverter) -> Self
@@ -586,9 +599,9 @@ pub type MemberGetter = (@nodes.XamlObject) -> @nodes.XamlValue raise
 
 pub type MemberSetter = (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise
 
-pub type NameScopeLookup = (@nodes.XamlObject, String) -> @nodes.XamlObject? raise
+pub type NameScopeLookup = (@nodes.XamlObject, String) -> @nodes.XamlValue? raise
 
-pub type NameScopeRegister = (@nodes.XamlObject, String, @nodes.XamlObject) -> Unit raise
+pub type NameScopeRegister = (@nodes.XamlObject, String, @nodes.XamlValue) -> Unit raise
 
 pub type ParseFunction = (String) -> @nodes.XamlValue raise
 

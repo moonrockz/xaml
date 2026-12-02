@@ -86,28 +86,21 @@ fn[T] designated(
 
 ///|
 /// Looks up a name in the instance name scope of an object (.NET `INameScope.FindName`).
-pub type NameScopeLookup = (@nodes.XamlObject, String) -> @nodes.XamlObject? raise
+pub type NameScopeLookup = (@nodes.XamlObject, String) -> @nodes.XamlValue? raise
 
 ///|
-/// Registers an object under a name in the instance name scope of an object (.NET
+/// Registers a value under a name in the instance name scope of an object (.NET
 /// `INameScope.RegisterName`). It raises when the scope does not accept the name.
-pub type NameScopeRegister = (@nodes.XamlObject, String, @nodes.XamlObject) -> Unit raise
+pub type NameScopeRegister = (@nodes.XamlObject, String, @nodes.XamlValue) -> Unit raise
 
 ///|
 /// How a type gives access to its instance name scope (design D15).
 pub(all) enum NameScopeAccess {
   /// Lookup and register operations on the instance, as a type that implements .NET `INameScope`.
   Operations(lookup~ : NameScopeLookup, register~ : NameScopeRegister)
-  /// The instance or attached member that holds the scope, as .NET `NameScopePropertyAttribute`.
+  /// The instance or attached member that holds the scope of a root object, as .NET
+  /// `NameScopePropertyAttribute`.
   Property(XamlMember)
-}
-
-///|
-/// A name-scope registration of a type definition.
-priv enum NameScopeDefinition {
-  Operations(NameScopeLookup, NameScopeRegister)
-  /// A member of the type, or the attached member of the owner type.
-  Property(String, @nodes.XamlTypeName?)
 }
 
 ///|
@@ -190,20 +183,20 @@ pub fn XamlTypeDefinition::name_scope(
   lookup~ : NameScopeLookup,
   register~ : NameScopeRegister,
 ) -> XamlTypeDefinition {
-  self.name_scope = Some(Operations(lookup, register))
+  self.name_scope = Some((lookup, register))
   self
 }
 
 ///|
-/// Name the member that holds the name scope of objects of the type, as .NET
+/// Name the member that holds the name scope of an object of the type at the root of a document, as .NET
 /// `NameScopePropertyAttribute`: a member of the type, or with `attached_owner` the attached member
-/// `name` of that type (design D15). It replaces a registration of `name_scope`.
+/// `name` of that type (design D15). Scope operations, also inherited ones, take precedence over it.
 pub fn XamlTypeDefinition::name_scope_property(
   self : XamlTypeDefinition,
   name : String,
   attached_owner? : @nodes.XamlTypeName,
 ) -> XamlTypeDefinition {
-  self.name_scope = Some(Property(name, attached_owner))
+  self.name_scope_property = Some((name, attached_owner))
   self
 }
 
@@ -241,14 +234,15 @@ pub fn XamlType::is_usable_during_initialization(self : XamlType) -> Bool {
 }
 
 ///|
-/// Whether objects of the type have their own name scope: the type or a base type registers
-/// name-scope operations or a name-scope property.
+/// Whether objects of the type are name scopes: the type or a base type registers name-scope operations, as
+/// System.Xaml `XamlType.IsNameScope`. A name-scope property alone does not make them one.
 pub fn XamlType::is_name_scope(self : XamlType) -> Bool {
-  self.name_scope is Some(_)
+  self.name_scope is Some(Operations(_))
 }
 
 ///|
-/// How objects of the type give access to their name scope, adapted to the type's key.
+/// How objects of the type give access to their name scope, adapted to the type's key: the nearest operations
+/// of the base chain, else the nearest name-scope property.
 pub fn XamlType::name_scope(self : XamlType) -> NameScopeAccess? {
   match self.name_scope {
     Some(Operations(lookup, register)) => Some(Operations(lookup~, register~))

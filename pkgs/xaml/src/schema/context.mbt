@@ -968,9 +968,26 @@ pub fn SchemaContextBuilder::build(
         conflicts.push(UsableDuringInitializationOnMarkupExtension(name))
       }
     }
+    let property_scope : NameScopeSource? = match
+      nearest(inherited, d => d.name_scope_property) {
+      Some(((member_name, None), index)) =>
+        if members.contains(member_name) {
+          Some(Member(member_name))
+        } else {
+          if index == 0 {
+            conflicts.push(UnknownMember(name, member_name))
+          }
+          None
+        }
+      Some(((member_name, Some(owner)), index)) => {
+        scope_properties.push((key, member_name, canonical(owner), index == 0))
+        None
+      }
+      None => None
+    }
     let name_scope : NameScopeSource? = match
       nearest(inherited, d => d.name_scope) {
-      Some((Operations(lookup, register), index)) =>
+      Some(((lookup, register), index)) =>
         match adapter(index, "name scope") {
           Some(adapt) =>
             Some(
@@ -982,20 +999,7 @@ pub fn SchemaContextBuilder::build(
             )
           None => Some(Operations(lookup, register))
         }
-      Some((Property(member_name, None), index)) =>
-        if members.contains(member_name) {
-          Some(Member(member_name))
-        } else {
-          if index == 0 {
-            conflicts.push(UnknownMember(name, member_name))
-          }
-          None
-        }
-      Some((Property(member_name, Some(owner)), index)) => {
-        scope_properties.push((key, member_name, canonical(owner), index == 0))
-        None
-      }
-      None => None
+      None => property_scope
     }
     types[key] = {
       name,
@@ -1056,7 +1060,10 @@ pub fn SchemaContextBuilder::build(
       .get(definition_key(owner))
       .bind(k => types.get(k))
       .bind(o => o.attached.get(member_name)) {
-      Some(m) => types[key] = { ..t, name_scope: Some(Attached(m)), }
+      Some(m) =>
+        if t.name_scope is None {
+          types[key] = { ..t, name_scope: Some(Attached(m)), }
+        }
       None =>
         if declared {
           conflicts.push(UnknownAttachedMember(t.name, member_name, owner~))

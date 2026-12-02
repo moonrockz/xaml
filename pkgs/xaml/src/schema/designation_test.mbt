@@ -256,7 +256,7 @@ test "usable during initialization on a markup extension" {
 ///|
 /// A name scope: a map from names to objects.
 priv struct ScopeState {
-  names : Map[String, @nodes.XamlObject]
+  names : Map[String, @nodes.XamlValue]
 }
 
 ///|
@@ -298,9 +298,13 @@ test "name scope from a base type" {
   }
   let state = { names: Map([]), }
   let handle = scope_key.wrap(ui_type("Page"), state)
-  let button = scope_key.wrap(ui_type("Button"), { names: Map([]), })
+  let button = @nodes.XamlValue::Object(
+    scope_key.wrap(ui_type("Button"), { names: Map([]), }),
+  )
   register(handle, "ok", button)
+  register(handle, "count", Int(5))
   assert_eq(lookup(handle, "ok"), Some(button))
+  assert_eq(lookup(handle, "count"), Some(Int(5)))
   assert_eq(lookup(handle, "cancel"), None)
   let plain = context.get_type(ui_type("Button")).unwrap()
   assert_false(plain.is_name_scope())
@@ -361,7 +365,7 @@ test "name-scope property" {
     )
     .build()
   let window = context.get_type(ui_type("Window")).unwrap()
-  assert_true(window.is_name_scope())
+  assert_false(window.is_name_scope())
   guard window.name_scope() is Some(Property(scope)) else {
     fail("Window has no name-scope property")
   }
@@ -380,6 +384,73 @@ test "name-scope property" {
     Attached(owner=ui_type("NameScope"), name="NameScope"),
   )
   assert_eq(attached.default_value, Some(Int(7)))
+}
+
+///|
+test "scope operations before a name-scope property" {
+  let user_control = @schema.XamlTypeDefinition::new(ui, "UserControl").name_scope(
+    lookup=(_, _) => None,
+    register=(_, _, _) => (),
+  )
+  let names = @schema.XamlTypeDefinition::new(ui, "Names").add_attached_member(
+    "Scope",
+  )
+  let derived = name => {
+    @schema.XamlTypeDefinition::new(ui, name, base_type=ui_type("UserControl"))
+  }
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(user_control)
+    .add_type(names)
+    .add_type(derived("Page").add_member("Scope").name_scope_property("Scope"))
+    .add_type(
+      derived("Dialog").name_scope_property(
+        "Scope",
+        attached_owner=ui_type("Names"),
+      ),
+    )
+    .build()
+  for name in ["Page", "Dialog"] {
+    let type_ = context.get_type(ui_type(name)).unwrap()
+    assert_true(type_.is_name_scope())
+    assert_true(type_.name_scope() is Some(Operations(..)))
+  }
+}
+
+///|
+test "the built-in name scope" {
+  let context = @schema.SchemaContextBuilder::new().build()
+  let type_ = context.get_type(@schema.name_scope_type).unwrap()
+  guard type_.name_scope() is Some(Operations(lookup~, register~)) &&
+    type_.default_constructor() is Some(create) &&
+    create.invoke([], []) is Object(handle) &&
+    @schema.as_name_scope(Object(handle)) is Some(scope) else {
+    fail("NameScope is no name scope")
+  }
+  let button = scope_key.wrap(ui_type("Button"), { names: Map([]), })
+  register(handle, "ok", Object(button))
+  register(handle, "ok", Object(button))
+  register(handle, "n", Int(5))
+  assert_eq(lookup(handle, "ok"), Some(Object(button)))
+  assert_eq(scope.find("n"), Some(Int(5)))
+  assert_eq(scope.find("cancel"), None)
+  let expect_failure = (name : String, value : @nodes.XamlValue) => {
+    let message = try scope.register(name, value) catch {
+      ValueError(message) => message
+    } noraise {
+      _ => fail("registered \{name}")
+    }
+    assert_true(message.contains("\"\{name}\""))
+  }
+  let other = scope_key.wrap(ui_type("Button"), { names: Map([]), })
+  expect_failure("ok", Object(other))
+  // Two values are never the same object, also when they are equal.
+  expect_failure("n", Int(5))
+  let type_value = @schema.type_value(@schema.string_type)
+  scope.register("t", type_value)
+  expect_failure("t", type_value)
+  for name in ["", "1st"] {
+    expect_failure(name, Object(button))
+  }
 }
 
 ///|

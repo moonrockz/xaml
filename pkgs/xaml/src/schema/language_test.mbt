@@ -511,8 +511,8 @@ test "reference extension values" {
   let resolver = @schema.NameResolver::new(
     resolve=name => {
       match name {
-        "ok" => Some({ value: ok, fully_initialized: true, })
-        "busy" => Some({ value: ok, fully_initialized: false, })
+        "ok" => Some({ value: Object(ok), fully_initialized: true, })
+        "busy" => Some({ value: Object(ok), fully_initialized: false, })
         _ => None
       }
     },
@@ -532,11 +532,12 @@ test "reference extension values" {
     evaluate(context, reference, [("Name", String("later"))], services),
     Object(token),
   )
+  // A resolver gives an object that is not fully initialized only after the document ends.
   assert_eq(
     evaluate(context, reference, [("Name", String("busy"))], services),
-    Object(token),
+    Object(ok),
   )
-  assert_eq(requests, [(["later"], true), (["busy"], true)])
+  assert_eq(requests, [(["later"], true)])
   let empty = try
     evaluate(context, reference, [("Name", String(""))], services)
   catch {

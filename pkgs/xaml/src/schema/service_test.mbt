@@ -108,7 +108,7 @@ test "the name resolver gives objects, their state and fix-up tokens" {
   let resolver = @schema.NameResolver::new(
     resolve=name => {
       if name == "ok" {
-        Some({ value: ok, fully_initialized: false, })
+        Some({ value: Object(ok), fully_initialized: false, })
       } else {
         None
       }
@@ -120,7 +120,7 @@ test "the name resolver gives objects, their state and fix-up tokens" {
   )
   assert_eq(
     resolver.resolve("ok"),
-    Some({ value: ok, fully_initialized: false, }),
+    Some({ value: Object(ok), fully_initialized: false, }),
   )
   assert_eq(resolver.resolve("nobody"), None)
   assert_eq(resolver.fixup_token(["a", "b"]), Some(token))

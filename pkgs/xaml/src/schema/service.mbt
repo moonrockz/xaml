@@ -8,10 +8,10 @@ pub(all) struct NamespaceDeclaration {
 }
 
 ///|
-/// An object that a name resolver found, with whether its initialization has completed.
+/// An object or other value that a name resolver found, with whether its initialization has completed.
 #derive(Eq, Debug)
 pub(all) struct ResolvedName {
-  value : @nodes.XamlObject
+  value : @nodes.XamlValue
   fully_initialized : Bool
 }
 
@@ -20,28 +20,28 @@ pub(all) struct ResolvedName {
 /// with the initialization state, and fix-up tokens for names that are not available yet. It offers
 /// nothing else: no enumeration of names and no completion events.
 pub struct NameResolver {
-  priv lookup : (String) -> ResolvedName?
-  priv token : (ReadOnlyArray[String], Bool) -> @nodes.XamlObject?
+  priv lookup : (String) -> ResolvedName? raise
+  priv token : (ReadOnlyArray[String], Bool) -> @nodes.XamlObject? raise
 }
 
 ///|
-/// A name resolver over `resolve`, which finds a registered object by name, and `fixup_token`, which
+/// A name resolver over `resolve`, which finds a registered value by name, and `fixup_token`, which
 /// gives a token for the names and whether the token may be assigned directly, or `None` once token
-/// creation is disabled.
+/// creation is disabled. Both can raise, because the operations of a name scope can.
 pub fn NameResolver::new(
-  resolve~ : (String) -> ResolvedName?,
-  fixup_token~ : (ReadOnlyArray[String], Bool) -> @nodes.XamlObject?,
+  resolve~ : (String) -> ResolvedName? raise,
+  fixup_token~ : (ReadOnlyArray[String], Bool) -> @nodes.XamlObject? raise,
 ) -> NameResolver {
   { lookup: resolve, token: fixup_token, }
 }
 
 ///|
-/// The object registered as `name` in the scope chain of the request, with whether it is fully
-/// initialized.
+/// The value registered as `name` in the first scope of the request's scope chain that has the name. Until the
+/// document ends, only a fully initialized one is given. After that `fully_initialized` tells.
 pub fn NameResolver::resolve(
   self : NameResolver,
   name : String,
-) -> ResolvedName? {
+) -> ResolvedName? raise {
   (self.lookup)(name)
 }
 
@@ -53,7 +53,7 @@ pub fn NameResolver::fixup_token(
   self : NameResolver,
   names : ArrayView[String],
   can_assign_directly~ : Bool = false,
-) -> @nodes.XamlObject? {
+) -> @nodes.XamlObject? raise {
   (self.token)(ReadOnlyArray::from_array(names), can_assign_directly)
 }
 

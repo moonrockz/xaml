@@ -217,7 +217,9 @@ pub struct XamlTypeDefinition {
   priv mut whitespace_significant : Bool
   priv mut trim_whitespace : Bool
   priv mut usable_during_initialization : Bool?
-  priv mut name_scope : NameScopeDefinition?
+  priv mut name_scope : (NameScopeLookup, NameScopeRegister)?
+  /// A member of the type, or the attached member of the owner type.
+  priv mut name_scope_property : (String, @nodes.XamlTypeName?)?
   /// The short name of a built-in markup extension, such as `Type` for `TypeExtension`, which names
   /// the same type (F15).
   priv mut short_name : String?
@@ -279,6 +281,7 @@ pub fn XamlTypeDefinition::new(
     trim_whitespace: false,
     usable_during_initialization: None,
     name_scope: None,
+    name_scope_property: None,
     short_name: None,
     is_abstract: false,
     members: [],

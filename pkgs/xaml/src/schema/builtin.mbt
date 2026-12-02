@@ -36,7 +36,7 @@ pub let boolean_type : @nodes.XamlTypeName = xaml_type("Boolean")
 
 ///|
 /// `urn:moonrockz:xaml`, the namespace of the built-in types that are not XAML language types:
-/// `TypeValue`, `Array` and `ObjectList` (design D8, D12).
+/// `TypeValue`, `Array`, `ObjectList` and `NameScope` (design D8, D12, D15).
 pub let moonrockz_namespace : String = "urn:moonrockz:xaml"
 
 ///|
@@ -317,9 +317,8 @@ fn provide_array(
 }
 
 ///|
-/// `x:Reference`: the named object when the name resolver finds it fully initialized, else a fix-up
-/// token for the name that may be assigned directly, as System.Windows.Markup `Reference` (design
-/// D15).
+/// `x:Reference`: the named object when the name resolver gives it, else a fix-up token for the name that
+/// may be assigned directly, as System.Windows.Markup `Reference` (design D15).
 fn provide_reference(
   target : @nodes.XamlObject,
   context : ServiceContext,
@@ -331,8 +330,8 @@ fn provide_reference(
   guard context.name_resolver is Some(resolver) else {
     raise ValueError("x:Reference needs a name resolver to resolve \{name}")
   }
-  if resolver.resolve(name) is Some({ value, fully_initialized: true, }) {
-    return Object(value)
+  if resolver.resolve(name) is Some(found) {
+    return found.value
   }
   guard resolver.fixup_token([name], can_assign_directly=true) is Some(token) else {
     raise ValueError("x:Reference cannot resolve the name \{name}")
@@ -553,6 +552,7 @@ fn builtin_types() -> Array[XamlTypeDefinition] {
       item_type=object_type,
     )
     .item_enumerator(target => ReadOnlyArray::from_array(object_list_of(target))),
+    name_scope_definition(),
   ]
   types.append(builtin_extensions())
   // The primitives' built-in converters, and the built-in value serializer of `x:String`.
