@@ -318,6 +318,18 @@ fn expect_failure(
     None => fixture_context()
   }
   let writer = @writer.XamlTextWriter::new(context, mode~)
+  check_failure(writer, nodes, index, names)
+  assert_eq(writer.text(), None)
+}
+
+///|
+/// Check that `writer` fails at the node `index` of `nodes` for a reason with every text of `names`.
+fn[W : @nodes.XamlWriter] check_failure(
+  writer : W,
+  nodes : Array[@nodes.XamlNode],
+  index : Int32,
+  names : Array[String],
+) -> Unit raise {
   let span = (offset : Int32) => {
     let start : @nodes.SourcePosition = { line: 1, column: offset + 1, offset, }
     @nodes.SourceSpan::{
@@ -334,7 +346,7 @@ fn expect_failure(
   } catch {
     (error : @nodes.XamlWriteError) => error
   } noraise {
-    _ => fail("no error, but \{writer.text().unwrap_or("no document")}")
+    _ => fail("no error")
   }
   let (found, found_span) = match error {
     InvalidNode(index~, span~, ..) | UnbalancedStream(index~, span~, ..) =>
@@ -351,7 +363,6 @@ fn expect_failure(
     fail("node \{found} and not \{index}: \{message}")
   }
   assert_eq(found_span, Some(span(index)))
-  assert_eq(writer.text(), None)
 }
 
 ///|

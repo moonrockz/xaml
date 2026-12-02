@@ -113,6 +113,7 @@ pub fn Names::declared_namespace(Self, String) -> String
 pub fn Names::dotted_member(Self, NamedType, XmlName) -> NamedMember raise ReadError
 pub fn Names::named_argument(Self, NamedType, String, @nodes.SourceSpan) -> NamedMember raise ReadError
 pub fn Names::named_argument_of(Self, NamedType, XmlName) -> NamedMember raise ReadError
+pub fn Names::registered_type(Self, String) -> @nodes.XamlTypeName?
 pub fn Names::type_arguments(Self, XmlName, String, @nodes.SourceSpan) -> Array[@nodes.XamlTypeName] raise ReadError
 pub fn Names::type_in_braces(Self, String, @nodes.SourceSpan) -> NamedType raise ReadError
 pub fn Names::type_in_braces_of(Self, String, String, Array[@nodes.XamlTypeName], @nodes.SourceSpan) -> NamedType raise ReadError

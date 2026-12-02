@@ -18,6 +18,13 @@ pub(all) enum WriterMode {
   SystemXaml
 }
 
+pub struct XamlObjectWriter {
+  // private fields
+}
+pub fn XamlObjectWriter::new(@schema.SchemaContext) -> Self
+pub fn XamlObjectWriter::result(Self) -> @nodes.XamlValue?
+pub impl @nodes.XamlWriter for XamlObjectWriter
+
 pub struct XamlTextWriter {
   // private fields
 }

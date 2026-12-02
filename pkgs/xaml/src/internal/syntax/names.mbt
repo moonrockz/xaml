@@ -119,6 +119,24 @@ pub fn Names::type_of(
 }
 
 ///|
+/// The identity of the registered type that `text`, such as `prefix:Name(x:String)`, names outside braces,
+/// as System.Xaml `IXamlTypeResolver` gives it to converters and markup extensions.
+pub fn Names::registered_type(
+  self : Names,
+  text : String,
+) -> @nodes.XamlTypeName? {
+  // The errors have no place in a document, and this tells only that there are some.
+  let start : @nodes.SourcePosition = { line: 1, column: 1, offset: 0, }
+  let name = @nodes.XamlTypeName::parse(text, self.namespace_of) catch {
+    _ => return None
+  }
+  let identity = self.identity(name, { start, end: start, }) catch {
+    _ => return None
+  }
+  self.context.get_type(identity).map(found => found.name)
+}
+
+///|
 /// The type that `text` names in braces: `NameExtension` first. `span` is the range of an error.
 pub fn Names::type_in_braces(
   self : Names,

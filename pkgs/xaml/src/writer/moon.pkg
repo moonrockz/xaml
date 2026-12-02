@@ -1,6 +1,7 @@
-// XAML writers: the XAML text writer. It writes the XML itself, because the writer of `Milky2018/xml`
-// cannot add declarations to a start tag that is written (design D5).
+// XAML writers: the XAML text writer and the object writer. The text writer writes the XML itself, because
+// the writer of `Milky2018/xml` cannot add declarations to a start tag that is written (design D5).
 import {
+  "moonbitlang/core/immut/sorted_map",
   "moonrockz/xaml/internal/syntax",
   "moonrockz/xaml/nodes",
   "moonrockz/xaml/schema",
