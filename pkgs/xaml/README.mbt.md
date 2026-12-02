@@ -33,8 +33,8 @@ Double, a UTF-16 `Char`, String, lists and object handles; NaN equals NaN. Reade
 that give the current node and its source span; writers take spans through `set_source_span`, and
 their errors carry the active span. `transfer` copies a reader to a writer, reports a reader that
 ends with open frames and closes the writer once; `close()` completes open members and objects. The
-validator applies the balance rules and a member cardinality rule: only collection directives and
-event members hold several values. Comparison, hashing and text of nested names and values use
+validator applies the balance rules and a member cardinality rule: only collection directives,
+`x:_UnknownContent`, event members and names that resolve to nothing hold several values. Comparison, hashing and text of nested names and values use
 explicit work stacks.
 
 **Types and members.** A type has one identity, its name in its preferred namespace, however many

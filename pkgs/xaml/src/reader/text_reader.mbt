@@ -782,7 +782,7 @@ let initialization_directive : @nodes.XamlMemberName = language_directive(
 
 ///|
 let unknown_content_directive : @nodes.XamlMemberName = language_directive(
-  "_UnknownContent",
+  @schema.directive_unknown_content,
 )
 
 ///|

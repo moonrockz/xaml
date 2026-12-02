@@ -52,6 +52,8 @@ pub let directive_positional_parameters : String
 
 pub let directive_uid : String
 
+pub let directive_unknown_content : String
+
 pub let double_type : @nodes.XamlTypeName
 
 pub fn enum_value(XamlEnumValue) -> @nodes.XamlValue

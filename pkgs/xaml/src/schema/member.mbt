@@ -145,12 +145,14 @@ pub fn XamlMember::paired_event(self : XamlMember) -> XamlMember? {
 
 ///|
 /// How many values, start objects and get objects the member holds in a node stream (design D8):
-/// several for collection directives and event members, whose adder receives every value, and at
-/// most one for every other member.
+/// several for collection directives, for `x:_UnknownContent` and for event members, whose adder
+/// receives every value, and at most one for every other member.
 pub fn XamlMember::value_cardinality(
   self : XamlMember,
 ) -> @nodes.ValueCardinality {
-  if self.is_collection_directive() || self.is_event() {
+  if self.is_collection_directive() ||
+    self.is_event() ||
+    (self.is_directive() && self.name == directive_unknown_content) {
     Several
   } else {
     AtMostOne

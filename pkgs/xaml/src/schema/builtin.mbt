@@ -112,6 +112,10 @@ pub let directive_positional_parameters : String = "_PositionalParameters"
 pub let directive_initialization : String = "_Initialization"
 
 ///|
+/// Content that no member of its object takes, in the order of the document.
+pub let directive_unknown_content : String = "_UnknownContent"
+
+///|
 pub let directive_arguments : String = "Arguments"
 
 ///|
@@ -625,7 +629,7 @@ fn builtin_directives() -> Array[XamlMember] {
     text(ns, directive_uid),
     XamlMember::directive(
       ns,
-      "_UnknownContent",
+      directive_unknown_content,
       value_type=object_type,
       allowed_locations=element_only,
     ),

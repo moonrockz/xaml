@@ -102,8 +102,8 @@ fn link_pairs(
 ///|
 /// The rule that a schema-backed writer applies to a start member (design D8, 2F17): the resolved
 /// member's name as its identity, so one member named through two owners is one member, with the
-/// member's value cardinality; a name that resolves to nothing is its own identity and holds at most
-/// one value. An `UnknownDirective` never resolves.
+/// member's value cardinality; a name that resolves to nothing is its own identity and holds several
+/// values, because a document can have them there. An `UnknownDirective` never resolves.
 pub fn SchemaContext::member_rule(
   self : SchemaContext,
   name : @nodes.XamlMemberName,
@@ -116,6 +116,6 @@ pub fn SchemaContext::member_rule(
   }
   match resolved {
     Some(m) => { identity: m.member_name(), values: m.value_cardinality(), }
-    None => { identity: name, values: AtMostOne, }
+    None => { identity: name, values: Several, }
   }
 }

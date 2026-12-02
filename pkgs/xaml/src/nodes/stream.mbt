@@ -154,10 +154,10 @@ pub fn XamlWriteError::message(self : XamlWriteError) -> String {
 /// How many values, start objects and get objects a member holds.
 #derive(Eq, Debug)
 pub(all) enum ValueCardinality {
-  /// Every property and attached member, collection-typed ones included, and every directive that
-  /// is not a collection directive.
+  /// Every property and attached member, collection-typed ones included, and every other directive.
   AtMostOne
-  /// Collection directives, such as `x:_Items`, and event members.
+  /// Collection directives, such as `x:_Items`, `x:_UnknownContent`, event members and names that
+  /// resolve to nothing.
   Several
 }
 

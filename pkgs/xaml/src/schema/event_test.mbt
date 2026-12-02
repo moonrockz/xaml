@@ -394,20 +394,21 @@ test "member cardinality rule" {
     values: Several,
   })
   let x = @nodes.xaml_language_namespace
-  for name in ["_Items", "_PositionalParameters", "Arguments"] {
+  for
+    name in ["_Items", "_PositionalParameters", "_UnknownContent", "Arguments"] {
     assert_eq(rule(Directive(namespace_uri=x, name~)).values, Several)
   }
   assert_eq(rule(Directive(namespace_uri=x, name="Key")).values, AtMostOne)
-  // A name that resolves to nothing is its own identity.
+  // A name that resolves to nothing is its own identity and holds what the document has there.
   let unknown : @nodes.XamlMemberName = Member(owner=button, name="Colour")
-  assert_eq(rule(unknown), { identity: unknown, values: AtMostOne, })
+  assert_eq(rule(unknown), { identity: unknown, values: Several, })
   let unknown_directive : @nodes.XamlMemberName = UnknownDirective(
     namespace_uri=x,
     name="Members",
   )
   assert_eq(rule(unknown_directive), {
     identity: unknown_directive,
-    values: AtMostOne,
+    values: Several,
   })
   // The validator with the rule accepts two values in an event member and rejects them in Width.
   let validate = (member_name : String) => {
