@@ -78,7 +78,7 @@ pub fn PropertyInfo::set_value(
 ) -> Unit raise {
   self.check_object(object)
   self.check_key(None)
-  object.update(self, Set(value))
+  object.change(self, Set(value))
 }
 
 ///|
@@ -90,7 +90,7 @@ pub fn PropertyInfo::set_current_value(
 ) -> Unit raise {
   self.check_object(object)
   self.check_key(None)
-  object.update(self, SetCurrent(value))
+  object.change(self, SetCurrent(value))
 }
 
 ///|
@@ -101,7 +101,7 @@ pub fn PropertyInfo::clear_value(
 ) -> Unit raise {
   self.check_object(object)
   self.check_key(None)
-  object.update(self, Clear)
+  object.change(self, Clear)
 }
 
 ///|
@@ -114,7 +114,7 @@ pub fn PropertyInfo::set_with_key(
 ) -> Unit raise {
   self.check_object(object)
   self.check_key(Some(key))
-  object.update(self, Set(value))
+  object.change(self, Set(value))
 }
 
 ///|
@@ -126,13 +126,13 @@ pub fn PropertyInfo::clear_with_key(
 ) -> Unit raise {
   self.check_object(object)
   self.check_key(Some(key))
-  object.update(self, Clear)
+  object.change(self, Clear)
 }
 
 ///|
-/// The effective value: the local value, or else the default value for the type of the object, then the current value
-/// instead when there is one, and then the result of the coercion. Every property of the registry has a value on every
-/// object.
+/// The effective value: the local value, or else the inherited value, or else the default value for the type of the object,
+/// then the current value instead when there is one, and then the result of the coercion. Every property of the registry has
+/// a value on every object.
 pub fn[T] DependencyObject::get_value(
   self : DependencyObject,
   property : DependencyProperty[T],
@@ -162,8 +162,9 @@ pub fn[T] DependencyObject::set_value(
 }
 
 ///|
-/// Change the effective value until the next `set_value` or `clear_value`. A control does this for its own changes, such as
-/// those by a click. An invalid value is an error and changes nothing.
+/// Change the effective value until the next `set_value` or `clear_value`, or until the object inherits another value and has
+/// no local value. A control does this for its own changes, such as those by a click. An invalid value is an error and changes
+/// nothing.
 pub fn[T] DependencyObject::set_current_value(
   self : DependencyObject,
   property : DependencyProperty[T],
@@ -173,7 +174,8 @@ pub fn[T] DependencyObject::set_current_value(
 }
 
 ///|
-/// Remove the local value and the current value. A default value that becomes effective again is not coerced.
+/// Remove the local value and the current value, so that the object inherits again. A default value that becomes effective is
+/// not coerced, and an inherited value is.
 pub fn[T] DependencyObject::clear_value(
   self : DependencyObject,
   property : DependencyProperty[T],
@@ -208,7 +210,7 @@ pub fn[T] DependencyObject::coerce_value(
   property : DependencyProperty[T],
 ) -> Unit raise {
   property.info.check_object(self)
-  self.update(property.info, Coerce)
+  self.change(property.info, Coerce)
 }
 
 ///|

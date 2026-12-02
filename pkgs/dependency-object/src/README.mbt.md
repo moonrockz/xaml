@@ -112,10 +112,8 @@ found by its name, and which objects use its metadata.
 | `default_value` | the value of objects on which nothing is set | that of the base type |
 | `coerce` | computes the effective value | that of the base type |
 | `changed` | runs after a change | that of the base type, which also runs, and first, when there is one |
-| `inherits` | whether objects use the value of their logical parent | that of the base type |
+| `inherits` | whether elements use the value of their ancestors, see [Inherited values](#inherited-values) | that of the base type |
 | `logical_content` | the element in a value, see [The logical tree](#the-logical-tree) | that of the base type |
-
-`inherits` is only stored for now.
 
 The metadata of `register` is for objects of the owner type and of the types that derive from it. The metadata of an
 attached property is for objects of every type. `override_metadata` gives a property metadata for one more type, and so does
@@ -172,7 +170,8 @@ for code that does not know the type. Both fail in the same cases.
 
 The effective value is the result of three steps:
 
-1. The **base value** is the local value, or else the default value for the type of the object.
+1. The **base value** is the local value, or else the [inherited value](#inherited-values), or else the default value for the
+   type of the object.
 2. The **current value** replaces it when there is one. A control uses a current value for its own changes, such as a check
    box that is clicked, because the next `set_value` or `clear_value` discards it. A current value that equals the base value
    is none.
@@ -198,7 +197,7 @@ test "a current value" {
 - `validate` checks each value that is set, also a current value that `coerce_value` sets again. It does not check the
   result of a coercion. A value that it rejects changes nothing.
 - A default value is not coerced when it is read or when `clear_value` brings it back. `coerce_value` coerces it, and the
-  result stays until the next operation.
+  result stays until the next operation. An inherited value is always coerced.
 
 ## Changes
 
@@ -385,6 +384,76 @@ stays, and it does not go on with the next step or the next element. So a `repla
 without a parent, and a `clear` can leave later elements linked that the collection does not have any more. A collection can
 add those again or remove them.
 
+## Inherited values
+
+A property with `inherits=true` in its metadata goes down the logical tree. An element on which nothing is set uses the value
+of its ancestors, as with a font size.
+
+```mbt check
+///|
+let text_type : @dependency.OwnerType = try! @dependency.register_owner_type(
+  "TextElement",
+)
+
+///|
+let font_size : @dependency.DependencyProperty[Double] = try! @dependency.register_attached(
+  "FontSize",
+  text_type,
+  @dependency.double_key,
+  default_value=12.0,
+  metadata=@dependency.PropertyMetadata::new(inherits=true),
+)
+
+///|
+test "a font size for a panel and all that is in it" {
+  let panel = StackPanel::new()
+  let card = @dependency.DependencyObject::new(card_type)
+  let caption = @dependency.DependencyObject::new(element_type)
+  card.set_value(card_content, Some(caption))
+  panel.object.set_value(font_size, 20.0)
+  panel.children.add(card)
+  assert_eq(caption.get_value(font_size), 20.0)
+  assert_eq(caption.read_local_value(font_size), None)
+  card.set_value(font_size, 16.0)
+  assert_eq(caption.get_value(font_size), 16.0)
+  card.clear_value(font_size)
+  assert_eq(caption.get_value(font_size), 20.0)
+  panel.children.remove(card)
+  assert_eq(caption.get_value(font_size), 12.0)
+}
+```
+
+- An element inherits from the nearest ancestor on which the property inherits. What it gets is the effective value there, with
+  the current value and the coercion.
+- An ancestor gives no value when it has only its default value. The element then uses the default value of its own type. So a
+  button type with another default font size keeps it, until a font size is set above the button.
+- A current value over an inherited value stays until the element inherits another value, or until the next `set_value` or
+  `clear_value`.
+- The metadata for the type of each element decides whether the property inherits there. So register a property as attached
+  when it is for elements of unrelated types. One from `register` inherits on its owner type and the types that derive from it,
+  and on others with an override. Do not depend on what it does below an element of another type. WPF does not define that
+  either.
+- An element on whose type an override has `inherits=false` has only its own value and gives none. A later change of a value
+  above it still reaches the elements below it. An element that is added below it gets nothing, and neither do the elements
+  below it when it is added itself.
+
+### The order of the changes
+
+When the value that an element gives changes, the elements below it are evaluated one after the other: a child, then all that
+is below this child, then the next child. This does not go below an element with a local value. When an element gets another
+place, it is linked or unlinked first. Then the element and all that is below it are evaluated in the same order, also below
+local values, with all properties of one element before the next element.
+
+Each element stores its new value and notifies the change before the next one is evaluated. So a handler on the parent still
+sees the old values of the children. A handler can change values, and these changes are complete when it goes on. It can change
+the children of other elements, but not of one over whose children the evaluation goes at that moment.
+
+An error of a callback or a handler stops the evaluation. The elements that it did not reach keep the values that they had, until
+a later change of the value or of their place reaches them.
+
+An evaluation fails when it gets more than 4,096 levels deep, and the search for an ancestor ends after as many. So a tree with a
+loop gives an error and can be repaired.
+
 ## Value keys
 
 A `ValueKey[T]` stands for the type `T` at run time. It wraps a value as `AnyValue`, and only the same key gives the value
@@ -480,6 +549,16 @@ MoonBit forces these:
    `FrameworkContentElement`.
 9. **The logical children are a stored list.** In WPF a panel computes them from its collection, and so lists an element that was
    unlinked and still has its slot.
+
+One difference is a decision. **Each element stores the values that it inherits**, and notifies whenever one changes. In WPF an
+element without other values can read them from an ancestor. This shows in four cases:
+
+- When a local value equal to the default is set above an element, the elements below that element get it too, and notify when
+  their own default is another one. WPF stops at the first element whose value stays the same.
+- When an element with `inherits=false` is added to a parent with a value, the elements below it keep their values. In WPF they
+  read the new value in some cases, without a notification.
+- The elements that an evaluation did not reach because of an error keep their values. In WPF they can read the new value.
+- A current value over an inherited value stays. WPF loses it at once on an element that reads its values from an ancestor.
 
 These follow MAUI and Avalonia, which agree with each other and not with WPF:
 

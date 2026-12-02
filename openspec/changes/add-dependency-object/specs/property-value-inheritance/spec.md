@@ -62,11 +62,11 @@ its descendants; an attach walk SHALL drop the property there, as "Re-evaluation
 
 ### Requirement: Propagation of value changes
 
-A walk SHALL start when the value an element supplies changes, including when an entry starts or
-stops supplying it, even with an equal value. Descendants SHALL be re-evaluated depth-first in child
-order, and each whose stored value changes SHALL notify. The walk SHALL pass through elements with
-inheritance disabled and stop below an eligible element whose effective value and supplying status
-did not change. Failures follow "Order of tree edits"; `FlowDirection` re-coercion is out of scope.
+A walk SHALL start when an element supplies another value, gets a new source for it, or starts or
+stops supplying one, even when the value is equal. Descendants SHALL be re-evaluated depth-first in
+child order, and each whose stored value changes SHALL notify. The walk SHALL pass through elements
+with inheritance disabled and stop below an eligible element whose effective value and supplying
+status stay. Failures follow "Order of tree edits"; `FlowDirection` re-coercion is out of scope.
 
 #### Scenario: Notification order in a walk
 - **WHEN** `Root` has children `A` and `B`, `A` has child `A1`, none has a local `FontSize`, and `FontSize` is set to 20 on `Root`
@@ -83,6 +83,10 @@ did not change. Failures follow "Order of tree edits"; `FlowDirection` re-coerci
 #### Scenario: Eligible intermediate element at its default
 - **WHEN** `Button` overrides `FontSize` with default 14, `Root` has child `Middle`, a `Panel` with nothing stored, which has child `Leaf`, a `Button`, and `Root` sets a local `FontSize` of 12
 - **THEN** `Root` and `Middle` read 12 and notify nothing, and `Leaf` reads 12 and notifies one change from 14 to 12, because `Middle` starts supplying a stored inherited entry (Owner difference O1: WPF's walk stops at `Middle` and `Leaf` is not notified)
+
+#### Scenario: Equal local value is a new source
+- **WHEN** `Root` has `FontSize` 20, its child `A` inherits it, `A1` is `A`'s child and holds a current value of 16, and `A` sets a local `FontSize` of 20
+- **THEN** `A` notifies nothing, and `A1` notifies one change from 16 to 20, because the new source discards its current value
 
 ### Requirement: Equal inherited values do not notify
 

@@ -1,7 +1,10 @@
 ///|
 /// Where the base value of a property comes from.
+#derive(Eq)
 priv enum Source {
   Default
+  /// The nearest ancestor on which the property inherits.
+  Inherited
   Local
 }
 
@@ -25,6 +28,12 @@ priv struct StoredValue {
 }
 
 ///|
+/// Whether this is just the default value, so that the object does not supply it to the elements below it.
+fn StoredValue::is_default(self : StoredValue) -> Bool {
+  self is { source: Default, modifier: Unmodified, .. }
+}
+
+///|
 fn StoredValue::effective(self : StoredValue) -> AnyValue {
   match self.modifier {
     Unmodified => self.base
@@ -38,7 +47,7 @@ fn StoredValue::local_value(self : StoredValue) -> AnyValue? {
   match self {
     { modifier: Current(value), .. } => Some(value)
     { source: Local, base, .. } => Some(base)
-    { source: Default, .. } => None
+    { source: Default | Inherited, .. } => None
   }
 }
 
@@ -65,12 +74,12 @@ fn DependencyObject::stored(
 }
 
 ///|
-/// Store `value`, or store nothing when it is just the default value.
+/// Store `value`, or nothing when it is just the default value.
 fn DependencyObject::store(
   self : DependencyObject,
   value : StoredValue,
 ) -> Unit {
-  let keep = !(value is { source: Default, modifier: Unmodified, .. })
+  let keep = !value.is_default()
   let values = self.values
   // Most objects have few values that are set rarely, so the array has no room for more. An array with room would also hold
   // on to a removed value, and native and wasm would then not free an object that was its own value.
@@ -105,10 +114,28 @@ priv enum Change {
   SetCurrent(AnyValue)
   Clear
   Coerce
+  /// Take what the ancestors supply now.
+  Inherit
 }
 
 ///|
-/// Make `change`. All operations do this after their checks of the registry and of the key.
+/// Make `change`, and then pass the value on to the elements below. All operations do this after their checks of the registry
+/// and of the key.
+fn DependencyObject::change(
+  self : DependencyObject,
+  property : PropertyInfo,
+  change : Change,
+) -> Unit raise {
+  enter(() => "\{property}")
+  defer leave()
+  if self.update(property, change) {
+    self.walk(element => element.update(property, Inherit))
+  }
+}
+
+///|
+/// Make `change` on this object alone. This is the only function that changes a value. Returns whether it can change the values
+/// of the elements below.
 ///
 /// The steps and their order are those of `UpdateEffectiveValue` in WPF. The new value is stored after the coercion and
 /// before the comparison with the old value. An error of a callback keeps what is stored at that moment.
@@ -116,13 +143,15 @@ fn DependencyObject::update(
   self : DependencyObject,
   property : PropertyInfo,
   change : Change,
-) -> Unit raise {
-  enter(() => "\{property}")
-  defer leave()
+) -> Bool raise {
   let metadata = property.metadata(self.owner_type)
-  // To coerce a current value is to set it again, as in WPF.
-  let change = match (change, self.stored(property)) {
+  let stored = self.stored(property)
+  let change = match (change, stored) {
+    // To coerce a current value is to set it again, as in WPF.
     (Coerce, Some({ modifier: Current(value), .. })) => SetCurrent(value)
+    // The value passes through an element on which the property does not inherit.
+    (Inherit, _) if !metadata.inherits => return true
+    (Inherit, Some({ source: Local, .. })) => return false
     _ => change
   }
   if change is (Set(value) | SetCurrent(value)) {
@@ -135,17 +164,34 @@ fn DependencyObject::update(
     modifier: Unmodified,
   }
   let old = self.stored(property).unwrap_or(default_value)
+  let inherited = if metadata.inherits {
+    self.inherited(property)
+  } else {
+    None
+  }
   let new = match change {
     Set(value) => { ..old, source: Local, base: value, modifier: Unmodified, }
     SetCurrent(value) if !property.equal_values(value, old.base) =>
       { ..old, modifier: Current(value), }
     SetCurrent(_) | Coerce => { ..old, modifier: Unmodified, }
-    Clear => default_value
+    Clear | Inherit =>
+      match inherited {
+        Some(base) => { ..default_value, source: Inherited, base, }
+        None => default_value
+      }
   }
   let new = match metadata.coerce {
     Some(coerce) if !(change is Clear && new.source is Default) => {
       let value = new.effective()
       let coerced = coerce(self, value)
+      if metadata.inherits &&
+        new.source != Local &&
+        !property.same_supply(inherited, self.inherited(property)) {
+        // The coercion has changed what the object inherits, so `new` is out of date.
+        enter(() => "\{property}")
+        defer leave()
+        return self.update(property, change)
+      }
       if property.equal_values(coerced, value) {
         new
       } else {
@@ -155,9 +201,13 @@ fn DependencyObject::update(
     _ => new
   }
   self.store(new)
-  let old = old.effective()
-  let new = new.effective()
-  if !property.equal_values(old, new) {
-    self.notify(property, metadata, old, new)
+  let old_value = old.effective()
+  let new_value = new.effective()
+  let changed = !property.equal_values(old_value, new_value)
+  if changed {
+    self.notify(property, metadata, old_value, new_value)
   }
+  // As in WPF, another source of an equal value is a change for the elements below.
+  metadata.inherits &&
+  (changed || old.source != new.source || old.is_default() != new.is_default())
 }

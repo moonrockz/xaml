@@ -17,7 +17,7 @@ pub struct PropertyMetadata[T] {
 ///   It does not replace the one of the base type, which runs first.
 /// - `coerce` computes the effective value from the value that is set. It can read and change other properties of the
 ///   object. Its result is not validated.
-/// - `inherits` says that objects without a value use the value of their logical parent. This has no effect yet.
+/// - `inherits` says that elements on which nothing is set use the value of their logical ancestors.
 /// - `logical_content` gives the element in a value. It becomes a logical child of the object, before `changed` runs.
 pub fn[T] PropertyMetadata::new(
   default_value? : T,
@@ -99,6 +99,9 @@ fn[T] PropertyMetadata::merge(
 /// The metadata for objects of the type `owner`: that of the type, or of the nearest base type that has some, or else the
 /// default metadata.
 fn PropertyInfo::metadata(self : PropertyInfo, owner : OwnerType) -> Metadata {
+  if self.overrides.is_empty() {
+    return self.default_metadata
+  }
   owner
   .find_base(owner => self.overrides.get(owner))
   .unwrap_or(self.default_metadata)

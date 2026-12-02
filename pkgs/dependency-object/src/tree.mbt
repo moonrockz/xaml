@@ -319,9 +319,3 @@ fn DependencyObject::end_walk(self : DependencyObject) -> Unit {
     children.walks -= 1
   }
 }
-
-///|
-/// Go over the subtree after a change of its place.
-fn DependencyObject::inherit_subtree(self : DependencyObject) -> Unit raise {
-  self.walk(_ => true)
-}

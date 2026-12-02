@@ -45,6 +45,8 @@ fn text(value : @dependency.AnyValue) -> String {
     "\{value}"
   } else if @dependency.bool_key.unwrap(value) is Some(value) {
     "\{value}"
+  } else if @dependency.string_key.unwrap(value) is Some(value) {
+    @debug.to_string(value)
   } else {
     "?"
   }

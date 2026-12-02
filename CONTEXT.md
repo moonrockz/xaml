@@ -82,8 +82,12 @@ An identity, registered once per owner type, for a property that a dependency ob
 It has a name, an owner type, a value type and metadata.
 
 **Property metadata**:
-The default value, the change and coercion callbacks and the options of a dependency property for one owner type. Metadata
-for a derived type takes what it does not have from that of its base type.
+The default value, the change and coercion callbacks and the metadata options of a dependency property for one owner type.
+Metadata for a derived type takes what it does not have from that of its base type.
+
+**Metadata option**:
+A part of the property metadata that says how a property takes part in the logical tree: `inherits`, whether elements inherit
+its value, and `logical_content`, which element in its value is a logical child.
 
 **Property registry**:
 The set of owner types and dependency properties that can be used together. A process has a default one.
@@ -109,8 +113,13 @@ The run-time identity of a value type, which wraps a value as one of unknown typ
 The value that code or a document set on one dependency object for a dependency property.
 
 **Current value**:
-A value that replaces the local or default value until the next one is set or cleared, without being a new local value.
-A control uses it for changes of its own.
+A value that replaces the local, inherited or default value until the next one is set, cleared or inherited, without being a
+new local value. A control uses it for changes of its own.
+
+**Inherited value**:
+The effective value of the nearest logical ancestor on which the property inherits. An element without a local value uses it.
+An ancestor with only the default value gives none.
+_Avoid_: Ambient value
 
 **Effective value**:
 The value that a dependency object returns for a dependency property after value precedence,

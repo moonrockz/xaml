@@ -476,6 +476,23 @@ Owner, accepted 2026-12-01:
   js in debug builds has room for the fewest levels. 128 need less than a quarter of it without user code, and less than
   half of it with ten more calls in each level. `add-routed-events` adds the frames of a raise to a level, and can lower
   the limit when they need more than those ten calls.
+- The same measurement for edits of trees (tasks 6.1 and 6.2). In each level the handler of an element makes two new elements and
+  gives the next change of an inherited value to one of them: by `add_logical_child`, the `add` or the `replace` of a collection,
+  logical content, or a value set on the parent (`walk`). `user` is `add_logical_child` with ten more calls of closures.
+
+  | Target | `add_logical_child` | `add` | `replace` | content | `walk` | user |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | wasm, debug | 560 | 480 | 480 | 336 | 560 | 312 |
+  | wasm, release | 608 | 512 | 496 | 352 | 592 | 336 |
+  | wasm-gc, debug | 512 | 448 | 448 | 312 | 512 | 312 |
+  | wasm-gc, release | 544 | 480 | 464 | 320 | 528 | 320 |
+  | js, debug | 400 | 352 | 416 | 256 | 400 | 224 |
+  | js, release | 416 | 352 | 416 | 264 | 416 | 240 |
+  | native, debug | 480 | 400 | 400 | 280 | 448 | 240 |
+  | native, release | 1280 | 1184 | 1024 | 928 | 1280 | 704 |
+
+  A level of logical content is the largest, because a change of a value and an edit of the tree are in one level of the guard.
+  128 of them need half of the stack on js. So the limit stays, and has less to spare than the table above shows.
 - Object change handlers receive the object, the erased `PropertyInfo` and the old and new values as `AnyValue`.
   They are the change source that `add-property-paths` filters by property. They get the object, as the
   sender of WPF and Avalonia, because a handler that captures it makes a cycle (D4).
@@ -585,8 +602,10 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   change (a callback that changes a source value or the tree mid-walk) resolves its pending
   descendants against the latest committed source before writing their stored inherited values, so
   it never writes a value captured before the nested change. That includes a coercion callback that changes the source: when the
-  inherited base has changed while the coercion of an element ran, the nested walk has updated that element, and the outer walk
-  writes nothing to it. WPF writes and notifies the old value here. Descendants that a failed walk did not
+  inherited base has changed while the coercion of an element ran, the nested walk has updated that element, and the operation
+  starts again with the base of that moment, one level deeper in the guard. Nothing is notified twice then. WPF writes and
+  notifies the old value here. Call: the same holds for a clear, a coercion and a current value, when the base that they found
+  is out of date. Descendants that a failed walk did not
   reach keep their last stored values until a later walk reaches them or a tree edit re-evaluates
   them (Owner, 3D-OD1; difference O3 under "Owner differences from WPF").
 - Call: the logical children are a list through the elements, each of which has its neighbors, and the parent has the first, the
@@ -732,8 +751,8 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
 - Value change (review D4): an inheritance walk starts when the value an element supplies to its
   descendants changes, including when an entry starts or stops supplying it, even if the element's own
   effective value is unchanged (a local value equal to the default). Public change callbacks run only
-  when an effective value changes. Descendants are walked depth-first in child order with an explicit
-  stack (Call, AGENTS.md forbids recursion over input-controlled depth).
+  when an effective value changes. Descendants are walked depth-first in child order by the walk of D11, which has no
+  recursion.
 - Pruning of value-change walks (2D21). An ancestor's change passes through elements whose metadata
   disables inheritance: they neither take nor supply the value, and the walk continues to their
   children (WPF `OnInheritablePropertyChanged` returns true for a node that is not an inheritance node,
@@ -748,16 +767,22 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   WPF stops there and its descendants read the new value without notification (difference O1). A
   change of source at the origin starts the walk even when the origin's value is equal, as WPF
   notifies an inherited property whose base value source changed
-  (`wpfsrc/DependencyObject.cs:1519-1521`).
+  (`wpfsrc/DependencyObject.cs:1519-1521`). An element that the walk reaches counts as changed in the same way when the source of
+  its base changes.
 - Tree change (review D5, 2D22): an attach concerns the properties that the new parent supplies. A detach concerns the
   stored inherited values of the subtree whose source is outside it. The values of the former parent are not enough for that: below an
   element with inheritance disabled a value change has passed through, so a descendant can hold a value that its parent does not supply.
   After the link is committed, affected nodes are processed depth-first in child order and each element
   whose effective value differs notifies (WPF `TreeChangeInfo` and `TreeWalkHelper.InvalidateOnTreeChange`,
-  Avalonia `SetInheritanceParent`). The walk tracks per level the properties still being invalidated,
-  as WPF's `InheritablePropertiesStack` (`InvalidateTreeDependentProperties`, same file, 229-266): an element whose metadata
+  Avalonia `SetInheritanceParent`). An element whose metadata
   disables inheritance drops the property for its descendants, an unchanged effective value and
   supplying status ends it on that branch, and a changed coerced value counts as a new source.
+- Call: WPF keeps a list of the properties that are still invalidated for each level (`InheritablePropertiesStack`,
+  `InvalidateTreeDependentProperties`, same file, 229-266). Here each element is compared with what it inherits now, with the same
+  function for an attach and a detach. A stored inherited value that is not equal to that of its source is evaluated again. A
+  property without a base is evaluated when the direct parent supplies a value and the property inherits on the parent. So the
+  walk keeps no state, and a tree edit also repairs what an earlier failed walk did not reach. The properties that an element gets
+  at once are stored with one new array.
   Avalonia propagates without the metadata check and MAUI has no general rule, so they do not agree
   against WPF. Unlike value-change walks, an attach therefore does not carry a property through an
   element with inheritance disabled, and the descendants below it keep their stored values (Owner,
@@ -773,6 +798,22 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   README says so.
 - Notifications during a walk may change values, which nest (D9). They may not change the children of an element whose
   children a walk is iterating (D11).
+- Checked against WPF on .NET 10 (task 6.3): 3,000 random sequences of 40 operations on ten elements, with links, removals, moves by
+  logical content, values, current values, coercions, types with other coercions and handlers that change a second inherited
+  property. Effective values, local values, parents and notifications were equal after 119,815 of the steps that were
+  compared, and 12 sequences stopped being equal. These have three causes:
+  - WPF notified the same change of an element twice, when a handler changed the second property during a tree edit (3 sequences).
+  - WPF kept an inherited entry with the default value after the source was cleared. That entry then counted as a source, and
+    discarded the current value of an element that was added below it (6 sequences). Here such an entry goes away.
+  - An attach gave an element a new base and the coercion gave the same effective value as before. WPF evaluates the elements
+    below again, which shows only when one has a current value or a coercion that depends on something else (3 sequences). Here
+    the property ends on that branch, as "Re-evaluation on reparenting" says.
+- These were left out of that comparison. The elements are in the logical tree only, because a visual child uses its visual parent.
+  Each has a local value of a third inherited property, so that WPF stores its inherited values (O4). All types have the same
+  default, and no value is equal to it (O1). No type disables inheritance (O2), and no callback fails (O3). A handler does not
+  change the property whose walk is under way, because WPF then writes values from before that change (D11). The notifications
+  of a step were compared for each property. WPF starts a walk of its own below an element that coerces an inherited value, so the
+  order between two properties differs there from "all properties of one element first".
 - WPF's `FlowDirection` re-coercion on a tree change is out of scope (review D17).
 
 ## Outside the compatibility contract
@@ -897,13 +938,29 @@ them with the differences above.
   Without `release_host` the hosted leaf stays allocated on both, on native also after `moonbit_collect_cycles_for_testing`,
   because the host value is in a closure, which the cycle collection does not follow. The same holds for a handler
   that captures its object and for an object that is its own value, until `remove_change_handler` and `clear_value`.
-- Memory on linear wasm in release builds: an object with nothing stored needs 96 bytes, and one `Double` value about 220
-  bytes more, because an `AnyValue` is a closure.
+- Memory on linear wasm in release builds: an object with nothing stored needs 64 bytes, of which the links of the tree are 16. A
+  local `Double` value needs 112 bytes more, because an `AnyValue` is a closure. An inherited value needs 48 bytes, and 20 of them
+  need 752, because the elements share the `AnyValue`. The first child of an element needs 32 bytes. (The bytes
+  between two growths of the memory, divided by the number of objects. An earlier measurement gave more, with a cruder method.)
 - [Global default registry is shared state across tests] → Tests that register types create their own
   registry; README examples use the default.
-- [Inheritance walks on every tree change cost O(subtree × inheritable properties)] → Only properties
-  supplied by the former or destination ancestry are compared. A benchmark is not part of this
-  change.
+- [Inheritance walks on every tree change cost O(subtree × inheritable properties)] → Only the values that an element stores and
+  those that its parent supplies are compared. Building a deep tree from the leaves up walks over each subtree again, as in WPF.
+- Times in release builds on one machine, best of 7, in milliseconds. The properties are attached and have one metadata:
+
+  | Operation | js | wasm-gc | wasm | native |
+  | --- | --- | --- | --- | --- |
+  | add 10,000 children to a collection, nothing inherited | 1.4 | 1.3 | 4.0 | 4.2 |
+  | the same with 1 inherited property | 3.5 | 5.1 | 18 | 17 |
+  | the same with 20 inherited properties | 42 | 44 | 222 | 211 |
+  | build a tree of 10,000 from the root down, ten children each, 20 inherited | 44 | 43 | 205 | 221 |
+  | set an inherited value above 10,000 children | 0.9 | 0.9 | 4.2 | 5.1 |
+  | clear a collection of 10,000, nothing inherited | 0.2 | 0.2 | 1.9 | 2.1 |
+  | the same with 20 inherited properties | 32 | 22 | 136 | 130 |
+  | unlink a tree of 10,000 whose root has local values of the 20 properties | 10 | 13 | 81 | 80 |
+
+  So one inherited property costs about 1 µs for each element on the targets that count references. The search for the metadata
+  of a type took half of it, until a property without metadata for single types skipped that search.
 - [An error raised from a callback leaves committed state with partial notification] → Matches WPF.
   Documented with the notification order.
 - [Typed options need an argument per option kind] → New options are more optional arguments, not a breaking change.
