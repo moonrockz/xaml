@@ -343,6 +343,17 @@ fn XamlTextReader::start_object(
   let type_arguments = match type_argument_index {
     Some(index) => {
       let attribute = start.attributes.remove(index)
+      if start.attributes
+        .iter()
+        .find_first(other => other.name.is_type_arguments())
+        is Some(second) {
+        // The two XAML language namespaces are one, and nothing else can report the second list.
+        raise read_error(
+          "malformed-type-arguments",
+          "\{attribute.name.qualified()} and \{second.name.qualified()} are the same directive",
+          second.span,
+        )
+      }
       self.names.type_arguments(attribute.name, attribute.value, attribute.span)
     }
     None => []

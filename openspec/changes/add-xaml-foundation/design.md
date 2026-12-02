@@ -475,7 +475,10 @@ Consequences:
   and `http://schemas.microsoft.com/winfx/2009/xaml`. Owner, 2026-12-01 (F27): the two are fully
   equivalent, a MAUI-compatibility extension: System.Xaml's `XamlLanguage.XamlNamespaces` holds only
   the 2006 URI, and MAUI's `ParsePropertyName` accepts a subset of names under 2009 (deliberate
-  difference 17). When writing a directive the writer reuses an in-scope prefix whose URI resolves it
+  difference 17). One directive with the prefixes of both URIs on one element is a member set twice, which loading
+  reports. The two attributes have different expanded names, so XML allows them. `x:TypeArguments` is no member
+  in the node stream, so the reader reports the second one (Call). When writing a directive the writer
+  reuses an in-scope prefix whose URI resolves it
   to the same identity (F25). Directive attributes, `x:TypeArguments` and directives inside `{…}` use
   a non-empty prefix, because unprefixed attributes have no namespace (Namespaces in XML 1.0 §6.2):
   `x` for the XAML language namespace, else `p`, numbered `1`, `2`, … past prefixes used for other

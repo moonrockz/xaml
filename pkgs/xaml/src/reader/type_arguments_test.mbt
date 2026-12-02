@@ -139,3 +139,37 @@ test "a type argument without a default namespace" {
     }
   }
 }
+
+///|
+/// Declares the prefix `y` for the 2009 XAML language namespace.
+let x_2009 : String = "xmlns:y=\"http://schemas.microsoft.com/winfx/2009/xaml\""
+
+///|
+test "type arguments with the prefixes of both XAML language namespaces" {
+  let context = generic_context()
+  for names in [("x", "y"), ("y", "x")] {
+    let (first, second) = names
+    let repeated = "\{second}:TypeArguments=\"x:Int32\""
+    expect_error(
+      document(
+        "<local:List \{x_2009} \{first}:TypeArguments=\"x:String\" Capacity=\"1\" \{repeated}/>",
+      ),
+      "malformed-type-arguments",
+      repeated,
+      names=["\{first}:TypeArguments", "\{second}:TypeArguments"],
+      context~,
+    )
+  }
+}
+
+///|
+test "other directives with the prefixes of both XAML language namespaces" {
+  // Both are in the node stream, as every member that is set twice, and loading reports the second one.
+  for name in ["Name", "Key", "Uid", "FactoryMethod", "Shared"] {
+    let directive = "directive x:\{name}:"
+    assert_eq(
+      tree("<local:Brush \{x_2009} x:\{name}=\"a\" y:\{name}=\"b\"/>"),
+      "xmlns:y=http://schemas.microsoft.com/winfx/2009/xaml\nlocal:Brush\n  \{directive}\n    \"a\"\n  \{directive}\n    \"b\"",
+    )
+  }
+}

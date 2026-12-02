@@ -165,7 +165,7 @@ test "report an error" {
 | `undeclared-prefix` | A name has a prefix that is not declared |
 | `malformed-namespace` | A name is in a malformed `clr-namespace:` or `using:` namespace |
 | `ambiguous-type` | Several scopes register the type of a `using:` namespace |
-| `malformed-type-arguments` | The value of `x:TypeArguments` is not a list of type names |
+| `malformed-type-arguments` | The value of `x:TypeArguments` is not a list of type names, or an element has the directive with both XAML language namespaces |
 | `malformed-member-name` | Nothing follows the `.` of a dotted name |
 | `misplaced-attribute` | A property element or directive element has an attribute |
 | `misplaced-property-element` | A property element or directive element is not directly in an object element |

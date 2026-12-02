@@ -292,6 +292,15 @@ test "two spellings of one member" {
     ["Content"],
     "<Button.Content>",
   )
+  // The two XAML language namespaces are one.
+  for name in ["Name", "Uid", "FactoryMethod", "Shared"] {
+    expect_load_error(
+      context,
+      "<Button xmlns:y=\"http://schemas.microsoft.com/winfx/2009/xaml\" x:\{name}=\"a\" y:\{name}=\"b\"/>",
+      ["set twice", name],
+      "y:\{name}=\"b\"",
+    )
+  }
 }
 
 ///|

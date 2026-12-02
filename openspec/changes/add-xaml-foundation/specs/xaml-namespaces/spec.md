@@ -82,11 +82,20 @@ this SHALL NOT be a build error. `build()` SHALL reject an empty URI and an empt
 The XAML language namespace SHALL be reachable under `http://schemas.microsoft.com/winfx/2006/xaml`
 and `http://schemas.microsoft.com/winfx/2009/xaml` with full equivalence: one identity for each type
 and directive, 2006 preferred. This SHALL be a recorded MAUI-compatibility extension: System.Xaml knows
-only the 2006 URI, and MAUI accepts a subset of names under 2009 (Owner, 2026-12-01).
+only the 2006 URI, and MAUI accepts some names under 2009 (Owner, 2026-12-01). A directive with both URIs
+on one element SHALL be set twice; a second `x:TypeArguments` SHALL be a reader error.
 
 #### Scenario: 2009 namespace
 - **WHEN** `<Button xmlns="urn:ui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Name="ok" Tag="{x:Null}"><Button.Content><x:Int32>5</x:Int32></Button.Content></Button>` is read and `Button` is registered in `urn:ui` with `Tag` and `Content`
 - **THEN** the node stream names the directive `Name`, the extension `x:NullExtension` and the type `x:Int32` of the XAML language namespace with the 2006 URI, as it does for the 2006 declaration
+
+#### Scenario: Type arguments with both namespaces
+- **WHEN** `<local:List x:TypeArguments="x:String" y:TypeArguments="x:Int32"/>` is read, and `y` is declared for the 2009 URI
+- **THEN** the reader reports an error diagnostic that names both attributes and covers `y:TypeArguments="x:Int32"`, because the type name of the start object has the type arguments and can have them once
+
+#### Scenario: Other directive with both namespaces
+- **WHEN** `<Button x:Name="a" y:Name="b"/>` is read and loaded with the same declaration
+- **THEN** the node stream holds two start members `x:Name` without a reader diagnostic, and loading fails with a duplicate-member error that covers `y:Name="b"`
 
 #### Scenario: Round trip with only the 2009 namespace
 - **WHEN** the same document, which declares only the 2009 URI, is read, written and read again
