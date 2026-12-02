@@ -271,7 +271,8 @@ written as a start object of its runtime type with the text under `x:_Initializa
 
 If writing a member value or dictionary key as text would discard attached members set on the value,
 saving SHALL fail with an error that names the member or key and the attached member, as System.Xaml
-`ThrowIfPropertiesAreAttached` does.
+`ThrowIfPropertiesAreAttached` does. An object that is written as text, which no reference can stand for,
+and that its own attached members have again SHALL be an error that names its type.
 
 #### Scenario: Attached member on a converted value
 - **WHEN** the member `Origin` of a `Probe`, of type `Point`, holds a `Point` that converts to text and whose attached member store lists `Grid.Row` 1
@@ -280,6 +281,10 @@ saving SHALL fail with an error that names the member or key and the attached me
 #### Scenario: Attached member on an object with text
 - **WHEN** the `Tag` of a `Probe`, of type `x:Object`, holds the same `Point`
 - **THEN** `Tag` holds start object `Point` with the members `Grid.Row` with `"1"` and then `x:_Initialization`
+
+#### Scenario: Object with text in its own attached member
+- **WHEN** the `Tag` of a `Probe` holds a `Point` that converts to text and whose attached member `Grid.Extra` holds the `Point` itself, or another such `Point` that has the first one
+- **THEN** reading fails with an error that names `Point` and states that it has itself in an attached member
 
 ### Requirement: Default values
 

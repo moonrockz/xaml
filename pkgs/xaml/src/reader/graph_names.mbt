@@ -7,6 +7,8 @@ priv struct KnownObject {
   number : Int32
   /// Whether the object has a place in some name scope.
   mut is_placed : Bool
+  /// Whether the attached members of the text that the object is written as are being described.
+  mut is_open_text : Bool
 }
 
 ///|
@@ -34,7 +36,12 @@ fn IdentityTable::object_of(
       return Some(known)
     }
   }
-  let known = { handle, number: self.count, is_placed: false, }
+  let known = {
+    handle,
+    number: self.count,
+    is_placed: false,
+    is_open_text: false,
+  }
   bucket.push(known)
   self.count += 1
   Some(known)

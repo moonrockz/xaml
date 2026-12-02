@@ -190,7 +190,7 @@ fn GraphWalk::object_of(
         )
         if value is Object(handle) {
           self.give_requested_name(handle, index)
-          self.describe_attached({ index, handle, type_, })
+          self.describe_attached_to_text({ index, handle, type_, })
         }
         return index
       }
@@ -263,6 +263,30 @@ fn GraphWalk::object_with_members(
   let subject = { index, handle, type_, }
   self.describe_inside(index, [() => self.describe_object(subject)])
   index
+}
+
+///|
+/// Describe the attached members of an object that is written as text. It has no place that a reference can stand for,
+/// so that it must not come again in them. System.Xaml ends in a stack overflow.
+fn GraphWalk::describe_attached_to_text(
+  self : GraphWalk,
+  subject : Subject,
+) -> Unit raise SaveFailure {
+  let { handle, type_, .. } = subject
+  let definitions = self.attached_members(Object(handle))
+  if definitions.is_empty() {
+    return
+  }
+  if self.names.identities.object_of(handle) is Some(known) {
+    if known.is_open_text {
+      raise SaveFailure(
+        "an object of \{type_.name} is written as text and has itself in an attached member",
+      )
+    }
+    known.is_open_text = true
+    self.steps.push(() => known.is_open_text = false)
+  }
+  self.describe_members(subject, definitions, 0)
 }
 
 ///|

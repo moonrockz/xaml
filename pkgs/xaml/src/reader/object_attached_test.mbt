@@ -288,13 +288,68 @@ fn stored_point_context() -> @schema.SchemaContext raise {
       ("Tag", @schema.object_type),
     ]),
     saved_dictionary(ui_type("Places"), key=point_type()),
-    grid_type().add_attached_member(
+    grid_type()
+    .add_attached_member(
       "Row",
       value_type=@schema.int32_type,
       getter=stored_value("Row"),
       setter=store_value("Row"),
+    )
+    .add_attached_member(
+      "Extra",
+      value_type=@schema.object_type,
+      getter=stored_value("Extra"),
+      setter=store_value("Extra"),
     ),
   ])
+}
+
+///|
+test "object with text that its attached members have" {
+  let context = stored_point_context()
+  let extra = (value : @nodes.XamlValue, other : @nodes.XamlValue) => {
+    element(value).attached.push((attached_name("Extra"), other))
+  }
+  let expect_failure = (value : @nodes.XamlValue) => {
+    expect_unsaved(context, probe("Tag", value), ["Point", "itself"])
+  }
+  let own = point(1.0, 2.0)
+  extra(own, own)
+  expect_failure(own)
+  let (first, second) = (point(1.0, 2.0), point(3.0, 4.0))
+  extra(first, second)
+  extra(second, @nodes.XamlValue::list([Int(1), first]))
+  expect_failure(first)
+  // An object between them has a name.
+  let outer = point(1.0, 2.0)
+  let holder = probe("Tag", outer)
+  extra(outer, holder)
+  expect_saved_for_text(
+    context,
+    holder,
+    (
+      #|Probe
+      #|  directive x:Name:
+      #|    "__ReferenceID0"
+      #|  Probe.Tag:
+      #|    Point
+      #|      attached Grid.Extra:
+      #|        x:Reference
+      #|          directive x:_PositionalParameters:
+      #|            "__ReferenceID0"
+      #|      directive x:_Initialization:
+      #|        "1 2"
+    ),
+  )
+  // The same object in two places is written twice.
+  let shared = point(1.0, 2.0)
+  let twice = point(3.0, 4.0)
+  extra(twice, @nodes.XamlValue::list([shared, shared]))
+  assert_true(
+    @reader.XamlObjectReader::new(probe("Tag", twice), context)
+    .diagnostics()
+    .is_empty(),
+  )
 }
 
 ///|

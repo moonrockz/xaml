@@ -1203,6 +1203,8 @@ System.Xaml, WPF, MAUI and Avalonia use it. This replaces the implemented `Value
   the `x:Object` fallback emits `x:Type`; both keep generic arguments and the document's prefixes. If writing
   a member value or dictionary key as text would discard attached properties, saving fails and names
   them (`ThrowIfPropertiesAreAttached`).
+  An object that is written as text is not in the `ReferenceTable`, so that `XamlServices.Save` overflows the
+  stack when its attached properties have it again (checked with .NET 10). Here this is an error.
 - `XamlSetTypeConverterAttribute` interception is deferred (Owner, 2026-12-01, F53) with WPF styling
   and triggers, which are out of scope: `Setter`, `Trigger` and `Condition` carry it (dotnet/wpf
   `Setter.cs:15`, `Trigger.cs:15`, `Condition.cs:15`, 3F8). A framework preset change adds it.

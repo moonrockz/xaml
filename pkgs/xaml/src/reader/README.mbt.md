@@ -272,6 +272,7 @@ When the graph cannot be written, `read` gives no node, and `diagnostics` has on
 | Nothing constructs the object | No constructor without parameters, no descriptor and no constructor for the members that name parameters |
 | A descriptor does not fit | An unknown factory method, or the wrong number or type of arguments |
 | Text would lose something | An attached member on a value that becomes text |
+| An object never ends | An object that becomes text and has itself in an attached member |
 | A name does not work | A name that is no string, two objects with one name in a scope, or a reference that another object with that name would get |
 
 Some graphs are written and then fail to load, as in System.Xaml: an object that its own constructor arguments or
