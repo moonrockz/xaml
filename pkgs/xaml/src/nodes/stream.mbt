@@ -2,23 +2,41 @@
 /// A pull source of a XAML node stream, in the style of System.Xaml `XamlReader` (design D4).
 ///
 /// `read` advances to the next node and returns false at the end of the stream. Once it returns
-/// false it keeps returning false and the diagnostics no longer change. `node` is the current node:
-/// `None` before the first `read` and after the end.
+/// false it keeps returning false and the diagnostics no longer change. `node` is the current node
+/// and `source_span` its range in the source text, as System.Xaml `IXamlLineInfo` gives it: both are
+/// `None` before the first `read` and after the end, and a reader without line information keeps
+/// the default `source_span`, which is `None`. Spans are not part of node values.
 pub(open) trait XamlReader {
   fn read(Self) -> Bool
   fn node(Self) -> XamlNode?
   fn diagnostics(Self) -> ReadOnlyArray[Diagnostic]
+  fn source_span(Self) -> SourceSpan? = _
+}
+
+///|
+impl XamlReader with fn source_span(_self) {
+  None
 }
 
 ///|
 /// A sink for a XAML node stream, in the style of System.Xaml `XamlWriter`.
 ///
-/// `close` ends the stream. A writer reports an unbalanced stream from `write_node` as soon as a node
-/// cannot follow the nodes before it, and from `close` when objects or members are still open.
-/// A writer that reports an error produces no result, even when later nodes would balance the stream.
+/// `set_source_span` sets the range of the nodes that follow, as System.Xaml
+/// `IXamlLineInfoConsumer` does; `None` clears it, and errors carry the range active at the failing
+/// node. The default ignores spans. A writer reports an unbalanced stream from `write_node` as soon
+/// as a node cannot follow the nodes before it. `close` ends the stream: it completes the members
+/// and objects still open, innermost first, as System.Xaml `XamlObjectWriter` does when disposed
+/// (design D8). A writer that reports an error produces no result, even when later nodes would
+/// balance the stream.
 pub(open) trait XamlWriter {
   fn write_node(Self, XamlNode) -> Unit raise XamlWriteError
   fn close(Self) -> Unit raise XamlWriteError
+  fn set_source_span(Self, SourceSpan?) -> Unit = _
+}
+
+///|
+impl XamlWriter with fn set_source_span(_self, _span) {
+  ()
 }
 
 ///|
@@ -39,7 +57,9 @@ pub(all) enum UnbalancedReason {
   GetObjectAtRoot
   /// A node after the end of the root object.
   NodeAfterRoot
-  /// A namespace declaration that a start object or get object does not follow.
+  /// A namespace declaration directly inside an object, before a start member (design D8, F1).
+  NamespaceDeclarationInObject
+  /// A namespace declaration that a start object does not follow.
   DanglingNamespaceDeclaration
   /// A start member for a member that the current object already has.
   DuplicateMember
@@ -56,23 +76,40 @@ pub(all) enum UnbalancedReason {
 #derive(Eq, Debug)
 pub(all) suberror XamlWriteError {
   /// The stream is not balanced. `node` is the offending node and `index` its zero-based position
-  /// in the stream; at the end of the stream `node` is `None` and `index` is the node count.
+  /// in the stream; at the end of the stream `node` is `None` and `index` is the node count. `span`
+  /// is the source range active when the writer failed, if any.
   UnbalancedStream(
     reason~ : UnbalancedReason,
     node~ : XamlNode?,
-    index~ : Int32
+    index~ : Int32,
+    span~ : SourceSpan?
   )
-  /// The writer cannot use a node of a balanced stream, such as an unregistered member.
-  InvalidNode(node~ : XamlNode, index~ : Int32, message~ : String)
+  /// The writer cannot use a node of a balanced stream, such as an unregistered member. `span` is
+  /// the source range active when the writer failed, if any.
+  InvalidNode(
+    node~ : XamlNode,
+    index~ : Int32,
+    message~ : String,
+    span~ : SourceSpan?
+  )
   /// `transfer` stopped because the reader reported errors.
   ReaderFailed(diagnostics~ : ReadOnlyArray[Diagnostic])
+}
+
+///|
+/// ` at line L, column C` for a span, else nothing.
+fn location(span : SourceSpan?) -> String {
+  match span {
+    Some(span) => " at line \{span.start.line}, column \{span.start.column}"
+    None => ""
+  }
 }
 
 ///|
 /// A description of the error for people.
 pub fn XamlWriteError::message(self : XamlWriteError) -> String {
   match self {
-    UnbalancedStream(reason~, node~, index~) => {
+    UnbalancedStream(reason~, node~, index~, span~) => {
       let at = match node {
         Some(node) => "node \{index} (\{node.describe()})"
         None => "the end of the stream after \{index} nodes"
@@ -87,20 +124,25 @@ pub fn XamlWriteError::message(self : XamlWriteError) -> String {
           "object directly inside an object, outside a member"
         GetObjectAtRoot => "get object at the root of the stream"
         NodeAfterRoot => "node after the end of the root object"
+        NamespaceDeclarationInObject =>
+          "namespace declaration inside an object, before a start member"
         DanglingNamespaceDeclaration =>
           "namespace declaration not followed by an object"
         DuplicateMember => "member set twice on one object"
         SecondValueInMember(Member(name~, ..) | Attached(name~, ..)) =>
           "second value in the member \{name}, which holds at most one"
-        SecondValueInMember(Directive(namespace_uri~, name~)) =>
+        SecondValueInMember(
+          Directive(namespace_uri~, name~)
+          | UnknownDirective(namespace_uri~, name~)
+        ) =>
           "second value in the directive {\{namespace_uri}}\{name}, which holds at most one"
         UnclosedNodes => "objects or members still open"
         MissingRoot => "no root object"
       }
-      "unbalanced node stream: \{what} at \{at}"
+      "unbalanced node stream: \{what} at \{at}\{location(span)}"
     }
-    InvalidNode(node~, index~, message~) =>
-      "invalid node \{index} (\{node.describe()}): \{message}"
+    InvalidNode(node~, index~, message~, span~) =>
+      "invalid node \{index} (\{node.describe()})\{location(span)}: \{message}"
     ReaderFailed(diagnostics~) => {
       let first = diagnostics.iter().map(d => d.message).collect()
       "the reader reported \{diagnostics.length()} error(s): \{first.join("; ")}"
@@ -155,6 +197,7 @@ pub struct NodeStreamValidator {
   priv mut index : Int32
   priv mut pending_namespaces : Bool
   priv mut root_done : Bool
+  priv mut span : SourceSpan?
 }
 
 ///|
@@ -173,7 +216,34 @@ pub fn NodeStreamValidator::new(
     index: 0,
     pending_namespaces: false,
     root_done: false,
+    span: None,
   }
+}
+
+///|
+/// Set the source range of the nodes that follow, which errors carry; `None` clears it.
+pub fn NodeStreamValidator::set_source_span(
+  self : NodeStreamValidator,
+  span : SourceSpan?,
+) -> Unit {
+  self.span = span
+}
+
+///|
+/// The end member and end object nodes that close the open frames, innermost first, as `close`
+/// writes them.
+pub fn NodeStreamValidator::closing_nodes(
+  self : NodeStreamValidator,
+) -> Array[XamlNode] {
+  self.frames
+  .rev_iter()
+  .map(frame => {
+    match frame {
+      Object(..) => XamlNode::EndObject
+      Member(_) => EndMember
+    }
+  })
+  .collect()
 }
 
 ///|
@@ -199,7 +269,12 @@ pub fn NodeStreamValidator::check(
     _ => None
   }
   if self.rejection(node, rule) is Some(reason) {
-    raise UnbalancedStream(reason~, node=Some(node), index=self.index)
+    raise UnbalancedStream(
+      reason~,
+      node=Some(node),
+      index=self.index,
+      span=self.span,
+    )
   }
   if node is (StartObject(_) | GetObject | Value(_)) &&
     self.frames.last() is Some(Member(frame)) {
@@ -255,8 +330,9 @@ fn NodeStreamValidator::rejection(
     }
   }
   match (node, top) {
-    (NamespaceDeclaration(..) | StartObject(_), Some(Object(..))) =>
-      Some(ObjectOutsideMember)
+    (NamespaceDeclaration(..), Some(Object(..))) =>
+      Some(NamespaceDeclarationInObject)
+    (StartObject(_), Some(Object(..))) => Some(ObjectOutsideMember)
     (StartObject(_), Some(Member(frame))) => second(frame)
     (NamespaceDeclaration(..) | StartObject(_), _) => None
     (GetObject, None) => Some(GetObjectAtRoot)
@@ -299,51 +375,98 @@ pub fn NodeStreamValidator::finish(
     None
   }
   if reason is Some(reason) {
-    raise UnbalancedStream(reason~, node=None, index=self.index)
+    raise UnbalancedStream(reason~, node=None, index=self.index, span=self.span)
   }
 }
 
 ///|
-/// Write every node of `reader` to `writer` in order, then close `writer`.
+/// A check of a reader's diagnostics that raises `ReaderFailed` with its error diagnostics once it
+/// reports one.
+priv struct ReaderCheck {
+  mut seen : Int32
+}
+
+///|
+fn[R : XamlReader] ReaderCheck::check(
+  self : ReaderCheck,
+  reader : R,
+) -> Unit raise XamlWriteError {
+  let diagnostics = reader.diagnostics()
+  if diagnostics.length() != self.seen {
+    self.seen = diagnostics.length()
+    let errors = diagnostics.filter(d => d.is_error())
+    if !errors.is_empty() {
+      raise ReaderFailed(diagnostics=errors)
+    }
+  }
+}
+
+///|
+/// Write every node of `reader` to `writer` in order, each after its `source_span` through
+/// `set_source_span`, so an absent span clears the previous location; then close `writer` once and
+/// raise any error of `close` (design D4, D8, F21, F22).
 ///
 /// It stops at the first writer error and raises it. As soon as the reader reports an error
 /// diagnostic, it raises `ReaderFailed` with the reader's errors, writes no further node and does not
-/// close the writer, so the writer produces no result.
+/// close the writer, so the writer produces no result. A reader that ends with objects or members
+/// open is an unbalanced stream (`UnclosedNodes`), raised without closing the writer, so truncated
+/// input is not completed by `close`.
 pub fn[R : XamlReader, W : XamlWriter] transfer(
   reader : R,
   writer : W,
 ) -> Unit raise XamlWriteError {
-  let mut seen = 0
-  let check_reader = () => {
-    let diagnostics = reader.diagnostics()
-    if diagnostics.length() != seen {
-      seen = diagnostics.length()
-      let errors = diagnostics.filter(d => d.is_error())
-      if !errors.is_empty() {
-        raise ReaderFailed(diagnostics=errors)
-      }
-    }
-  }
+  let errors = ReaderCheck::{ seen: 0, }
+  let mut count = 0
+  let mut depth = 0
   while reader.read() {
-    check_reader()
+    errors.check(reader)
     // A reader that keeps to the contract has a node after `read` returns true.
     guard reader.node() is Some(node) else { continue }
+    writer.set_source_span(reader.source_span())
     writer.write_node(node)
+    count += 1
+    match node {
+      StartObject(_) | GetObject | StartMember(_) => depth += 1
+      EndObject | EndMember => if depth > 0 { depth -= 1 }
+      NamespaceDeclaration(..) | Value(_) => ()
+    }
   }
-  check_reader()
+  errors.check(reader)
+  if depth > 0 {
+    raise UnbalancedStream(
+      reason=UnclosedNodes,
+      node=None,
+      index=count,
+      span=None,
+    )
+  }
   writer.close()
 }
 
 ///|
-/// A reader over a fixed list of nodes. It reports no diagnostics.
+/// A reader over a fixed list of nodes, with optional source spans. It reports no diagnostics.
 pub struct NodeListReader {
   priv nodes : ReadOnlyArray[XamlNode]
+  priv spans : ReadOnlyArray[SourceSpan?]
   priv mut position : Int32
 }
 
 ///|
+/// A reader over `nodes`, which gives no spans.
 pub fn NodeListReader::new(nodes : ArrayView[XamlNode]) -> NodeListReader {
-  { nodes: ReadOnlyArray::from_array(nodes), position: -1, }
+  { nodes: ReadOnlyArray::from_array(nodes), spans: [], position: -1, }
+}
+
+///|
+/// A reader over nodes each with its source span, such as a text reader gives.
+pub fn NodeListReader::with_spans(
+  nodes : ArrayView[(XamlNode, SourceSpan?)],
+) -> NodeListReader {
+  {
+    nodes: ReadOnlyArray::from_iter(nodes.iter().map(entry => entry.0)),
+    spans: ReadOnlyArray::from_iter(nodes.iter().map(entry => entry.1)),
+    position: -1,
+  }
 }
 
 ///|
@@ -362,6 +485,11 @@ pub impl XamlReader for NodeListReader with fn node(self) {
 ///|
 pub impl XamlReader for NodeListReader with fn diagnostics(_self) {
   ReadOnlyArray::from_array([])
+}
+
+///|
+pub impl XamlReader for NodeListReader with fn source_span(self) {
+  self.spans.get(self.position).unwrap_or(None)
 }
 
 ///|
@@ -403,21 +531,33 @@ pub impl XamlWriter for NodeListWriter with fn write_node(self, node) {
 }
 
 ///|
+/// Complete the open members and objects, innermost first, and end the stream.
 pub impl XamlWriter for NodeListWriter with fn close(self) {
   errdefer {
     self.failed = true
+  }
+  for node in self.validator.closing_nodes() {
+    self.validator.check(node)
+    self.written.push(node)
   }
   self.validator.finish()
   self.closed = true
 }
 
 ///|
-/// Read every node of `reader`.
-pub fn[R : XamlReader] read_all(reader : R) -> Array[XamlNode] {
+/// Read every node of `reader`. As soon as the reader reports an error diagnostic it raises
+/// `ReaderFailed` with the reader's errors, as `transfer` does; warnings stay in the reader's
+/// `diagnostics`.
+pub fn[R : XamlReader] read_all(
+  reader : R,
+) -> Array[XamlNode] raise XamlWriteError {
+  let errors = ReaderCheck::{ seen: 0, }
   let nodes = []
   while reader.read() {
+    errors.check(reader)
     guard reader.node() is Some(node) else { break }
     nodes.push(node)
   }
+  errors.check(reader)
   nodes
 }

@@ -8,7 +8,7 @@ import {
 // Values
 pub fn is_ncname(String) -> Bool
 
-pub fn[R : XamlReader] read_all(R) -> Array[XamlNode]
+pub fn[R : XamlReader] read_all(R) -> Array[XamlNode] raise XamlWriteError
 
 pub fn[R : XamlReader, W : XamlWriter] transfer(R, W) -> Unit raise XamlWriteError
 
@@ -26,8 +26,8 @@ pub fn TypeNameError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror XamlWriteError {
-  UnbalancedStream(reason~ : UnbalancedReason, node~ : XamlNode?, index~ : Int32)
-  InvalidNode(node~ : XamlNode, index~ : Int32, message~ : String)
+  UnbalancedStream(reason~ : UnbalancedReason, node~ : XamlNode?, index~ : Int32, span~ : SourceSpan?)
+  InvalidNode(node~ : XamlNode, index~ : Int32, message~ : String, span~ : SourceSpan?)
   ReaderFailed(diagnostics~ : ReadOnlyArray[Diagnostic])
 }
 pub fn XamlWriteError::message(Self) -> String
@@ -54,6 +54,7 @@ pub struct NodeListReader {
   // private fields
 }
 pub fn NodeListReader::new(ArrayView[XamlNode]) -> Self
+pub fn NodeListReader::with_spans(ArrayView[(XamlNode, SourceSpan?)]) -> Self
 pub impl XamlReader for NodeListReader
 
 pub struct NodeListWriter {
@@ -67,10 +68,12 @@ pub struct NodeStreamValidator {
   // private fields
 }
 pub fn NodeStreamValidator::check(Self, XamlNode) -> Unit raise XamlWriteError
+pub fn NodeStreamValidator::closing_nodes(Self) -> Array[XamlNode]
 pub fn NodeStreamValidator::count(Self) -> Int32
 pub fn NodeStreamValidator::depth(Self) -> Int32
 pub fn NodeStreamValidator::finish(Self) -> Unit raise XamlWriteError
 pub fn NodeStreamValidator::new(member_rule? : (XamlMemberName) -> MemberRule) -> Self
+pub fn NodeStreamValidator::set_source_span(Self, SourceSpan?) -> Unit
 
 pub struct ObjectKey[T] {
   // private fields
@@ -108,6 +111,7 @@ pub(all) enum UnbalancedReason {
   ObjectOutsideMember
   GetObjectAtRoot
   NodeAfterRoot
+  NamespaceDeclarationInObject
   DanglingNamespaceDeclaration
   DuplicateMember
   SecondValueInMember(XamlMemberName)
@@ -126,6 +130,7 @@ pub(all) enum XamlMemberName {
   Member(owner~ : XamlTypeName, name~ : String)
   Attached(owner~ : XamlTypeName, name~ : String)
   Directive(namespace_uri~ : String, name~ : String)
+  UnknownDirective(namespace_uri~ : String, name~ : String)
 }
 pub fn XamlMemberName::name(Self) -> String
 
@@ -207,9 +212,11 @@ pub(open) trait XamlReader {
   fn read(Self) -> Bool
   fn node(Self) -> XamlNode?
   fn diagnostics(Self) -> ReadOnlyArray[Diagnostic]
+  fn source_span(Self) -> SourceSpan? = _
 }
 
 pub(open) trait XamlWriter {
   fn write_node(Self, XamlNode) -> Unit raise XamlWriteError
   fn close(Self) -> Unit raise XamlWriteError
+  fn set_source_span(Self, SourceSpan?) -> Unit = _
 }

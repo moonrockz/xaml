@@ -1,5 +1,5 @@
 ///|
-/// A dynamic value in a XAML node stream or in a dependency property (design D2).
+/// A dynamic value in a XAML node stream and in the members of loaded objects (design D2).
 ///
 /// The numeric cases are distinct, as .NET's boxed primitives are: `Int(1)` is not `Int64(1)`.
 /// `Char` holds one UTF-16 code unit, as `System.Char` does (F24). `List` holds a read-only array,

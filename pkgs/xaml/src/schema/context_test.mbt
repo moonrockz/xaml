@@ -417,6 +417,7 @@ fn resolved_rule(
         context.get_type(owner).bind(t => t.find_member(name))
       Attached(owner~, name~) => context.attached_member(owner, name)
       Directive(namespace_uri~, name~) => context.directive(namespace_uri, name)
+      UnknownDirective(..) => None
     }
     let identity = match resolved {
       Some(m) => m.member_name()
@@ -448,7 +449,7 @@ test "a member inherited through two owners is one member" {
     }
     None
   } catch {
-    UnbalancedStream(reason~, index~, node~) => Some((reason, index, node))
+    UnbalancedStream(reason~, index~, node~, ..) => Some((reason, index, node))
     _ => None
   }
   assert_eq(result, Some((DuplicateMember, 4, Some(second))))

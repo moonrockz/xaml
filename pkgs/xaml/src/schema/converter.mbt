@@ -248,7 +248,8 @@ fn member_text(name : @nodes.XamlMemberName) -> String {
   match name {
     Member(owner~, name~) => "\{name} of \{owner}"
     Attached(owner~, name~) => "\{owner}.\{name}"
-    Directive(namespace_uri~, name~) => "{\{namespace_uri}}\{name}"
+    Directive(namespace_uri~, name~)
+    | UnknownDirective(namespace_uri~, name~) => "{\{namespace_uri}}\{name}"
   }
 }
 

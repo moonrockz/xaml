@@ -120,18 +120,25 @@ pub impl Hash for XamlTypeName with fn hash_combine(self, hasher) {
 ///   for `Content` on a `Button`.
 /// - `Attached` is an attached member that `owner` defines, such as `Grid.Row`, set on another object.
 /// - `Directive` is a member of a XAML namespace that no type declares, such as `x:Name`.
+/// - `UnknownDirective` names a directive with no schema entry, as System.Xaml's `new
+///   XamlDirective(ns, name)`: a reader gives it for a directive written where its directive does
+///   not allow it, and it never resolves to the registered directive of that name (design D8, 3F5).
 #derive(Eq, Hash, Compare, Debug)
 pub(all) enum XamlMemberName {
   Member(owner~ : XamlTypeName, name~ : String)
   Attached(owner~ : XamlTypeName, name~ : String)
   Directive(namespace_uri~ : String, name~ : String)
+  UnknownDirective(namespace_uri~ : String, name~ : String)
 }
 
 ///|
 /// The local name of a member, without its owner or namespace.
 pub fn XamlMemberName::name(self : XamlMemberName) -> String {
   match self {
-    Member(name~, ..) | Attached(name~, ..) | Directive(name~, ..) => name
+    Member(name~, ..)
+    | Attached(name~, ..)
+    | Directive(name~, ..)
+    | UnknownDirective(name~, ..) => name
   }
 }
 
@@ -139,8 +146,14 @@ pub fn XamlMemberName::name(self : XamlMemberName) -> String {
 /// One node of a XAML node stream. Node values are immutable.
 ///
 /// A well-formed stream has one root object. Namespace declarations come immediately before the
-/// start object or get object that they apply to. An object holds start member and end member pairs;
-/// a member holds values, objects and get objects.
+/// start object that they apply to, at the start of the stream or inside a member, never before a
+/// get object or directly inside an object. An object holds start member and end member pairs; a
+/// member holds values, objects and get objects.
+///
+/// The payloads (design D8, 2F19): `NamespaceDeclaration` carries the prefix, `""` for the default
+/// namespace, and the namespace URI; `StartObject` a `XamlTypeName`; `StartMember` a
+/// `XamlMemberName`; `Value` a `XamlValue`. Nodes carry names, not schema entries, and no source
+/// positions, so streams compare equal across a round trip.
 #derive(Eq, Debug)
 pub(all) enum XamlNode {
   /// Binds `prefix` to `namespace_uri` for the object that follows. The default namespace has the
@@ -188,6 +201,8 @@ pub fn XamlNode::describe(self : XamlNode) -> String {
       "start member \{owner}.\{name} (attached)"
     StartMember(Directive(namespace_uri~, name~)) =>
       "start member {\{namespace_uri}}\{name} (directive)"
+    StartMember(UnknownDirective(namespace_uri~, name~)) =>
+      "start member {\{namespace_uri}}\{name} (unknown directive)"
     EndMember => "end member"
     Value(value) => "value \{value.debug_text()}"
   }

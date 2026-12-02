@@ -55,7 +55,7 @@ fn checked(
     _ => None
   }
   match result {
-    Some(UnbalancedStream(reason~, index~, node~)) =>
+    Some(UnbalancedStream(reason~, index~, node~, ..)) =>
       Some((reason, index, node))
     _ => None
   }
@@ -217,7 +217,7 @@ test "namespace declaration placement" {
   )
   assert_eq(
     unbalanced([StartObject(button), declaration, StartMember(content)]),
-    Some((ObjectOutsideMember, 1)),
+    Some((NamespaceDeclarationInObject, 1)),
   )
   assert_eq(
     unbalanced([

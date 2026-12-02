@@ -58,7 +58,7 @@ test "value outside a member names the value node" {
   let result = Ok(write_all([StartObject(button), Value(String("OK"))])) catch {
     e => Err(e)
   }
-  guard result is Err(UnbalancedStream(reason~, node~, index~)) else {
+  guard result is Err(UnbalancedStream(reason~, node~, index~, ..)) else {
     fail("expected an unbalanced-stream error")
   }
   assert_eq(reason, ValueOutsideMember)
@@ -122,10 +122,8 @@ test "each unbalanced-stream reason" {
     ]),
     Some((DuplicateMember, 3)),
   )
-  assert_eq(
-    unbalanced([StartObject(button), StartMember(content)]),
-    Some((UnclosedNodes, 2)),
-  )
+  // `close` completes open frames, so an unclosed stream is reported only by `transfer`.
+  assert_eq(unbalanced([StartObject(button), StartMember(content)]), None)
   assert_eq(
     unbalanced([NamespaceDeclaration(prefix="", namespace_uri=ui)]),
     Some((DanglingNamespaceDeclaration, 1)),
@@ -184,7 +182,7 @@ struct FailingWriter {
 ///|
 impl @nodes.XamlWriter for FailingWriter with fn write_node(self, node) {
   if self.written.length() == self.fail_at {
-    raise InvalidNode(node~, index=self.fail_at, message="rejected")
+    raise InvalidNode(node~, index=self.fail_at, message="rejected", span=None)
   }
   self.written.push(node)
 }
@@ -204,7 +202,7 @@ test "transfer stops at a writer error" {
   }
   assert_eq(
     result,
-    Err(InvalidNode(node=nodes[2], index=2, message="rejected")),
+    Err(InvalidNode(node=nodes[2], index=2, message="rejected", span=None)),
   )
   assert_eq(writer.written, nodes[:2].to_owned())
 }
@@ -240,7 +238,9 @@ impl @nodes.XamlReader for ErrorReader with fn diagnostics(_self) {
 ///|
 test "transfer does not close the writer after reader errors" {
   let writer = @nodes.NodeListWriter::new()
-  let reader = { inner: @nodes.NodeListReader::new(button_nodes()), }
+  let reader = ErrorReader::{
+    inner: @nodes.NodeListReader::new(button_nodes()),
+  }
   let result = Ok(@nodes.transfer(reader, writer)) catch { e => Err(e) }
   guard result is Err(ReaderFailed(diagnostics~)) else {
     fail("expected ReaderFailed")
