@@ -21,21 +21,10 @@ pub fn ObjectReaderSettings::new(
 /// cannot be written gives no node: `read` returns false at once and `diagnostics` holds the error.
 pub struct XamlObjectReader {
   priv description : Description
-  /// The objects and members whose start nodes are read and whose end nodes are not, the innermost last.
-  priv open : Array[OpenNode]
+  priv walk : DescriptionWalk
   priv mut next_declaration : Int32
   priv mut current : @nodes.XamlNode?
-  priv mut finished : Bool
   priv diagnostics : ReadOnlyArray[@nodes.Diagnostic]
-}
-
-///|
-/// An open object, and its open member when there is one. Each has the position of the next member or value.
-priv struct OpenNode {
-  object : DescribedObject
-  mut next_member : Int32
-  mut next_child : Int32
-  mut is_in_member : Bool
 }
 
 ///|
@@ -59,10 +48,9 @@ pub fn XamlObjectReader::new(
   }
   {
     description,
-    open: [],
+    walk: DescriptionWalk::new(description.objects),
     next_declaration: 0,
     current: None,
-    finished: description.objects.is_empty(),
     diagnostics,
   }
 }
@@ -75,7 +63,7 @@ priv suberror SaveFailure {
 
 ///|
 pub impl @nodes.XamlReader for XamlObjectReader with fn read(self) {
-  self.current = if self.finished { None } else { self.next_node() }
+  self.current = self.next_node()
   self.current is Some(_)
 }
 
@@ -97,44 +85,20 @@ fn XamlObjectReader::next_node(self : XamlObjectReader) -> @nodes.XamlNode? {
     self.next_declaration += 1
     return Some(NamespaceDeclaration(prefix~, namespace_uri~))
   }
-  guard self.open.last() is Some(node) else { return self.start(objects[0]) }
-  if !node.is_in_member {
-    if node.object.members.get(node.next_member) is Some(next) {
-      node.is_in_member = true
-      node.next_child = 0
-      return Some(StartMember(next.name))
+  self.walk
+  .next()
+  .map(event => {
+    match event {
+      StartObject(index) =>
+        if objects[index].is_retrieved {
+          GetObject
+        } else {
+          StartObject(objects[index].type_.name)
+        }
+      StartMember(member_) => StartMember(member_.name)
+      Text(text) => Value(String(text))
+      EndMember(_) => EndMember
+      EndObject(_) => EndObject
     }
-    ignore(self.open.pop())
-    self.finished = self.open.is_empty()
-    return Some(EndObject)
-  }
-  match node.object.members[node.next_member].children.get(node.next_child) {
-    Some(child) => {
-      node.next_child += 1
-      match child {
-        Text(text) => Some(Value(String(text)))
-        Object(index) => self.start(objects[index])
-      }
-    }
-    None => {
-      node.is_in_member = false
-      node.next_member += 1
-      Some(EndMember)
-    }
-  }
-}
-
-///|
-fn XamlObjectReader::start(
-  self : XamlObjectReader,
-  object : DescribedObject,
-) -> @nodes.XamlNode? {
-  self.open.push({ object, next_member: 0, next_child: 0, is_in_member: false, })
-  Some(
-    if object.is_retrieved {
-      GetObject
-    } else {
-      StartObject(object.type_.name)
-    },
-  )
+  })
 }

@@ -4,6 +4,8 @@
 ///|
 /// An object of a kept type.
 priv struct Element {
+  /// The hash, another one for each element.
+  id : Int32
   type_name : @nodes.XamlTypeName
   /// The values of the members by name.
   values : Map[String, @nodes.XamlValue]
@@ -11,10 +13,17 @@ priv struct Element {
   items : Array[(@nodes.XamlValue, @nodes.XamlValue)]
   /// The attached members in the order in which they were set.
   attached : Array[(@nodes.XamlMemberName, @nodes.XamlValue)]
+  /// The names of a name scope.
+  names : @schema.NameScope
 }
 
 ///|
-let element_key : @nodes.ObjectKey[Element] = @nodes.ObjectKey::new()
+let element_key : @nodes.ObjectKey[Element] = @nodes.ObjectKey::new(hash=element => {
+  element.id
+})
+
+///|
+let last_element : Ref[Int32] = Ref(0)
 
 ///|
 fn element_of(target : @nodes.XamlObject) -> Element raise {
@@ -43,12 +52,15 @@ fn new_element(
   for item in items {
     kept.push((Null, item))
   }
+  last_element.val += 1
   Object(
     element_key.wrap(type_name, {
+      id: last_element.val,
       type_name,
       values: Map(values),
       items: kept,
       attached: attached.copy(),
+      names: @schema.NameScope::new(),
     }),
   )
 }

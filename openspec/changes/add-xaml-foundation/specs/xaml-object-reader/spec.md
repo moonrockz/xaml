@@ -514,6 +514,10 @@ member names and zero-based item indexes from the root.
 - **WHEN** the root `Panel` holds in `Children` a `Label` named `a` by its `Name` alias and then a `Card` name scope whose `Content` holds another `Label` named `a` and whose `Target` holds the first `Label`
 - **THEN** reading fails with an error that names the reference `a` at `Children[1].Target`, the intended object at `Children[0]` and the shadowing scope of the `Card` at `Children[1]`, because `{x:Reference a}` there would resolve to the inner `Label`
 
+#### Scenario: Name that an enclosing scope has before
+- **WHEN** the root `Panel` holds in `Children` a `Label` named `a` and then a `Card` name scope whose `Content` and `Target` hold another `Label` named `a`
+- **THEN** reading fails with an error that names the reference `a` at `Children[1].Target`, the intended object at `Children[1].Content` and the scope of the `Panel`, because `Target` comes first in the document and `{x:Reference a}` there would find the complete outer `Label` at once
+
 ### Requirement: Identity table
 
 The object reader SHALL keep visited objects in an identity table indexed by object key and, when the

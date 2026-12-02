@@ -18,6 +18,20 @@ priv struct DescribedObject {
   members : Array[DescribedMember]
   /// Whether the object is a markup extension that can be written in braces, once its members are known.
   mut is_attributable : Bool
+  /// The name scope that the object is in, which has its name.
+  scope : Int32
+  /// The name scope of its members, another one when the object is a name scope.
+  mut inner_scope : Int32
+  /// The value of its `x:Name` alias, or the name that it got.
+  mut name : String?
+  /// Whether something refers to the name.
+  mut needs_name : Bool
+}
+
+///|
+/// Whether a member gives the object its name.
+fn DescribedObject::has_own_name(self : DescribedObject) -> Bool {
+  self.members.iter().any(member_ => member_.is_name)
 }
 
 ///|
@@ -27,6 +41,8 @@ priv struct DescribedMember {
   /// reader adds have none.
   definition : @schema.XamlMember?
   children : Array[DescribedChild]
+  /// Whether the value is the name of the object: the member is the `x:Name` alias or `x:Name`.
+  is_name : Bool
 }
 
 ///|
@@ -42,7 +58,8 @@ fn DescribedMember::directive(
   name : @nodes.XamlMemberName,
   children : Array[DescribedChild],
 ) -> DescribedMember {
-  { name, definition: None, children, }
+  let is_name = name == @schema.AliasedDirective::Name.member_name()
+  { name, definition: None, children, is_name, }
 }
 
 ///|
@@ -322,4 +339,78 @@ fn ordered_dependents(
     }
   }
   ordered
+}
+
+///|
+/// What a walk through a description comes to. Objects are given by index.
+priv enum DescriptionEvent {
+  StartObject(Int32)
+  StartMember(DescribedMember)
+  Text(String)
+  EndMember(Int32, DescribedMember)
+  EndObject(Int32)
+}
+
+///|
+/// A walk through the objects of a description in document order.
+priv struct DescriptionWalk {
+  objects : Array[DescribedObject]
+  /// The open objects, the innermost last.
+  open : Array[OpenObject]
+  mut is_started : Bool
+}
+
+///|
+/// An open object, and its open member when there is one. Each has the position of the next member or value.
+priv struct OpenObject {
+  index : Int32
+  mut next_member : Int32
+  mut next_child : Int32
+  mut is_in_member : Bool
+}
+
+///|
+fn DescriptionWalk::new(objects : Array[DescribedObject]) -> DescriptionWalk {
+  { objects, open: [], is_started: false, }
+}
+
+///|
+fn DescriptionWalk::next(self : DescriptionWalk) -> DescriptionEvent? {
+  guard self.open.last() is Some(object) else {
+    if self.is_started || self.objects.is_empty() {
+      return None
+    }
+    self.is_started = true
+    return Some(self.start(0))
+  }
+  let { members, .. } = self.objects[object.index]
+  if !object.is_in_member {
+    if members.get(object.next_member) is Some(next) {
+      object.is_in_member = true
+      object.next_child = 0
+      return Some(StartMember(next))
+    }
+    ignore(self.open.pop())
+    return Some(EndObject(object.index))
+  }
+  let member_ = members[object.next_member]
+  if member_.children.get(object.next_child) is Some(child) {
+    object.next_child += 1
+    return match child {
+      Text(text) => Some(Text(text))
+      Object(index) => Some(self.start(index))
+    }
+  }
+  object.is_in_member = false
+  object.next_member += 1
+  Some(EndMember(object.index, member_))
+}
+
+///|
+fn DescriptionWalk::start(
+  self : DescriptionWalk,
+  index : Int32,
+) -> DescriptionEvent {
+  self.open.push({ index, next_member: 0, next_child: 0, is_in_member: false, })
+  StartObject(index)
 }

@@ -123,8 +123,13 @@ fn GraphWalk::describe_entries(
       let item = Ref(0)
       self.steps.push(() => {
         if !self.gives_key(value, key) {
+          // The object writer reads the key inside the item, also when that is a name scope.
+          let object = self.objects[item.val]
+          let scope = self.names.scope
+          self.names.scope = object.inner_scope
+          self.steps.push(() => self.names.scope = scope)
           let child = self.key_child(key, key_type)
-          self.objects[item.val].members.insert(
+          object.members.insert(
             0,
             DescribedMember::directive(@syntax.key_directive, [child]),
           )
@@ -228,6 +233,7 @@ fn GraphWalk::array_of(
       name: Member(owner~, name~),
       definition: type_.find_member(name),
       children,
+      is_name: false,
     })
   }
   let type_text = []
@@ -260,6 +266,7 @@ fn GraphWalk::retrieve_containers(self : GraphWalk) -> Unit {
         member_.children is [Object(index)] {
         let container = self.objects[index]
         if container.type_.name == type_.name &&
+          !container.type_.is_name_scope() &&
           container.members is [{ name, children, .. }] &&
           name == @syntax.items_directive &&
           children is [Object(first), ..] &&

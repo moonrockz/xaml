@@ -60,6 +60,18 @@ fn GraphWalk::form_of(
 }
 
 ///|
+/// The form of `value` in a place that takes text, which the converter of the place or of the type reads back.
+fn GraphWalk::form_in_place(
+  self : GraphWalk,
+  value : @nodes.XamlValue,
+  conversion : Conversion,
+) -> Form {
+  let reads_serialized = conversion.reads_text ||
+    (conversion.serializer is Some(_) && self.type_reads_text(value))
+  self.form_of(value, conversion, reads_serialized)
+}
+
+///|
 /// The text of `value` in a form that is text. Null from a converter is the empty text.
 fn GraphWalk::text_of(
   self : GraphWalk,

@@ -1332,7 +1332,9 @@ Owner, 2026-12-01, following `ObjectMarkupInfo.ForObject` and `ReferenceTable`:
   `x:_Initialization` and arrays are not recorded either (`ForTypeConverted`, `ForArray`); markup extension
   objects are (checked with .NET 10). Owner, 2026-12-01 (F5): the
   identity table indexes by (key, hash) when the key registers a hash, and falls back to a linear
-  search per key; task 8.6 measures both paths at 100 000 objects on all four targets.
+  search per key. Reading a collection of 100 000 objects without members takes with a hash 0.34 s on
+  wasm-gc, 0.30 s on js, 0.53 s on native and 0.70 s on wasm, and without one 102 s, 175 s, 221 s and 492 s
+  (release builds, task 8.6), so a key for many objects needs a hash.
 - Scopes (F3, `ReferenceTable(parent)`, whose `Find` searches the current scope and its parents): each
   name scope has its own reference table chained to the enclosing one. A second encounter becomes
   `x:Reference` only when the first definition is in the current table or an enclosing one;
@@ -1348,7 +1350,11 @@ Owner, 2026-12-01, following `ObjectMarkupInfo.ForObject` and `ReferenceTable`:
   every written `x:Reference` and fails on one that a nearer scope's name shadows. The error names the
   reference (its name and the path of the member that holds it), the intended object's path and the
   shadowing name scope (the type and path of the object that owns it), where a path is the member
-  names and zero-based item indexes from the root, such as `Children[1].Content`. Duplicate checks
+  names and zero-based item indexes from the root, such as `Children[1].Content`. A reference is checked twice:
+  against all names of the document, and against those that the writer has at that place. `ResolveName` takes a
+  complete object of an enclosing scope at once, before its own scope gets the name, so an inner object that
+  comes after a reference to it can lose to an outer one. A complete object means here one whose element has ended,
+  also when it still waits for a reference, so that a few graphs that would load are rejected. Duplicate checks
   follow the object writer's registration scopes. System.Xaml checks only duplicate names within one
   scope (`XamlObjectReader.cs:1776-1782`), and its `ReferenceTable.Find` searches enclosing scopes
   without a shadowing check (`XamlObjectReader.cs:2424-2458`) (deliberate difference 19).

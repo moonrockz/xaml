@@ -86,22 +86,12 @@ fn RootDeclarations::find_namespaces(
   self : RootDeclarations,
   objects : Array[DescribedObject],
 ) -> Unit {
-  // Each open object with the positions of its next member and of the next value in it.
-  let open = [(objects[0], 0, 0)]
-  self.find_namespace_of_type(objects[0])
-  while open.pop() is Some((object, next_member, next_child)) {
-    guard object.members.get(next_member) is Some(member_) else { continue }
-    if next_child == 0 {
-      self.find_namespace_of_member(member_.name)
-    }
-    if member_.children.get(next_child) is Some(child) {
-      open.push((object, next_member, next_child + 1))
-      if child is Object(index) {
-        self.find_namespace_of_type(objects[index])
-        open.push((objects[index], 0, 0))
-      }
-    } else {
-      open.push((object, next_member + 1, 0))
+  let walk = DescriptionWalk::new(objects)
+  while walk.next() is Some(event) {
+    match event {
+      StartObject(index) => self.find_namespace_of_type(objects[index])
+      StartMember(member_) => self.find_namespace_of_member(member_.name)
+      _ => ()
     }
   }
 }

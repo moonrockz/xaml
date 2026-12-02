@@ -1,6 +1,9 @@
 // The walk through a graph that describes its objects for the object reader.
 
 ///|
+type Step = () -> Unit raise SaveFailure
+
+///|
 /// What is left to do for a graph. An object is described completely before the next value of its parent, as
 /// System.Xaml does by recursion, so that names and prefixes are given in the same order.
 priv struct GraphWalk {
@@ -8,10 +11,13 @@ priv struct GraphWalk {
   settings : ObjectReaderSettings
   objects : Array[DescribedObject]
   declarations : RootDeclarations
+  names : NameTable
   /// What converters and value serializers receive.
-  services : @schema.ServiceContext
+  mut services : @schema.ServiceContext
   /// The last one is next.
-  steps : Array[() -> Unit raise SaveFailure]
+  steps : Array[Step]
+  /// The insides of the name scopes that come after `steps`, the first one first, each with its scope.
+  later : Array[(Int32, Array[Step])]
   /// The built-in converters of `x:String` and `x:Object`.
   string_converter : @schema.TypeConverter?
   object_converter : @schema.TypeConverter?
@@ -30,8 +36,10 @@ fn GraphWalk::new(
     settings,
     objects: [],
     declarations: RootDeclarations::new(context),
+    names: NameTable::new(),
     services: @schema.ServiceContext::new(context),
     steps: [],
+    later: [],
     string_converter: converter_of(@schema.string_type),
     object_converter: converter_of(@schema.object_type),
   }
@@ -43,10 +51,12 @@ fn GraphWalk::describe(
   self : GraphWalk,
   root : @nodes.XamlValue,
 ) -> Description raise SaveFailure {
-  ignore(self.object_of(root))
-  while self.steps.pop() is Some(step) {
-    step()
-  }
+  defer self.forget_steps()
+  self.services = self.save_services()
+  self.steps.push(() => ignore(self.object_of(root)))
+  self.take_steps()
+  self.write_names()
+  let repeated = self.repeated_names()
   self.retrieve_containers()
   let objects = self.objects
   self.declarations.find_namespaces(objects)
@@ -56,7 +66,35 @@ fn GraphWalk::describe(
   for object in objects {
     object.sort_members(objects, self.types.context)
   }
+  self.check_references(repeated)
   { objects, declarations: self.declarations.sorted(), }
+}
+
+///|
+/// Take the steps that are left, and those that they add. The inside of a name scope comes when there are no others.
+fn GraphWalk::take_steps(self : GraphWalk) -> Unit raise SaveFailure {
+  for next = 0 {
+    while self.steps.pop() is Some(step) {
+      step() catch {
+        failure => raise self.names.failed_request.unwrap_or(failure)
+      }
+      if self.names.failed_request is Some(failure) {
+        raise failure
+      }
+    }
+    guard self.later.get(next) is Some((scope, steps)) else { break }
+    self.names.scope = scope
+    self.steps.append(steps)
+    continue next + 1
+  }
+}
+
+///|
+/// Drop the functions that refer to the walk, which refers to them.
+fn GraphWalk::forget_steps(self : GraphWalk) -> Unit {
+  self.steps.clear()
+  self.later.clear()
+  self.services = @schema.ServiceContext::new(self.types.context)
 }
 
 ///|
@@ -70,6 +108,10 @@ fn GraphWalk::add_object(
     is_retrieved,
     members: [],
     is_attributable: false,
+    scope: self.names.scope,
+    inner_scope: self.names.scope,
+    name: None,
+    needs_name: false,
   })
   self.objects.length() - 1
 }
@@ -94,6 +136,9 @@ fn GraphWalk::object_of(
     }
     if @schema.as_type_name(value) is Some(name) {
       return self.type_extension_of(name)
+    }
+    if value is Object(handle) && self.names.find(handle) is Some(index) {
+      return self.reference_to(index)
     }
     let type_ = self.type_of(value)
     let conversion = if self.has_object_content(type_) {
@@ -125,6 +170,9 @@ fn GraphWalk::object_of(
             Text(text),
           ]),
         )
+        if value is Object(handle) {
+          self.give_requested_name(handle, index)
+        }
         return index
       }
     }
@@ -190,16 +238,19 @@ fn GraphWalk::object_with_members(
   self : GraphWalk,
   handle : @nodes.XamlObject,
   type_ : @schema.XamlType,
-) -> Int32 {
+) -> Int32 raise SaveFailure {
   let index = self.add_object(type_)
+  self.record(handle, type_, index)
   let subject = { index, handle, type_, }
   let definitions = type_.members().collect()
-  self.steps.push(() => {
-    if is_container(type_) {
-      self.describe_contents(index, self.contents_of(type_, Object(handle)))
-    }
-  })
-  self.steps.push(() => self.describe_members(subject, definitions, 0))
+  self.describe_inside(index, [
+    () => {
+      if is_container(type_) {
+        self.describe_contents(index, self.contents_of(type_, Object(handle)))
+      }
+    },
+    () => self.describe_members(subject, definitions, 0),
+  ])
   index
 }
 
@@ -223,30 +274,41 @@ fn GraphWalk::describe_members(
 
 ///|
 /// Describe a member that is written: as the contents of the container that loading fills, and else as text or an
-/// object. The text of the `xml:lang` alias is written as `xml:lang`.
+/// object. The text of the `xml:lang` alias is written as `xml:lang`. An empty name is left out.
 fn GraphWalk::describe_member(
   self : GraphWalk,
   subject : Subject,
   definition : @schema.XamlMember,
   saved : SavedMember,
 ) -> Unit raise SaveFailure {
-  let name = match (saved, subject.type_.aliased_member(Lang)) {
-    (Set(String(_)), Some(lang)) if lang.member_name() ==
-      definition.member_name() => @schema.AliasedDirective::Lang.member_name()
-    _ => definition.member_name()
+  let is_alias_of = (directive : @schema.AliasedDirective) => {
+    subject.type_.aliased_member(directive) is Some(aliased) &&
+    aliased.member_name() == definition.member_name()
+  }
+  let is_name = is_alias_of(Name)
+  if is_name && saved is (Set(Null) | Set(String(""))) {
+    return
+  }
+  let name = if saved is Set(String(_)) && is_alias_of(Lang) {
+    @schema.AliasedDirective::Lang.member_name()
+  } else {
+    definition.member_name()
   }
   let children : Array[DescribedChild] = []
   self.objects[subject.index].members.push({
     name,
     definition: Some(definition),
     children,
+    is_name,
   })
   children.push(
     match saved {
       Set(value) => self.child_of(value, self.member_conversion(definition))
       Filled(type_, contents) => {
         let index = self.add_object(type_, is_retrieved=true)
-        self.describe_contents(index, contents)
+        self.describe_inside(index, [
+          () => self.describe_contents(index, contents),
+        ])
         Object(index)
       }
     },
@@ -261,9 +323,7 @@ fn GraphWalk::child_of(
   value : @nodes.XamlValue,
   conversion : Conversion,
 ) -> DescribedChild raise SaveFailure {
-  let reads_text = conversion.reads_text ||
-    (conversion.serializer is Some(_) && self.type_reads_text(value))
-  match self.form_of(value, conversion, reads_text) {
+  match self.form_in_place(value, conversion) {
     Element => Object(self.object_of(value))
     Extension(converter) => {
       let extension = self.extension_for(value, conversion, converter)
