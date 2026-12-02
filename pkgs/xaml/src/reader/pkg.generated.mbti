@@ -26,7 +26,7 @@ pub impl @nodes.XamlReader for XamlObjectReader
 pub struct XamlTextReader {
   // private fields
 }
-pub fn XamlTextReader::new(String, @schema.SchemaContext, local_scope? : String, max_depth? : Int32, max_extension_depth? : Int32) -> Self
+pub fn XamlTextReader::new(String, @schema.SchemaContext, local_scope? : String, max_depth? : Int32, max_extension_depth? : Int32, understood_namespaces? : ReadOnlyArray[String]) -> Self
 pub impl @nodes.XamlReader for XamlTextReader
 
 // Type aliases

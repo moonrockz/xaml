@@ -52,7 +52,6 @@ test "two URIs, one type" {
       plain_type(ui_type("Button")).add_namespace("urn:ui-legacy")
       |> with_members([("Content", @schema.object_type)]),
     )
-    .add_namespace_subsumption(newer="urn:ui", older="urn:ui-legacy")
     .build()
   assert_eq(
     document_tree(

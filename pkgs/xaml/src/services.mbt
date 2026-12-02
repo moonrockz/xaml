@@ -32,6 +32,7 @@ pub fn parse(
     local_scope?=settings.local_scope,
     max_depth=settings.max_depth,
     max_extension_depth=settings.max_extension_depth,
+    understood_namespaces=settings.understood_namespaces,
   )
   load(reader, schema_context, settings~)
 }
@@ -40,7 +41,8 @@ pub fn parse(
 /// Create the objects that the nodes of `reader` describe, as System.Xaml `XamlServices.Load` does. The errors are those
 /// of `parse`, with the places that the reader gives.
 ///
-/// The depth limits of the settings are for the text reader that `parse` makes, so they have no effect here. To copy a graph
+/// The depth limits and the understood namespaces of the settings are for the text reader that `parse` makes, so they have
+/// no effect here. To copy a graph
 /// of objects, give a `XamlObjectReader` with the setting `construction_first`.
 pub fn[R : @nodes.XamlReader] load(
   reader : R,

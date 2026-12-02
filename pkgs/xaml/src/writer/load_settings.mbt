@@ -10,6 +10,9 @@ pub struct LoadSettings {
   max_depth : Int32
   /// How many markup extensions the text reader nests in one attribute value.
   max_extension_depth : Int32
+  /// Namespaces that the application understands although the schema context may register nothing in them. They are for
+  /// the markup compatibility of the text reader.
+  understood_namespaces : ReadOnlyArray[String]
   /// What every event adder of the load receives as its last argument.
   event_handlers : @nodes.XamlObject?
 }
@@ -20,7 +23,14 @@ pub fn LoadSettings::new(
   local_scope? : String,
   max_depth~ : Int32 = 512,
   max_extension_depth~ : Int32 = 128,
+  understood_namespaces~ : ReadOnlyArray[String] = [],
   event_handlers? : @nodes.XamlObject,
 ) -> LoadSettings {
-  { local_scope, max_depth, max_extension_depth, event_handlers, }
+  {
+    local_scope,
+    max_depth,
+    max_extension_depth,
+    understood_namespaces,
+    event_handlers,
+  }
 }

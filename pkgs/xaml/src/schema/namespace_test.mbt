@@ -483,6 +483,38 @@ test "namespace subsumption tables" {
   assert_eq(context.compatible_namespace("urn:unknown"), None)
   assert_true(context.is_known_namespace("urn:ui-2019"))
   assert_false(context.is_known_namespace("urn:ui-2015"))
+  // A chain ends at a namespace that the caller understands, which does not have to resolve.
+  let understood = (uri : String) => uri is ("urn:ui-2019" | "urn:unknown")
+  let compatible = (uri : String) => {
+    context.compatible_namespace(uri, is_understood=understood)
+  }
+  assert_eq(compatible("urn:ui-2015"), Some("urn:ui-2019"))
+  assert_eq(compatible("urn:ui-2019"), Some("urn:ui-2019"))
+  assert_eq(compatible("urn:unknown"), Some("urn:unknown"))
+  assert_eq(compatible("urn:ui-x"), None)
+}
+
+///|
+test "subsumption and the local scope" {
+  let older = "clr-namespace:App.Old;assembly=A"
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(@schema.XamlTypeDefinition::new_clr("B", "App", "Button"))
+    .add_namespace_subsumption(newer="clr-namespace:App;assembly=B", older~)
+    .build()
+  // Every CLR-style namespace in the local scope resolves.
+  for
+    case in [
+      ("clr-namespace:Any", Some("clr-namespace:Any;assembly=A")),
+      ("clr-namespace:Any;assembly=", Some("clr-namespace:Any;assembly=A")),
+      ("clr-namespace:Any;assembly=A", Some("clr-namespace:Any;assembly=A")),
+      ("clr-namespace:Any;assembly=B", None),
+      ("clr-namespace:App.Old", Some("clr-namespace:App;assembly=B")),
+      ("clr-namespace:", None),
+      ("using:Any", None),
+    ] {
+    assert_eq(context.compatible_namespace(case.0, local_scope="A"), case.1)
+  }
+  assert_eq(context.compatible_namespace("clr-namespace:Any"), None)
 }
 
 ///|

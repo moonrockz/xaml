@@ -282,7 +282,7 @@ pub fn SchemaContext::accepts(Self, @nodes.XamlTypeName, @nodes.XamlValue, nulla
 pub fn SchemaContext::attached_member(Self, @nodes.XamlTypeName, String) -> XamlMember?
 pub fn SchemaContext::can_convert_member_value(Self, XamlMember, @nodes.XamlValue, context? : ServiceContext) -> Bool
 pub fn SchemaContext::check_result(Self, XamlType, XamlConstructor, @nodes.XamlValue) -> Unit raise ArgumentsError
-pub fn SchemaContext::compatible_namespace(Self, String) -> String?
+pub fn SchemaContext::compatible_namespace(Self, String, local_scope? : String, is_understood? : (String) -> Bool) -> String?
 pub fn SchemaContext::convert_member_value(Self, XamlMember, @nodes.XamlValue, context? : ServiceContext) -> @nodes.XamlValue raise ConversionError
 pub fn SchemaContext::descriptor_constructor(Self, XamlType, InstanceDescriptor) -> XamlConstructor raise ArgumentsError
 pub fn SchemaContext::directive(Self, String, String) -> XamlMember?

@@ -413,12 +413,17 @@ fn SchemaContextBuilder::namespace_preferences(
 /// The namespace that a document's `namespace_uri` is read as, given the subsumptions `newer` and
 /// whether a namespace resolves (`TryGetCompatibleXamlNamespace`, design D17): a namespace without a
 /// newer one is itself when it resolves; otherwise its newer namespace must resolve, and the chain is
-/// followed while each further replacement resolves. `None` means the namespace is not supported.
+/// followed while each further replacement resolves. An understood namespace is always itself. `None`
+/// means the namespace is not supported.
 fn compatible_in(
   newer : Map[String, String],
   known : (String) -> Bool,
   namespace_uri : String,
+  is_understood~ : (String) -> Bool = _ => false,
 ) -> String? {
+  if is_understood(namespace_uri) {
+    return Some(namespace_uri)
+  }
   match newer.get(namespace_uri) {
     None => if known(namespace_uri) { Some(namespace_uri) } else { None }
     Some(first) => {
@@ -427,7 +432,8 @@ fn compatible_in(
       }
       let mut current = first
       let mut steps = 0
-      while newer.get(current) is Some(next) &&
+      while !is_understood(current) &&
+            newer.get(current) is Some(next) &&
             known(next) &&
             steps <= newer.length() {
         current = next
@@ -1446,11 +1452,30 @@ pub fn SchemaContext::is_known_namespace(
 /// subsumes it and it resolves; else its newer namespace, which must resolve, followed further while
 /// each replacement resolves. `None` means the namespace is not supported: an unresolved
 /// replacement is not retried with the original URI.
+///
+/// `clr-namespace:N` and `clr-namespace:N;assembly=` are in the scope `local_scope`, in which every
+/// CLR-style namespace resolves, as each one of a loaded assembly does in System.Xaml. A namespace for
+/// which `is_understood` gives true is itself, whatever is registered.
 pub fn SchemaContext::compatible_namespace(
   self : SchemaContext,
   namespace_uri : String,
+  local_scope? : String,
+  is_understood? : (String) -> Bool,
 ) -> String? {
-  compatible_in(self.newer, uri => self.is_known_namespace(uri), namespace_uri)
+  let is_in_local_scope = (uri : String) => {
+    local_scope is Some(scope) &&
+    (clr_reference(uri) catch { _ => NotClr })
+    is ClrNamespace(scope=Some(found), ..) &&
+    found == scope
+  }
+  compatible_in(
+    self.newer,
+    uri => self.is_known_namespace(uri) || is_in_local_scope(uri),
+    normalize_clr_namespace(namespace_uri, local_scope?) catch {
+      _ => namespace_uri
+    },
+    is_understood?,
+  )
 }
 
 ///|

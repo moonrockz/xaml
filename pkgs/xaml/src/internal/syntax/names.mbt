@@ -45,19 +45,6 @@ pub(all) struct Names {
 }
 
 ///|
-/// The namespace that a declaration node gives for `namespace_uri`: CLR-style namespaces are in the
-/// local scope, as `XamlXmlReader` maps them to the local assembly. A malformed one stays as written,
-/// because only the names that use it are errors.
-pub fn Names::declared_namespace(
-  self : Names,
-  namespace_uri : String,
-) -> String {
-  @schema.normalize_clr_namespace(namespace_uri, local_scope?=self.local_scope) catch {
-    _ => namespace_uri
-  }
-}
-
-///|
 /// The namespace that a name written in `namespace_uri` belongs to: CLR-style namespaces are in the
 /// local scope, and both XAML language URIs are the 2006 one, also for names that nothing is
 /// registered as. `span` is the range of the name.

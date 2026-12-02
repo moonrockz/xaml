@@ -80,14 +80,21 @@ priv struct PendingText {
 /// application that reads the document. Without one they resolve to nothing. An object element in
 /// `max_depth` others is an error, and so is a markup extension in `max_extension_depth` others of one
 /// attribute value.
+///
+/// `understood_namespaces` are namespaces that the application understands although the schema context may register
+/// nothing in them, as `knownNamespaces` of WPF `XmlCompatibilityReader`.
 pub fn XamlTextReader::new(
   text : String,
   schema_context : @schema.SchemaContext,
   local_scope? : String,
   max_depth~ : Int32 = 512,
   max_extension_depth~ : Int32 = 128,
+  understood_namespaces~ : ReadOnlyArray[String] = [],
 ) -> XamlTextReader {
-  let xml = XmlSource::new(text)
+  let namespaces = NamespaceMap::new(
+    schema_context, local_scope, understood_namespaces,
+  )
+  let xml = XmlSource::new(text, read_as=uri => namespaces.read_as(uri))
   {
     xml,
     names: {
@@ -369,7 +376,7 @@ fn XamlTextReader::start_object(
     self.emit(
       NamespaceDeclaration(
         prefix=declaration.prefix,
-        namespace_uri=self.names.declared_namespace(declaration.namespace_uri),
+        namespace_uri=declaration.namespace_uri,
       ),
       declaration.span,
     )

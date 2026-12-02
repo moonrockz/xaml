@@ -113,7 +113,6 @@ pub(all) struct Names {
 }
 pub fn Names::attribute(Self, NamedType, XmlName) -> NamedMember raise ReadError
 pub fn Names::attribute_of(Self, NamedType, XmlName) -> NamedMember raise ReadError
-pub fn Names::declared_namespace(Self, String) -> String
 pub fn Names::dotted_member(Self, NamedType, XmlName) -> NamedMember raise ReadError
 pub fn Names::named_argument(Self, NamedType, String, @nodes.SourceSpan) -> NamedMember raise ReadError
 pub fn Names::named_argument_of(Self, NamedType, XmlName) -> NamedMember raise ReadError

@@ -6,6 +6,7 @@ test "default settings" {
   assert_eq(settings.local_scope, None)
   assert_eq(settings.max_depth, 512)
   assert_eq(settings.max_extension_depth, 128)
+  assert_eq(settings.understood_namespaces.length(), 0)
   assert_true(settings.event_handlers is None)
   // The other tests load with these settings (`load`), which are those of a writer without settings.
   let text = "<Button Content=\"OK\" Tag=\"a\"/>"

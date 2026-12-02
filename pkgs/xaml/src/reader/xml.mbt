@@ -6,7 +6,8 @@
 // are text.
 
 ///|
-/// An `xmlns` attribute. The prefix is `""` for the default namespace.
+/// An `xmlns` attribute. The prefix is `""` for the default namespace, and the namespace is the one that names with
+/// the prefix are in.
 priv struct XmlDeclaration {
   prefix : String
   namespace_uri : String
@@ -60,25 +61,41 @@ fn XmlStart::first_attribute(self : XmlStart) -> (String, @nodes.SourceSpan)? {
 }
 
 ///|
+/// The namespace of a prefix.
+priv struct BoundNamespace {
+  /// The URI in the document, which decides whether two attributes have one name.
+  declared : String
+  /// The namespace that names with the prefix are in.
+  namespace_uri : String
+}
+
+///|
 /// The XML events of one document.
 priv struct XmlSource {
   document : String
   reader : @xml.Reader
+  /// The namespace that a declared one is read as.
+  read_as : (String) -> String
   /// The namespace of each prefix in scope. The default namespace has the prefix `""`, and no entry
   /// where there is none.
-  scope : Map[String, String]
+  scope : Map[String, BoundNamespace]
   /// What the declarations of each open element replaced in `scope`.
-  replaced : Array[Array[(String, String?)]]
+  replaced : Array[Array[(String, BoundNamespace?)]]
   /// Whether the last event was an empty element, whose declarations are still in scope.
   mut in_empty_element : Bool
 }
 
 ///|
-fn XmlSource::new(text : String) -> XmlSource {
+fn XmlSource::new(
+  text : String,
+  read_as~ : (String) -> String = uri => uri,
+) -> XmlSource {
+  let xml = @schema.xml_namespace
   {
     document: text,
     reader: @xml.Reader::from_string(text),
-    scope: { "xml": @schema.xml_namespace },
+    read_as,
+    scope: { "xml": { declared: xml, namespace_uri: xml, } },
     replaced: [],
     in_empty_element: false,
   }
@@ -88,7 +105,7 @@ fn XmlSource::new(text : String) -> XmlSource {
 /// The namespace that `prefix` names for the last event, or `None` when it is not declared. The
 /// prefix `""` names the default namespace.
 fn XmlSource::namespace_of(self : XmlSource, prefix : String) -> String? {
-  self.scope.get(prefix)
+  self.scope.get(prefix).map(bound => bound.namespace_uri)
 }
 
 ///|
@@ -152,29 +169,32 @@ fn XmlSource::enter(
         continue
       }
     }
-    let namespace_uri = attribute.value
-    if @syntax.declaration_problem(prefix, namespace_uri) is Some(problem) {
+    let declared = attribute.value
+    if @syntax.declaration_problem(prefix, declared) is Some(problem) {
       raise read_error("xml-namespace", problem, name.span)
     }
     replaced.push((prefix, self.scope.get(prefix)))
-    if namespace_uri == "" {
+    let namespace_uri = if declared == "" {
       self.scope.remove(prefix)
+      ""
     } else {
-      self.scope.set(prefix, namespace_uri)
+      let namespace_uri = (self.read_as)(declared)
+      self.scope.set(prefix, { declared, namespace_uri, })
+      namespace_uri
     }
     declarations.push({ prefix, namespace_uri, span: span_of(attribute.span), })
   }
-  let name = self.resolve(element_name, self.scope.get_or_default("", ""))
+  let (name, _) = self.resolve(element_name, self.scope.get(""))
   let seen : Map[(String, String), Unit] = Map([])
   let attributes = []
   for pair in named {
     let (name, attribute) = pair
-    let name = self.resolve(name, "")
-    let expanded = (name.namespace_uri, name.local_name)
+    let (name, declared) = self.resolve(name, None)
+    let expanded = (declared, name.local_name)
     if seen.contains(expanded) {
       raise read_error(
         "xml-namespace",
-        "the element has two attributes \{quoted(name.local_name)} of the namespace \{quoted(name.namespace_uri)}",
+        "the element has two attributes \{quoted(name.local_name)} of the namespace \{quoted(declared)}",
         name.span,
       )
     }
@@ -202,14 +222,18 @@ fn XmlSource::leave_scope(self : XmlSource) -> Unit {
 }
 
 ///|
-/// `name` with its namespace, which is `unprefixed` for a name without a prefix.
+/// `name` with its namespace, which is `unprefixed` for a name without a prefix, and the URI that the document declares
+/// for it.
 fn XmlSource::resolve(
   self : XmlSource,
   name : XmlName,
-  unprefixed : String,
-) -> XmlName raise ReadError {
+  unprefixed : BoundNamespace?,
+) -> (XmlName, String) raise ReadError {
   if name.prefix == "" {
-    return { ..name, namespace_uri: unprefixed, }
+    guard unprefixed is Some({ declared, namespace_uri, }) else {
+      return (name, "")
+    }
+    return ({ ..name, namespace_uri, }, declared)
   }
   if name.prefix == "xmlns" {
     raise read_error(
@@ -218,10 +242,10 @@ fn XmlSource::resolve(
       name.span,
     )
   }
-  guard self.scope.get(name.prefix) is Some(namespace_uri) else {
+  guard self.scope.get(name.prefix) is Some({ declared, namespace_uri, }) else {
     raise @syntax.undeclared_prefix(name.prefix, name.span)
   }
-  { ..name, namespace_uri, }
+  ({ ..name, namespace_uri, }, declared)
 }
 
 ///|

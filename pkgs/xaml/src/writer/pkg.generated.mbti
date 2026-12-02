@@ -16,9 +16,10 @@ pub struct LoadSettings {
   local_scope : String?
   max_depth : Int32
   max_extension_depth : Int32
+  understood_namespaces : ReadOnlyArray[String]
   event_handlers : @nodes.XamlObject?
 }
-pub fn LoadSettings::new(local_scope? : String, max_depth? : Int32, max_extension_depth? : Int32, event_handlers? : @nodes.XamlObject) -> Self
+pub fn LoadSettings::new(local_scope? : String, max_depth? : Int32, max_extension_depth? : Int32, understood_namespaces? : ReadOnlyArray[String], event_handlers? : @nodes.XamlObject) -> Self
 
 pub struct LoadedNameScope {
   object : @nodes.XamlObject

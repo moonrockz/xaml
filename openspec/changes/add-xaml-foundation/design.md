@@ -1056,7 +1056,8 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   after the XML checks and before the XAML rules for members and their order, so ranges are those of the
   document. The mapping of namespaces applies to element names, prefixed attribute names, declaration nodes and
   the prefix lookup of the reader (`XmlCompatibilityReader.LookupNamespace`), so `x:TypeArguments` and the names of
-  markup extensions use it too. Text of removed wrappers, and in `mc:AlternateContent` outside its branches, stays in
+  markup extensions use it too. The XML check for two attributes with one name compares the declared URIs, as
+  `XmlTextReader` does before the mapping. Text of removed wrappers, and in `mc:AlternateContent` outside its branches, stays in
   order and joins the text around it.
 - Subsumption: `XmlnsCompatibleWithAttribute(old, new)` becomes a schema registration that a namespace
   subsumes an older URI. The reader maps the older URI to the newest one, following chains while each

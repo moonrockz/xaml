@@ -430,6 +430,16 @@ A chain of subsumptions SHALL end at the last namespace that resolves when a lat
 - **WHEN** `urn:ui-2019` (which registers `Gauge`) subsumes `urn:ui-2015`, `urn:ui-next`, in which nothing is registered, subsumes `urn:ui-2019`, and `<Gauge xmlns="urn:ui-2015"/>` is read
 - **THEN** the start object is `Gauge` in `urn:ui-2019`
 
+### Requirement: Attributes with one name after subsumption
+
+Two attributes of one element whose names differ only by an old and a newer namespace URI SHALL NOT be an XML error,
+because XML compares the declared URIs. Both SHALL reach the node stream, and loading SHALL report the second
+assignment, as with .NET.
+
+#### Scenario: Old and new namespace on one element
+- **WHEN** `urn:ui` subsumes `urn:ui-2019`, and `<Button xmlns="urn:ui" xmlns:u="urn:ui" xmlns:old="urn:ui-2019" u:Tag="1" old:Tag="2"/>` is read and loaded
+- **THEN** the node stream has the member `Button.Tag` twice without a reader diagnostic, and loading fails with a duplicate-member error that covers `old:Tag`
+
 ### Requirement: Mapped prefixes in text
 
 Prefixes that the reader resolves in text, in `x:TypeArguments` and in names of markup extensions, SHALL
