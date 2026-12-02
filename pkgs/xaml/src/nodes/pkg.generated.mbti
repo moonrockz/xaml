@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn is_ncname(String) -> Bool
+
 pub fn[R : XamlReader] read_all(R) -> Array[XamlNode]
 
 pub fn[R : XamlReader, W : XamlWriter] transfer(R, W) -> Unit raise XamlWriteError

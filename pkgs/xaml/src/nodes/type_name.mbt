@@ -224,6 +224,12 @@ fn parse_type_names(
 }
 
 ///|
+/// Whether `text` is an NCName: an XML name without `:`, such as a namespace prefix.
+pub fn is_ncname(text : String) -> Bool {
+  !text.is_empty() && scan_ncname(text, 0) == text.length()
+}
+
+///|
 fn is_space(unit : UInt16) -> Bool {
   unit is (' ' | '\t' | '\r' | '\n')
 }

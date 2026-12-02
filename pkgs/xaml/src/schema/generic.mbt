@@ -49,31 +49,23 @@ fn definition_key(name : @nodes.XamlTypeName) -> TypeKey {
 }
 
 ///|
-/// A post-order rebuild step of `substitute`.
+/// A post-order rebuild step of `rebuild`.
 priv struct RebuildFrame {
   name : @nodes.XamlTypeName
   arguments : Array[@nodes.XamlTypeName]
 }
 
 ///|
-/// `name` with each type parameter reference that `arguments` maps replaced by its argument. It
-/// uses an explicit work stack, so nested names cannot overflow a target's stack.
-fn substitute(
+/// `name` rebuilt node by node: a node that `replace` maps is replaced whole, and every other node
+/// keeps its name and arity, takes the namespace that `rename` gives and has its type arguments
+/// rebuilt. It uses an explicit work stack, so nested names cannot overflow a target's stack.
+fn rebuild(
   name : @nodes.XamlTypeName,
-  arguments : Map[String, @nodes.XamlTypeName],
+  replace : (@nodes.XamlTypeName) -> @nodes.XamlTypeName?,
+  rename : (@nodes.XamlTypeName) -> String,
 ) -> @nodes.XamlTypeName {
-  let replace = (n : @nodes.XamlTypeName) => {
-    if n.namespace_uri == type_parameter_namespace && n.arity() == 0 {
-      arguments.get(n.name)
-    } else {
-      None
-    }
-  }
-  if arguments.is_empty() {
-    return name
-  }
-  if replace(name) is Some(argument) {
-    return argument
+  if replace(name) is Some(replacement) {
+    return replacement
   }
   let frames = [RebuildFrame::{ name, arguments: [], }]
   let mut result = name
@@ -83,18 +75,13 @@ fn substitute(
       let argument = frame.name.type_arguments[next]
       match replace(argument) {
         Some(replacement) => frame.arguments.push(replacement)
-        None =>
-          if argument.arity() == 0 {
-            frame.arguments.push(argument)
-          } else {
-            frames.push({ name: argument, arguments: [], })
-          }
+        None => frames.push({ name: argument, arguments: [], })
       }
       continue
     }
     frames.pop() |> ignore
     let rebuilt = @nodes.XamlTypeName::new(
-      frame.name.namespace_uri,
+      rename(frame.name),
       frame.name.name,
       type_arguments=frame.arguments,
     )
@@ -104,6 +91,28 @@ fn substitute(
     }
   }
   result
+}
+
+///|
+/// `name` with each type parameter reference that `arguments` maps replaced by its argument.
+fn substitute(
+  name : @nodes.XamlTypeName,
+  arguments : Map[String, @nodes.XamlTypeName],
+) -> @nodes.XamlTypeName {
+  if arguments.is_empty() {
+    return name
+  }
+  rebuild(
+    name,
+    n => {
+      if n.namespace_uri == type_parameter_namespace && n.arity() == 0 {
+        arguments.get(n.name)
+      } else {
+        None
+      }
+    },
+    n => n.namespace_uri,
+  )
 }
 
 ///|

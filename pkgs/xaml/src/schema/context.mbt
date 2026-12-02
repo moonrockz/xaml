@@ -4,6 +4,35 @@
 pub(all) enum SchemaConflict {
   /// Two types use the same namespace URI, name and generic arity.
   DuplicateType(namespace_uri~ : String, name~ : String, arity~ : Int32)
+  /// Two types use the same scope, CLR-style namespace, name and generic arity.
+  DuplicateClrType(
+    scope~ : String,
+    clr_namespace~ : String,
+    name~ : String,
+    arity~ : Int32
+  )
+  /// A CLR-style namespace registration with an empty scope or namespace name.
+  InvalidClrNamespace(name~ : String, scope~ : String, clr_namespace~ : String)
+  /// A type registered under the empty namespace URI.
+  EmptyNamespaceUri(name~ : String)
+  /// A preferred prefix that is empty, not an NCName, `xml` or `xmlns`, or registered for the empty
+  /// namespace URI.
+  InvalidPrefix(prefix~ : String, namespace_uri~ : String)
+  /// A subsumption with an empty namespace URI.
+  InvalidSubsumption(newer~ : String, older~ : String)
+  /// One older namespace subsumed by more than one newer namespace (System.Xaml
+  /// `DuplicateXmlnsCompat`).
+  DuplicateSubsumption(older~ : String, newer~ : ReadOnlyArray[String])
+  /// Subsumptions that form a cycle, its namespaces in ordinal order (System.Xaml
+  /// `XmlnsCompatCycle`).
+  SubsumptionCycle(ReadOnlyArray[String])
+  /// A type whose preferred namespace subsumption maps to a namespace where its name is another
+  /// type, so documents could not name it (design D11).
+  PreferredNamespaceConflict(
+    name~ : String,
+    preferred~ : String,
+    mapped~ : String
+  )
   /// A member or base type of a generic type refers to a type parameter that the type does not
   /// declare.
   UnknownTypeParameter(@nodes.XamlTypeName, String)
@@ -24,6 +53,22 @@ pub fn SchemaConflict::message(self : SchemaConflict) -> String {
   match self {
     DuplicateType(namespace_uri~, name~, arity~) =>
       "type {\{namespace_uri}}\{name} with \{arity} type parameter(s) is registered more than once"
+    DuplicateClrType(scope~, clr_namespace~, name~, arity~) =>
+      "type \{clr_namespace}.\{name} with \{arity} type parameter(s) is registered more than once in the scope \{scope}"
+    InvalidClrNamespace(name~, scope~, clr_namespace~) =>
+      "type \{name} registers the CLR-style namespace \"\{clr_namespace}\" in the scope \"\{scope}\"; both must be non-empty"
+    EmptyNamespaceUri(name~) =>
+      "type \{name} is registered under the empty namespace URI"
+    InvalidPrefix(prefix~, namespace_uri~) =>
+      "the preferred prefix \"\{prefix}\" of the namespace \"\{namespace_uri}\" is not valid: a prefix is a non-empty NCName other than xml and xmlns, for a non-empty namespace URI"
+    InvalidSubsumption(newer~, older~) =>
+      "the namespace \"\{newer}\" cannot subsume \"\{older}\": both URIs must be non-empty"
+    DuplicateSubsumption(older~, newer~) =>
+      "the namespace \"\{older}\" is subsumed by more than one namespace: \{quoted_list(newer)}"
+    SubsumptionCycle(namespaces) =>
+      "the subsumptions of the namespaces \{quoted_list(namespaces)} form a cycle"
+    PreferredNamespaceConflict(name~, preferred~, mapped~) =>
+      "type \{name} is preferred in the namespace \"\{preferred}\", which subsumption maps to \"\{mapped}\", where \{name} is another type"
     UnknownTypeParameter(t, parameter) =>
       "type \{qualified(t)} refers to the type parameter \{parameter}, which it does not declare"
     DuplicateMember(t, m) =>
@@ -45,6 +90,11 @@ fn qualified(name : @nodes.XamlTypeName) -> String {
 }
 
 ///|
+fn quoted_list(items : ReadOnlyArray[String]) -> String {
+  items.iter().map(item => "\"\{item}\"").collect().join(", ")
+}
+
+///|
 /// The registrations do not form a valid schema context.
 #derive(Eq, Debug)
 pub(all) suberror SchemaError {
@@ -59,15 +109,18 @@ pub fn SchemaError::message(self : SchemaError) -> String {
 }
 
 ///|
-/// Collects type and directive registrations and builds an immutable `SchemaContext` (design D3).
+/// Collects type, directive, preferred prefix and namespace subsumption registrations and builds an
+/// immutable `SchemaContext` (design D3, D11).
 pub struct SchemaContextBuilder {
   priv types : Array[XamlTypeDefinition]
   priv directives : Array[XamlMember]
+  priv prefixes : Array[(String, String)]
+  priv subsumptions : Array[(String, String)]
 }
 
 ///|
 pub fn SchemaContextBuilder::new() -> SchemaContextBuilder {
-  { types: [], directives: [], }
+  { types: [], directives: [], prefixes: [], subsumptions: [], }
 }
 
 ///|
@@ -87,27 +140,218 @@ pub fn SchemaContextBuilder::add_directive(
   name : String,
   value_type? : @nodes.XamlTypeName,
 ) -> SchemaContextBuilder {
-  self.directives.push(XamlMember::directive(namespace_uri, name, value_type?))
+  self.directives.push(
+    XamlMember::directive(language_alias(namespace_uri), name, value_type?),
+  )
+  self
+}
+
+///|
+/// Register `prefix` as a preferred prefix of `namespace_uri`, as .NET `XmlnsPrefixAttribute` does.
+/// Of several preferred prefixes of one URI the shortest, then the ordinal least, is chosen (F30).
+pub fn SchemaContextBuilder::add_preferred_prefix(
+  self : SchemaContextBuilder,
+  namespace_uri : String,
+  prefix : String,
+) -> SchemaContextBuilder {
+  self.prefixes.push((namespace_uri, prefix))
+  self
+}
+
+///|
+/// Register that the namespace `newer` subsumes the namespace `older`, as .NET
+/// `XmlnsCompatibleWithAttribute(older, newer)` does: a document that uses `older` is read as if it
+/// used `newer` (design D17).
+pub fn SchemaContextBuilder::add_namespace_subsumption(
+  self : SchemaContextBuilder,
+  newer~ : String,
+  older~ : String,
+) -> SchemaContextBuilder {
+  self.subsumptions.push((newer, older))
   self
 }
 
 ///|
 /// An immutable set of registered XAML types and directives.
 ///
-/// Every context contains the XAML language namespace with its built-in types and directives.
+/// Every context contains the XAML language namespace with its built-in types and directives,
+/// reachable under the 2006 and 2009 URIs. Each type has one identity, its name in its preferred
+/// namespace; every namespace that names it finds the same `XamlType` (design D11).
 pub struct SchemaContext {
+  /// The types by identity.
   priv types : Map[TypeKey, XamlType]
+  /// The identity of each registered (namespace, name, arity), for every namespace of each type.
+  priv index : Map[TypeKey, TypeKey]
   /// The generic arities registered for each namespace and name, for arity mismatch errors.
   priv arities : Map[(String, String), Array[Int32]]
   priv directives : Map[(String, String), XamlMember]
+  /// The preferred prefix of each namespace that has one.
+  priv prefixes : Map[String, String]
+  /// The newer namespace of each subsumed one.
+  priv newer : Map[String, String]
+  /// The namespaces that the context resolves.
+  priv known : Map[String, Unit]
+  /// The scopes that register each (CLR-style namespace, name, arity), in registration order.
+  priv clr_scopes : Map[TypeKey, Array[String]]
 }
 
 ///|
 /// One definition of a base chain, with the map from its type parameters to their arguments in
 /// terms of the most derived type of the chain.
 priv struct ChainLink {
-  definition : XamlTypeDefinition
+  record : TypeRecord
   arguments : Map[String, @nodes.XamlTypeName]
+}
+
+///|
+/// A type definition with its identity and namespaces.
+priv struct TypeRecord {
+  definition : XamlTypeDefinition
+  identity : @nodes.XamlTypeName
+  namespaces : Array[String]
+}
+
+///|
+/// The namespaces of `definition` in preference order: its XAML namespace URIs sorted by
+/// `preferences`, with the 2009 XAML language URI after the 2006 one, then its CLR-style URI.
+/// It reports an empty URI or CLR-style registration and gives `None`.
+fn definition_namespaces(
+  definition : XamlTypeDefinition,
+  preferences : NamespacePreferences,
+  conflicts : Array[SchemaConflict],
+) -> Array[String]? {
+  let name = definition.name.name
+  let xaml : Array[String] = []
+  for uri in definition.namespaces {
+    if uri.is_empty() {
+      conflicts.push(EmptyNamespaceUri(name~))
+      return None
+    }
+    let uri = language_alias(uri)
+    if !xaml.contains(uri) {
+      xaml.push(uri)
+    }
+  }
+  if xaml.contains(@nodes.xaml_language_namespace) &&
+    !xaml.contains(xaml_language_namespace_2009) {
+    xaml.push(xaml_language_namespace_2009)
+  }
+  // Insertion sort: types register few namespaces.
+  for i in 1..<xaml.length() {
+    let mut j = i
+    while j > 0 && preferences.compare(xaml[j], xaml[j - 1]) < 0 {
+      xaml.swap(j, j - 1)
+      j -= 1
+    }
+  }
+  if definition.clr is Some((scope, clr_namespace)) {
+    if scope.is_empty() || clr_namespace.is_empty() {
+      conflicts.push(InvalidClrNamespace(name~, scope~, clr_namespace~))
+      return None
+    }
+    xaml.push(clr_namespace_uri(clr_namespace, scope))
+  }
+  Some(xaml)
+}
+
+///|
+/// The preferred prefixes and subsumptions, checked as `build()` requires.
+fn SchemaContextBuilder::namespace_preferences(
+  self : SchemaContextBuilder,
+  conflicts : Array[SchemaConflict],
+) -> NamespacePreferences {
+  let prefixes : Map[String, String] = Map([
+    (@nodes.xaml_language_namespace, "x"),
+    (xaml_language_namespace_2009, "x"),
+  ])
+  for entry in self.prefixes {
+    let (namespace_uri, prefix) = entry
+    if namespace_uri.is_empty() ||
+      !@nodes.is_ncname(prefix) ||
+      prefix is ("xml" | "xmlns") {
+      conflicts.push(InvalidPrefix(prefix~, namespace_uri~))
+      continue
+    }
+    prefixes[namespace_uri] = choose_prefix(prefixes.get(namespace_uri), prefix)
+  }
+  let candidates : Map[String, Array[String]] = Map([])
+  for entry in self.subsumptions {
+    let (newer, older) = entry
+    if newer.is_empty() || older.is_empty() {
+      conflicts.push(InvalidSubsumption(newer~, older~))
+      continue
+    }
+    match candidates.get(older) {
+      Some(list) => if !list.contains(newer) { list.push(newer) }
+      None => candidates[older] = [newer]
+    }
+  }
+  let newer : Map[String, String] = Map([])
+  for older, list in candidates {
+    if list.length() > 1 {
+      conflicts.push(
+        DuplicateSubsumption(older~, newer=ReadOnlyArray::from_array(list)),
+      )
+    } else {
+      newer[older] = list[0]
+    }
+  }
+  // Each cycle once, its namespaces in ordinal order.
+  let cycles : Array[Array[String]] = []
+  for start, _ in newer {
+    let path = [start]
+    let mut current = start
+    while newer.get(current) is Some(next) {
+      if next == start {
+        path.sort_by((a, b) => a.lexical_compare(b))
+        if !cycles.contains(path) {
+          cycles.push(path)
+          conflicts.push(SubsumptionCycle(ReadOnlyArray::from_array(path)))
+        }
+        break
+      }
+      if path.contains(next) {
+        // A cycle that does not pass through `start`; it is reported from its own namespaces.
+        break
+      }
+      path.push(next)
+      current = next
+    }
+  }
+  let subsumed_count : Map[String, Int32] = Map([])
+  for _, target in newer {
+    subsumed_count[target] = subsumed_count.get(target).unwrap_or(0) + 1
+  }
+  { prefixes, newer, subsumed_count, }
+}
+
+///|
+/// The namespace that a document's `namespace_uri` is read as, given the subsumptions `newer` and
+/// whether a namespace resolves (`TryGetCompatibleXamlNamespace`, design D17): a namespace without a
+/// newer one is itself when it resolves; otherwise its newer namespace must resolve, and the chain is
+/// followed while each further replacement resolves. `None` means the namespace is not supported.
+fn compatible_in(
+  newer : Map[String, String],
+  known : (String) -> Bool,
+  namespace_uri : String,
+) -> String? {
+  match newer.get(namespace_uri) {
+    None => if known(namespace_uri) { Some(namespace_uri) } else { None }
+    Some(first) => {
+      if !known(first) {
+        return None
+      }
+      let mut current = first
+      let mut steps = 0
+      while newer.get(current) is Some(next) &&
+            known(next) &&
+            steps <= newer.length() {
+        current = next
+        steps += 1
+      }
+      Some(current)
+    }
+  }
 }
 
 ///|
@@ -116,26 +360,64 @@ pub fn SchemaContextBuilder::build(
   self : SchemaContextBuilder,
 ) -> SchemaContext raise SchemaError {
   let conflicts : Array[SchemaConflict] = []
-  let definitions : Map[TypeKey, XamlTypeDefinition] = Map([])
+  let preferences = self.namespace_preferences(conflicts)
+  // Identities and the namespace index.
+  let records : Map[TypeKey, TypeRecord] = Map([])
   let order : Array[TypeKey] = []
-  for definition in builtin_types() {
-    definitions[definition_key(definition.name)] = definition
-    order.push(definition_key(definition.name))
-  }
-  for definition in self.types {
-    let key = definition_key(definition.name)
-    if definitions.contains(key) {
-      conflicts.push(
-        DuplicateType(namespace_uri=key.0, name=key.1, arity=key.2),
-      )
+  let index : Map[TypeKey, TypeKey] = Map([])
+  let arities : Map[(String, String), Array[Int32]] = Map([])
+  let clr_scopes : Map[TypeKey, Array[String]] = Map([])
+  let all_definitions = builtin_types()
+  all_definitions.append(self.types)
+  for definition in all_definitions {
+    guard definition_namespaces(definition, preferences, conflicts)
+      is Some(namespaces) else {
       continue
     }
-    definitions[key] = definition
+    let name = definition.name.name
+    let arity = definition.type_parameters.length()
+    let clr_uri = definition.clr.map(c => clr_namespace_uri(c.1, c.0))
+    let collision = namespaces
+      .iter()
+      .filter(uri => index.contains((uri, name, arity)))
+      .head()
+    if collision is Some(uri) {
+      match (definition.clr, clr_uri) {
+        (Some((scope, clr_namespace)), Some(clr)) if clr == uri =>
+          conflicts.push(
+            DuplicateClrType(scope~, clr_namespace~, name~, arity~),
+          )
+        _ => conflicts.push(DuplicateType(namespace_uri=uri, name~, arity~))
+      }
+      continue
+    }
+    let identity = @nodes.XamlTypeName::new(
+      namespaces[0],
+      name,
+      type_arguments=definition.name.type_arguments[:],
+    )
+    let key = definition_key(identity)
+    for uri in namespaces {
+      index[(uri, name, arity)] = key
+      match arities.get((uri, name)) {
+        Some(list) => list.push(arity)
+        None => arities[(uri, name)] = [arity]
+      }
+    }
+    if definition.clr is Some((scope, clr_namespace)) {
+      match clr_scopes.get((clr_namespace, name, arity)) {
+        Some(list) => list.push(scope)
+        None => clr_scopes[(clr_namespace, name, arity)] = [scope]
+      }
+    }
+    records[key] = { definition, identity, namespaces, }
     order.push(key)
   }
+  let canonical = (name : @nodes.XamlTypeName) => canonical_in(index, name)
   for key in order {
-    let definition = definitions[key]
-    let name = definition.name
+    let record = records[key]
+    let definition = record.definition
+    let name = record.identity
     let seen : Map[String, Unit] = Map([])
     for entry in definition.members {
       if seen.contains(entry.name) {
@@ -162,23 +444,22 @@ pub fn SchemaContextBuilder::build(
   // Each type with its base chain, most derived first. A type with a broken chain gets none.
   let chains : Map[TypeKey, Array[ChainLink]] = Map([])
   for key in order {
-    let name = definitions[key].name
-    let chain = [
-      ChainLink::{ definition: definitions[key], arguments: Map([]), },
-    ]
+    let name = records[key].identity
+    let chain = [ChainLink::{ record: records[key], arguments: Map([]), }]
     let mut broken = false
-    while chain.last() is Some(last) && last.definition.base_type is Some(base) {
-      let base = substitute(base, last.arguments)
-      let base_key = definition_key(base)
-      if base_key == key ||
+    while chain.last() is Some(last) &&
+          last.record.definition.base_type is Some(base) {
+      let base = substitute(canonical(base), last.arguments)
+      let base_key = index.get(definition_key(base))
+      if base_key == Some(key) ||
         chain
         .iter()
-        .any(link => definition_key(link.definition.name) == base_key) {
+        .any(link => Some(definition_key(link.record.identity)) == base_key) {
         conflicts.push(BaseTypeCycle(name))
         broken = true
         break
       }
-      guard definitions.get(base_key) is Some(base_definition) else {
+      guard base_key.bind(k => records.get(k)) is Some(base_record) else {
         if chain.length() == 1 {
           conflicts.push(UnknownBaseType(name, base~))
         }
@@ -186,8 +467,8 @@ pub fn SchemaContextBuilder::build(
         break
       }
       chain.push({
-        definition: base_definition,
-        arguments: parameter_map(base_definition.type_parameters, base),
+        record: base_record,
+        arguments: parameter_map(base_record.definition.type_parameters, base),
       })
     }
     if !broken {
@@ -195,28 +476,26 @@ pub fn SchemaContextBuilder::build(
     }
   }
   let types : Map[TypeKey, XamlType] = Map([])
-  let arities : Map[(String, String), Array[Int32]] = Map([])
   for key in order {
     guard chains.get(key) is Some(chain) else { continue }
-    let definition = chain[0].definition
-    let name = definition.name
-    match arities.get((key.0, key.1)) {
-      Some(list) => list.push(key.2)
-      None => arities[(key.0, key.1)] = [key.2]
-    }
+    let record = chain[0].record
+    let definition = record.definition
+    let name = record.identity
     let members : Map[String, XamlMember] = Map([])
     let member_order : Array[String] = []
     let attached : Map[String, XamlMember] = Map([])
     for i = chain.length() - 1; i >= 0; i = i - 1 {
-      let declaring = chain[i].definition
+      let declaring = chain[i].record
       let arguments = chain[i].arguments
-      for entry in declaring.members {
+      for entry in declaring.definition.members {
         let registered = XamlMember::{
           name: entry.name,
           kind: entry.kind,
-          declaring_type: Some(substitute(declaring.name, arguments)),
-          namespace_uri: declaring.name.namespace_uri,
-          value_type: entry.value_type.map(t => substitute(t, arguments)),
+          declaring_type: Some(substitute(declaring.identity, arguments)),
+          namespace_uri: declaring.identity.namespace_uri,
+          value_type: entry.value_type.map(t => {
+            substitute(canonical(t), arguments)
+          }),
           setter: entry.setter,
           getter: entry.getter,
           converter: entry.converter,
@@ -234,7 +513,7 @@ pub fn SchemaContextBuilder::build(
     }
     let content_property = chain
       .iter()
-      .filter_map(link => link.definition.content_property)
+      .filter_map(link => link.record.definition.content_property)
       .head()
     // Report a bad content property only on the type that declares it, not on each derived type.
     if definition.content_property is Some(content) &&
@@ -248,15 +527,18 @@ pub fn SchemaContextBuilder::build(
     }
     // Converters, collection and dictionary adders and markup extension behavior are inherited from
     // the nearest base type that registers them. Factories are not: each type creates its own objects.
-    let inherited = chain.map(link => link.definition)
+    let inherited = chain.map(link => link.record.definition)
     let extension = inherited
       .iter()
       .filter(d => d.provide_value is Some(_))
       .head()
     types[key] = {
       name,
+      namespaces: ReadOnlyArray::from_array(record.namespaces),
+      clr_namespace: definition.clr.map(c => c.1),
+      scope: definition.clr.map(c => c.0),
       type_parameters: definition.type_parameters,
-      base_type: definition.base_type,
+      base_type: definition.base_type.map(canonical),
       content_property,
       positional_parameters: ReadOnlyArray::from_array(
         extension.map(d => d.positional_parameters).unwrap_or([]),
@@ -288,10 +570,72 @@ pub fn SchemaContextBuilder::build(
     }
     directives[key] = directive
   }
+  let known : Map[String, Unit] = Map([
+    (@nodes.xaml_language_namespace, ()),
+    (xaml_language_namespace_2009, ()),
+  ])
+  for entry, _ in index {
+    known[entry.0] = ()
+  }
+  for entry, _ in directives {
+    known[entry.0] = ()
+  }
+  // A type's preferred namespace must still name it after subsumption (design D11).
+  for key in order {
+    let identity = records[key].identity
+    let preferred = identity.namespace_uri
+    let mapped = compatible_in(
+      preferences.newer,
+      uri => known.contains(uri),
+      preferred,
+    )
+    if mapped is Some(mapped) &&
+      mapped != preferred &&
+      index.get((mapped, identity.name, identity.arity())) is Some(other) &&
+      other != key {
+      conflicts.push(
+        PreferredNamespaceConflict(name=identity.name, preferred~, mapped~),
+      )
+    }
+  }
   if !conflicts.is_empty() {
     raise Conflicts(ReadOnlyArray::from_array(conflicts))
   }
-  { types, arities, directives, }
+  {
+    types,
+    index,
+    arities,
+    directives,
+    prefixes: preferences.prefixes,
+    newer: preferences.newer,
+    known,
+    clr_scopes,
+  }
+}
+
+///|
+/// `name` with every registered node named by its identity's namespace.
+fn canonical_in(
+  index : Map[TypeKey, TypeKey],
+  name : @nodes.XamlTypeName,
+) -> @nodes.XamlTypeName {
+  rebuild(name, _ => None, n => {
+    match index.get((language_alias(n.namespace_uri), n.name, n.arity())) {
+      Some(key) => key.0
+      None => n.namespace_uri
+    }
+  })
+}
+
+///|
+/// The identity key of the type registered as (`namespace_uri`, `name`, `arity`).
+fn SchemaContext::identity_key(
+  self : SchemaContext,
+  namespace_uri : String,
+  name : String,
+  arity : Int32,
+) -> TypeKey? {
+  self.index.get((language_alias(namespace_uri), name, arity))
 }
 
 ///|
@@ -301,7 +645,9 @@ pub fn SchemaContext::get_type(
   name : @nodes.XamlTypeName,
 ) -> XamlType? {
   if name.arity() == 0 {
-    return self.types.get(definition_key(name))
+    return self
+      .identity_key(name.namespace_uri, name.name, 0)
+      .bind(key => self.types.get(key))
   }
   try self.resolve_type(name) catch {
     _ => None
@@ -311,17 +657,19 @@ pub fn SchemaContext::get_type(
 }
 
 ///|
-/// The type that `name` names. For a generic type every type argument, at any depth, must resolve
-/// with its arity, and the result is the closed type with the arguments substituted into its base
-/// and member types.
+/// The type that `name` names, under any of its namespaces. For a generic type every type
+/// argument, at any depth, must resolve with its arity, and the result is the closed type with the
+/// arguments, named by their identities, substituted into its base and member types.
 pub fn SchemaContext::resolve_type(
   self : SchemaContext,
   name : @nodes.XamlTypeName,
 ) -> XamlType raise TypeResolutionError {
   let pending = [name]
   while pending.pop() is Some(current) {
-    if !self.types.contains(definition_key(current)) {
-      match self.arities.get((current.namespace_uri, current.name)) {
+    if self.identity_key(current.namespace_uri, current.name, current.arity())
+      is None {
+      match
+        self.arities.get((language_alias(current.namespace_uri), current.name)) {
         Some(expected) =>
           raise ArityMismatch(
             name=current,
@@ -335,38 +683,84 @@ pub fn SchemaContext::resolve_type(
       pending.push(argument)
     }
   }
-  guard self.types.get(definition_key(name)) is Some(t) else {
+  let canonical = canonical_in(self.index, name)
+  guard self.types.get(definition_key(canonical)) is Some(t) else {
     raise UnknownType(name)
   }
   if name.arity() == 0 {
     t
   } else {
-    t.close(name)
+    t.close(canonical)
   }
 }
 
 ///|
-/// The type registered as `name` with `arity` type parameters in the XAML namespace
-/// `namespace_uri`. A generic type is returned open, with its type parameters.
+/// The type registered as `name` with `arity` type parameters under the namespace URI
+/// `namespace_uri`, any of the type's namespaces. A generic type is returned open, with its type
+/// parameters. CLR-style URIs are matched as registered; `lookup_type_in` also resolves `using:`
+/// URIs and applies a local scope.
 pub fn SchemaContext::lookup_type(
   self : SchemaContext,
   namespace_uri : String,
   name : String,
   arity~ : Int32 = 0,
 ) -> XamlType? {
-  self.types.get((namespace_uri, name, arity))
+  self.identity_key(namespace_uri, name, arity).bind(key => self.types.get(key))
 }
 
 ///|
-/// The types registered in the XAML namespace `namespace_uri`, in registration order.
+/// The type registered as `name` with `arity` type parameters in the namespace a document names
+/// with `namespace_uri` (design D11, 2F27, 2F28): `clr-namespace:N;assembly=S` in scope `S`,
+/// `clr-namespace:N` in `local_scope` when one is given, and `using:N` in every scope that
+/// registers `N`. It raises `MalformedClrNamespace` for a malformed CLR-style URI and
+/// `AmbiguousType` when several scopes register the type of a `using:` URI.
+pub fn SchemaContext::lookup_type_in(
+  self : SchemaContext,
+  namespace_uri : String,
+  name : String,
+  arity~ : Int32 = 0,
+  local_scope? : String,
+) -> XamlType? raise NamespaceError {
+  match clr_reference(namespace_uri) {
+    NotClr => self.lookup_type(namespace_uri, name, arity~)
+    ClrNamespace(clr_namespace~, scope~) =>
+      match (scope, local_scope) {
+        (Some(scope), _) | (None, Some(scope)) =>
+          self.lookup_type(
+            clr_namespace_uri(clr_namespace, scope),
+            name,
+            arity~,
+          )
+        (None, None) => None
+      }
+    Using(clr_namespace) =>
+      match self.clr_scopes.get((clr_namespace, name, arity)) {
+        None => None
+        Some([scope]) =>
+          self.lookup_type(
+            clr_namespace_uri(clr_namespace, scope),
+            name,
+            arity~,
+          )
+        Some(scopes) =>
+          raise AmbiguousType(
+            name~,
+            namespace_uri~,
+            scopes=ReadOnlyArray::from_array(scopes),
+          )
+      }
+  }
+}
+
+///|
+/// The types registered under the namespace URI `namespace_uri`, any of their namespaces, in
+/// registration order.
 pub fn SchemaContext::types_in(
   self : SchemaContext,
   namespace_uri : String,
 ) -> Array[XamlType] {
-  self.types
-  .values()
-  .filter(t => t.name.namespace_uri == namespace_uri)
-  .collect()
+  let uri = language_alias(namespace_uri)
+  self.types.values().filter(t => t.namespaces.contains(uri)).collect()
 }
 
 ///|
@@ -376,7 +770,48 @@ pub fn SchemaContext::directive(
   namespace_uri : String,
   name : String,
 ) -> XamlMember? {
-  self.directives.get((namespace_uri, name))
+  self.directives.get((language_alias(namespace_uri), name))
+}
+
+///|
+/// The preferred prefix of `namespace_uri`: `x` for both XAML language URIs, else the shortest,
+/// then the ordinal least, of its registered preferred prefixes.
+pub fn SchemaContext::preferred_prefix(
+  self : SchemaContext,
+  namespace_uri : String,
+) -> String? {
+  self.prefixes.get(namespace_uri)
+}
+
+///|
+/// Whether the context resolves `namespace_uri`: a namespace of a registered type or directive,
+/// either XAML language URI, or `using:N` for a registered CLR-style namespace `N`.
+pub fn SchemaContext::is_known_namespace(
+  self : SchemaContext,
+  namespace_uri : String,
+) -> Bool {
+  if self.known.contains(namespace_uri) {
+    return true
+  }
+  let reference = clr_reference(namespace_uri) catch { _ => return false }
+  match reference {
+    Using(clr_namespace) =>
+      self.clr_scopes.keys().any(key => key.0 == clr_namespace)
+    _ => false
+  }
+}
+
+///|
+/// The namespace that a document's `namespace_uri` is read as after subsumption, as System.Xaml
+/// `XamlSchemaContext.TryGetCompatibleXamlNamespace` gives it (design D17): itself when nothing
+/// subsumes it and it resolves; else its newer namespace, which must resolve, followed further while
+/// each replacement resolves. `None` means the namespace is not supported: an unresolved
+/// replacement is not retried with the original URI.
+pub fn SchemaContext::compatible_namespace(
+  self : SchemaContext,
+  namespace_uri : String,
+) -> String? {
+  compatible_in(self.newer, uri => self.is_known_namespace(uri), namespace_uri)
 }
 
 ///|
@@ -414,13 +849,14 @@ pub fn SchemaContext::resolve_attached_member(
 
 ///|
 /// Whether a value of type `type_name` can be used where `target` is expected: the types are equal
-/// or `target` is a base type of `type_name`.
+/// or `target` is a base type of `type_name`. Names in any of a type's namespaces are the same type.
 pub fn SchemaContext::is_assignable(
   self : SchemaContext,
   type_name : @nodes.XamlTypeName,
   target : @nodes.XamlTypeName,
 ) -> Bool {
-  let mut current = Some(type_name)
+  let target = canonical_in(self.index, target)
+  let mut current = Some(canonical_in(self.index, type_name))
   // A built context has no base type cycles, so the walk ends.
   while current is Some(name) {
     if name == target {

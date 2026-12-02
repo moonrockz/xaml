@@ -28,7 +28,15 @@ pub type ValueProvider = (@nodes.XamlObject, MarkupContext) -> @nodes.XamlValue 
 /// arguments, as do the types of its members. `SchemaContext::resolve_type` gives the closed type for
 /// type arguments, with the arguments substituted into its name, base type and member types.
 pub struct XamlType {
+  /// The identity of the type: its name in its preferred namespace (design D11).
   name : @nodes.XamlTypeName
+  /// Every namespace URI that names the type, the preferred one first: its XAML namespace URIs in
+  /// System.Xaml's preference order, then its CLR-style namespace URI, if any.
+  namespaces : ReadOnlyArray[String]
+  /// The CLR-style namespace name `N` that the type registers, if any.
+  clr_namespace : String?
+  /// The scope of the CLR-style namespace, the analogue of an assembly.
+  scope : String?
   /// The names of the type parameters of a generic type, in order; empty for other types.
   type_parameters : ReadOnlyArray[String]
   base_type : @nodes.XamlTypeName?
@@ -128,6 +136,10 @@ priv struct MemberDefinition {
 /// The methods add to the definition and return it, so registrations chain.
 pub struct XamlTypeDefinition {
   priv name : @nodes.XamlTypeName
+  /// The XAML namespace URIs, in registration order; `name` uses the first.
+  priv namespaces : Array[String]
+  /// The scope and CLR-style namespace name.
+  priv mut clr : (String, String)?
   priv type_parameters : ReadOnlyArray[String]
   priv mut base_type : @nodes.XamlTypeName?
   priv mut content_property : String?
@@ -159,6 +171,8 @@ pub fn XamlTypeDefinition::new(
       name,
       type_arguments=type_parameters.map(type_parameter),
     ),
+    namespaces: [namespace_uri],
+    clr: None,
     type_parameters: ReadOnlyArray::from_array(type_parameters),
     base_type,
     content_property,
@@ -170,6 +184,56 @@ pub fn XamlTypeDefinition::new(
     add_entry: None,
     provide_value: None,
   }
+}
+
+///|
+/// A type registered only under the CLR-style namespace clr_namespace of scope, whose URI
+/// clr-namespace:N;assembly=S is then its preferred namespace (design D11, 2F27).
+pub fn XamlTypeDefinition::new_clr(
+  scope : String,
+  clr_namespace : String,
+  name : String,
+  type_parameters~ : Array[String] = [],
+  base_type? : @nodes.XamlTypeName,
+  content_property? : String,
+  factory? : ObjectFactory,
+  converter? : ValueConverter,
+) -> XamlTypeDefinition {
+  let definition = XamlTypeDefinition::new(
+    clr_namespace_uri(clr_namespace, scope),
+    name,
+    type_parameters~,
+    base_type?,
+    content_property?,
+    factory?,
+    converter?,
+  )
+  definition.namespaces.clear()
+  definition.clr = Some((scope, clr_namespace))
+  definition
+}
+
+///|
+/// Register the type under another XAML namespace URI as well, as several .NET
+/// XmlnsDefinitionAttributes map URIs to one CLR namespace. The type keeps one identity.
+pub fn XamlTypeDefinition::add_namespace(
+  self : XamlTypeDefinition,
+  namespace_uri : String,
+) -> XamlTypeDefinition {
+  self.namespaces.push(namespace_uri)
+  self
+}
+
+///|
+/// Register the CLR-style namespace name clr_namespace in scope for the type. Its URI
+/// clr-namespace:N;assembly=S is the type's last secondary namespace.
+pub fn XamlTypeDefinition::clr_namespace(
+  self : XamlTypeDefinition,
+  scope : String,
+  clr_namespace : String,
+) -> XamlTypeDefinition {
+  self.clr = Some((scope, clr_namespace))
+  self
 }
 
 ///|
