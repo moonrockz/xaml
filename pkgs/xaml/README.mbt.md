@@ -109,4 +109,10 @@ Forced by MoonBit, numbered last:
 23. `x:Single` text is parsed as a `Double` and then rounded, which can differ from .NET in the last
     digit for inputs with more than 17 significant digits.
 
+Owner decisions about the text reader:
+
+24. An empty directive element such as `<x:Arguments/>` is a member without values.
+25. Two attributes that set the member with the `x:Name` alias are both read, and loading reports the
+    duplicate.
+
 The design of `add-xaml-foundation` gives the reasons for each.

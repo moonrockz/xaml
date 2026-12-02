@@ -1360,6 +1360,16 @@ references stay valid, are forced by MoonBit:
     significant digits that lie close to the midpoint between two `Single` values (D12, D19, task
     2.7).
 
+Differences 24 and 25 are Owner decisions from task group 3 (2026-12-01), where System.Xaml's reader
+misreads or loses input:
+
+24. An empty directive element such as `<x:Arguments/>` is a member without values. `XamlScanner` marks
+    it as a non-empty property element (`XamlScanner.cs:339-360`), so `XamlPullParser` looks for an end
+    tag that does not come. MAUI reads the next sibling as its content.
+25. Two attributes that set the member with the `x:Name` alias, such as `Name="a" Box.Name="b"`, are
+    both emitted, and loading reports the duplicate, as for every member that is spelled twice (D17).
+    `XamlScanner` keeps only the last one (`XamlScanner.cs:661-667`).
+
 Decided by the tie-break rule, not differences: no East Asian line-break rule and kept carriage
 returns (MAUI and Avalonia, D17), no numeric entries in enumeration lists (MAUI and Avalonia, D19),
 rejected directive elements in disallowed locations (MAUI and Avalonia read them as object
@@ -1367,15 +1377,6 @@ elements; Owner, 2026-12-01, 3F-OD3; D8), and an unprefixed attribute that never
 element of the XAML language namespace, such as `<x:Array Key="a"/>`, System.Xaml falls back to the
 directive `x:Key` (`XamlContext.GetNoDotAttributeProperty`), while MAUI and XamlX read only prefixed
 attributes as directives (`XamlParser.cs:245-290`, `XDocumentXamlParser.cs:215-240`).
-
-Calls from task group 3, where System.Xaml's reader loses or misreads input:
-
-- An empty directive element such as `<x:Arguments/>` is a member without values. `XamlScanner` marks it
-  as a non-empty property element (`XamlScanner.cs:339-360`), so `XamlPullParser` looks for an end tag
-  that does not come. MAUI reads the next sibling as its content.
-- Two attributes that set the member with the `x:Name` alias, such as `Name="a" Box.Name="b"`, are both
-  emitted, as the owner decided for every member that is spelled twice. `XamlScanner` keeps only the last
-  one (`XamlScanner.cs:661-667`).
 
 Recorded extensions (2F65), accepted beyond System.Xaml: `x:DataType` and `x:CompileBindings` under
 the 2006 namespace, `using:N` namespaces (D11) and Avalonia-style parse functions (D19).
