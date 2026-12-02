@@ -1,0 +1,13 @@
+// XAML readers: the XAML text reader, over the XML events of `Milky2018/xml` (design D5).
+import {
+  "moonrockz/xaml/nodes",
+  "moonrockz/xaml/schema",
+  "Milky2018/xml",
+}
+
+// Derived trait methods are reached through the traits (`==`, `compare`), not as methods, so the
+// deprecated implicit promotion of derived methods (warning 79) does not matter here.
+
+// The reader itself arrives with the next task: until then only the tests use the adapter.
+
+warnings = "-1-6-7-79"

@@ -13,3 +13,7 @@ keywords = [ "xaml", "xml", "dependency-property", "serialization", "ui" ]
 readme = "README.mbt.md"
 
 source = "src"
+
+import {
+  "Milky2018/xml@0.6.1",
+}
