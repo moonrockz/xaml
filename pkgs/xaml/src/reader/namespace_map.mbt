@@ -20,6 +20,9 @@ fn NamespaceMap::new(
   understood_namespaces : ReadOnlyArray[String],
 ) -> NamespaceMap {
   let map = { context, local_scope, understood: Map([]), found: Map([]), }
+  for uri in predefined_namespaces {
+    map.understood.set(uri, ())
+  }
   for uri in understood_namespaces {
     // The two spellings of a CLR-style namespace in the local scope are one namespace.
     map.understood.set(map.in_local_scope(uri), ())
@@ -60,4 +63,14 @@ fn NamespaceMap::in_local_scope(
   @schema.normalize_clr_namespace(namespace_uri, local_scope?=self.local_scope) catch {
     _ => namespace_uri
   }
+}
+
+///|
+/// Whether `namespace_uri`, which is a namespace that `read_as` gives, is understood
+/// (`XmlCompatibilityReader.IsNamespaceKnown`).
+fn NamespaceMap::is_understood(
+  self : NamespaceMap,
+  namespace_uri : String,
+) -> Bool {
+  self.supported(namespace_uri) is Some(_)
 }

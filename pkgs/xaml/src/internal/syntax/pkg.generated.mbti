@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub const XmlnsNamespace : String = "http://www.w3.org/2000/xmlns/"
+
 pub fn converts_from_text(@schema.XamlType) -> Bool
 
 pub fn declaration_problem(String, String) -> String?

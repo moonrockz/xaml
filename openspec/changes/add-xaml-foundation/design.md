@@ -1027,7 +1027,8 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   namespaces (`_predefinedNamespaces`), and every namespace the schema context resolves, as
   `IsXmlNamespaceSupported` asks `XamlSchemaContext.TryGetCompatibleXamlNamespace`. Call: both XAML
   language URIs are understood, because D11 registers both; System.Xaml does not special-case the 2009
-  URI.
+  URI. Every CLR-style namespace in the local scope is understood, also when the document writes the scope, because
+  .NET resolves a namespace of an assembly that is loaded, whatever types it has.
 - Host-understood namespaces (Owner, 2026-12-01): the text reader takes a list of namespace URIs, and
   `LoadSettings` carries it for `parse`, as `XmlCompatibilityReader`'s constructor takes
   `knownNamespaces` (which `XamlXmlReader` itself leaves empty). Each listed URI maps to itself,
@@ -1059,6 +1060,10 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   markup extensions use it too. The XML check for two attributes with one name compares the declared URIs, as
   `XmlTextReader` does before the mapping. Text of removed wrappers, and in `mc:AlternateContent` outside its branches, stays in
   order and joins the text around it.
+- Removed root (.NET 10): the first object that is left is the root, and the XAML of the document ends with it. A
+  document without an object, and text before the first one, are errors with the code `missing-root`.
+- Lists (.NET 10): `String.Trim` removes the white space of Unicode around a list, and only U+0020 separates its
+  entries, so a tab between two prefixes is part of one undeclared prefix. `XmlReader.LookupNamespace` knows `xmlns`.
 - Subsumption: `XmlnsCompatibleWithAttribute(old, new)` becomes a schema registration that a namespace
   subsumes an older URI. The reader maps the older URI to the newest one, following chains while each
   replacement resolves (F26, `XamlSchemaContext`); the chain is followed hop by hop, each hop one
@@ -1069,7 +1074,8 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   `XmlCompatibilityReader.DeclareNamespaceCompatibility` and `MapNewNamespace` do, and namespace
   declaration nodes carry the mapped URI, as `XmlCompatibilityReader` maps `xmlns` attribute values.
   Every hop asks the list of the host first, whose entries map to themselves. A later hop that does
-  not resolve ends the chain at the last namespace that does (deliberate difference 34).
+  not resolve ends the chain at the last namespace that does (deliberate difference 34). Whether a namespace
+  is understood is a question about the URI that it is read as, so the namespaces of such a chain are not.
   Two newer namespaces for one older one, and cycles, are build conflicts (System.Xaml
   `DuplicateXmlnsCompat`, `XmlnsCompatCycle`).
 - Namespace declarations of ignorable and markup compatibility namespaces stay nodes, as `XamlScanner`

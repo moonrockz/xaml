@@ -59,7 +59,7 @@ member value) is not resolvable by the object writer, as in System.Xaml.
 
 #### Scenario: Wrapper prefix in a member value
 - **WHEN** the same wrapper holds `<Probe Kind="w:Button"/>`, where `Probe` is registered in `urn:ui` and `Kind` has the type-value type `TypeValue` in `urn:moonrockz:xaml`, and the document is loaded
-- **THEN** reading succeeds, and the object writer reports an unknown-prefix error for `w` in the `Kind` value, because no namespace node binds `w`
+- **THEN** reading succeeds, and loading fails with an error that names `w:Button` and covers the `Kind` value, because no namespace node binds `w`
 
 ### Requirement: Validation before skipping
 
@@ -102,17 +102,17 @@ compatibility error the reader SHALL stop yielding nodes; earlier nodes MAY have
 
 A namespace SHALL be understood when it is the XML, `xmlns`, XML Schema instance or markup
 compatibility namespace, when the schema context resolves it, both XAML language URIs included, when a
-registered namespace subsumes it, when the host lists it, or when it is `clr-namespace:N` without an
-assembly and the reader has a local scope (`XamlXmlReader.IsXmlNamespaceSupported`). Markup
-compatibility SHALL ignore only namespaces that are not understood.
+registered namespace subsumes it, when the host lists it, or when it is CLR-style and in the local scope
+of the reader (`XamlXmlReader.IsXmlNamespaceSupported`). Markup compatibility SHALL ignore only
+namespaces that are not understood.
 
 #### Scenario: Ignorable namespace that is registered
 - **WHEN** `mc:Ignorable="u"` lists the prefix of `urn:ui` and `<u:Button/>` is read
 - **THEN** the node stream contains start object `Button`, because `urn:ui` is understood
 
 #### Scenario: Namespace in the local scope
-- **WHEN** `<Panel xmlns:l="clr-namespace:App" mc:MustUnderstand="l"/>` is read with a local scope and without one, and nothing is registered in `App`
-- **THEN** the first read reports no diagnostic and the second reports the must-understand error
+- **WHEN** `<Panel xmlns:l="clr-namespace:App" mc:MustUnderstand="l"/>` is read with the local scope `MyApp` and without one, and nothing is registered in `App`
+- **THEN** the first read reports no diagnostic and the second reports the must-understand error, and the same holds for `clr-namespace:App;assembly=MyApp`
 
 #### Scenario: Unknown namespace that is not ignorable
 - **WHEN** `<Panel d:Width="5"/>` is read and loaded, and `d` is not listed in an `mc:Ignorable` in scope
@@ -241,7 +241,8 @@ the elements that markup compatibility removes (deliberate difference 35).
 
 ### Requirement: Compatibility list syntax
 
-Entries of `mc:ProcessContent`, `mc:PreserveElements` and `mc:PreserveAttributes` SHALL have exactly
+Lists SHALL be trimmed as .NET `String.Trim` does, and then only spaces SHALL separate entries. The prefixes
+`xml` and `xmlns` are always declared. Entries of `mc:ProcessContent`, `mc:PreserveElements` and `mc:PreserveAttributes` SHALL have exactly
 one colon with a prefix and a valid XML name or `*`. A malformed entry, an entry given twice, and a
 specific entry together with a wildcard for one namespace SHALL each be an error diagnostic that
 covers the attribute.
@@ -257,6 +258,24 @@ covers the attribute.
 #### Scenario: Specific entry and wildcard
 - **WHEN** `mc:ProcessContent="d:Group d:*"` is read with `d` ignorable
 - **THEN** the reader reports an error diagnostic that states `urn:design` cannot have both a specific and a wildcard declaration
+
+### Requirement: Removed root element
+
+When markup compatibility removes the root element and keeps its content, the first object that is left SHALL
+be the root, and what follows it SHALL only be checked as XML, as `XamlXmlReader` reads one object. It SHALL
+be an error when no object is left, or when text other than white space comes before the first one.
+
+#### Scenario: Wrapper as the root
+- **WHEN** `<d:Group mc:Ignorable="d" mc:ProcessContent="d:Group"><Button/><Label/>text</d:Group>` is read
+- **THEN** the node stream has the object `Button` only, and the reader reports no diagnostic
+
+#### Scenario: No object left
+- **WHEN** `<d:Note mc:Ignorable="d"/>` is read
+- **THEN** the reader reports an error diagnostic that states every object is removed and covers the start tag
+
+#### Scenario: Text before the root object
+- **WHEN** `<d:Group mc:Ignorable="d" mc:ProcessContent="d:Group">text<Button/></d:Group>` is read
+- **THEN** the reader reports an error diagnostic that covers `text`
 
 ### Requirement: Preserved elements and attributes
 
@@ -424,11 +443,12 @@ leaves the original URI on the nodes and does not satisfy `mc:MustUnderstand`.
 ### Requirement: Chain with a replacement that does not resolve
 
 A chain of subsumptions SHALL end at the last namespace that resolves when a later replacement does not
-(deliberate difference 34).
+(deliberate difference 34). That namespace is unsupported, because its own replacement does not resolve, so
+the older namespaces that end at it SHALL NOT be understood either.
 
 #### Scenario: Later replacement that does not resolve
 - **WHEN** `urn:ui-2019` (which registers `Gauge`) subsumes `urn:ui-2015`, `urn:ui-next`, in which nothing is registered, subsumes `urn:ui-2019`, and `<Gauge xmlns="urn:ui-2015"/>` is read
-- **THEN** the start object is `Gauge` in `urn:ui-2019`
+- **THEN** the start object is `Gauge` in `urn:ui-2019`, and `mc:MustUnderstand` for `urn:ui-2015` reports the must-understand error for `urn:ui-2019`
 
 ### Requirement: Attributes with one name after subsumption
 

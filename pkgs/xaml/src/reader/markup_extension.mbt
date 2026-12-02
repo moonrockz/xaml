@@ -55,7 +55,7 @@ fn XamlTextReader::attribute_value(
       nodes,
       open: [],
     }
-    parser.parse(MarkupText::of_attribute(attribute, self.xml.document))
+    parser.parse(MarkupText::of_attribute(attribute, self.xml.source.document))
   } else {
     let text = if is_escaped(value) { value[2:].to_owned() } else { value }
     self.pool.push(nodes, (Value(String(text)), attribute.value_span))

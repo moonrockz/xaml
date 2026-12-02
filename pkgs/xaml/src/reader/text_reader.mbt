@@ -30,7 +30,7 @@ using @syntax {
 /// and `diagnostics` holds the error. Unknown types, members and directives are not errors: they are
 /// nodes that keep their names.
 pub struct XamlTextReader {
-  priv xml : XmlSource
+  priv xml : CompatibleXml
   priv names : Names
   /// How many object elements can be open, as System.Xaml `XamlPullParser.MaxXamlNestingDepth`.
   priv max_depth : Int32
@@ -94,7 +94,7 @@ pub fn XamlTextReader::new(
   let namespaces = NamespaceMap::new(
     schema_context, local_scope, understood_namespaces,
   )
-  let xml = XmlSource::new(text, read_as=uri => namespaces.read_as(uri))
+  let xml = CompatibleXml::new(text, namespaces)
   {
     xml,
     names: {

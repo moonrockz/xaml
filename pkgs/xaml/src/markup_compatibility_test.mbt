@@ -97,3 +97,66 @@ test "old and new namespace on one element" {
     "Tag",
   ])
 }
+
+///|
+test "unknown names that stay" {
+  let load = (text : String, part : String, names : Array[String]) => {
+    expect_load_failure(text, part, names)
+  }
+  load("<Panel d:Width=\"5\"/>", "d:Width=\"5\"", ["Width", "urn:design"])
+  // The scope of the list ends with the element that has it.
+  load(
+    "<Panel><Button mc:Ignorable=\"d\" d:Hint=\"a\"/><Button d:Hint=\"b\"/></Panel>",
+    "d:Hint=\"b\"",
+    ["Hint", "urn:design"],
+  )
+  let text = "<Panel mc:Ignorable=\"v2\" v2:Hint=\"x\"/>"
+  assert_true(element(parse_compatible(text)).values.is_empty())
+  expect_load_failure(
+    text,
+    "v2:Hint=\"x\"",
+    ["Hint", "urn:v2"],
+    settings=@xaml.LoadSettings::new(understood_namespaces=["urn:v2"]),
+  )
+}
+
+///|
+test "wrapper prefix in a member value" {
+  // No node declares the prefix, so the object writer does not find it, as in System.Xaml.
+  for value in ["w:Button", "{x:Type w:Button}"] {
+    let part = if value is ['w', ..] { value } else { "w:Button" }
+    expect_load_failure(
+      "<Panel mc:Ignorable=\"d\" mc:ProcessContent=\"d:Group\"><d:Group xmlns:w=\"urn:ui\"><Probe Kind=\"\{value}\"/></d:Group></Panel>",
+      part,
+      ["w:Button"],
+    )
+  }
+}
+
+///|
+test "file of a visual designer" {
+  let text =
+    #|<Panel x:Class="App.MainWindow"
+    #|       xmlns="urn:ui"
+    #|       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    #|       xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    #|       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    #|       xmlns:local="clr-namespace:App"
+    #|       mc:Ignorable="d"
+    #|       d:DesignHeight="450" d:DesignWidth="800"
+    #|       d:DataContext="{d:DesignInstance Type=local:MainViewModel, IsDesignTimeCreatable=True}"
+    #|       Tag="Main window">
+    #|  <d:Panel.DataContext>
+    #|    <local:MainViewModel/>
+    #|  </d:Panel.DataContext>
+    #|  <Button d:Content="In the designer" Content="OK"/>
+    #|</Panel>
+  let root = @xaml.parse(
+      text,
+      compatibility_context(),
+      settings=@xaml.LoadSettings::new(local_scope="App"),
+    ).root
+  assert_eq(element(root).values.get("Tag"), Some(String("Main window")))
+  guard children(root) is [button] else { fail("not one item") }
+  assert_eq(element(button).values.get("Content"), Some(String("OK")))
+}

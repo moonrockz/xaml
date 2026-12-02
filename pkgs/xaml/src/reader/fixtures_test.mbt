@@ -139,14 +139,17 @@ fn fixture_context(
 let standard_declarations : String = " xmlns=\"urn:ui\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:local=\"urn:local\""
 
 ///|
-/// `text` with the standard namespace declarations on its root element.
-fn document(text : String) -> String {
+/// `text` with the standard namespace declarations, or `declarations`, on its root element.
+fn document(
+  text : String,
+  declarations~ : String = standard_declarations,
+) -> String {
   let end = ["/", ">", " "]
     .iter()
     .filter_map(mark => text.find(mark))
     .minimum()
     .unwrap_or(0)
-  "\{text[:end]}\{standard_declarations}\{text[end:]}"
+  "\{text[:end]}\{declarations}\{text[end:]}"
 }
 
 ///|
@@ -199,9 +202,12 @@ fn show_member(name : @nodes.XamlMemberName) -> String {
 
 ///|
 /// `nodes` as an indented tree, one start node or value on a line. End nodes show as the end of an
-/// indentation, so it fails when they do not match their start nodes. The standard declarations are
-/// left out.
-fn show(nodes : Array[@nodes.XamlNode]) -> String raise {
+/// indentation, so it fails when they do not match their start nodes. The standard declarations, or
+/// `declarations`, are left out.
+fn show(
+  nodes : Array[@nodes.XamlNode],
+  declarations~ : String = standard_declarations,
+) -> String raise {
   let open : Array[@nodes.XamlNodeKind] = []
   let lines = []
   let line = (text : String) => lines.push("  ".repeat(open.length()) + text)
@@ -209,7 +215,7 @@ fn show(nodes : Array[@nodes.XamlNode]) -> String raise {
     match node {
       NamespaceDeclaration(prefix~, namespace_uri~) => {
         let name = if prefix == "" { "xmlns" } else { "xmlns:\{prefix}" }
-        if !standard_declarations.contains(" \{name}=\"\{namespace_uri}\"") {
+        if !declarations.contains(" \{name}=\"\{namespace_uri}\"") {
           line("\{name}=\{namespace_uri}")
         }
       }

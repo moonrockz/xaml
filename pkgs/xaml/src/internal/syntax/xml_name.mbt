@@ -2,7 +2,7 @@
 
 ///|
 /// The namespace of the `xmlns` prefix, which no document may bind.
-const XmlnsNamespace = "http://www.w3.org/2000/xmlns/"
+pub const XmlnsNamespace = "http://www.w3.org/2000/xmlns/"
 
 ///|
 /// Reading cannot go on.
