@@ -47,7 +47,7 @@ delta check of the same day is cited as "4D1" to "4D7", with Owner decisions "4D
 | Registration default | `default(T)` synthesized when metadata is omitted | optional `defaultValue`, `null` when omitted (`src/maui_BP.cs:334`) | `defaultValue = default` (`src/av_AP.cs:255`) | required `default_value` (forced, 2D4) |
 | Current value | `SetCurrentValue` | none | `SetCurrentValue` | `set_current_value` |
 | Precedence | coercion > animation > local > template/style > inherited > default | `SetterSpecificity`, with no general inherited layer (`src/maui_SS.cs:7-49`) | `BindingPriority` | WPF: coerced, local, inherited, default, with a current-value modifier (3D3) |
-| Change equality | `Object.Equals` (NaN equals NaN) | `Equals` | `EqualityComparer<T>.Default` | the property's equality, NaN equal to NaN (2D13) |
+| Change equality | `Object.Equals` for values and strings (NaN equals NaN), the same reference for other objects (`src/wpf_DO.cs:3375-3385`) | `Equals` | `EqualityComparer<T>.Default` | the property's equality, NaN equal to NaN (2D13) |
 | Logical tree | `AddLogicalChild`, `LogicalTreeHelper.GetParent` | `Element.Parent`, `AddLogicalChild` | `ILogical.LogicalParent`, `LogicalChildren` | `add_logical_child`, `logical_parent` |
 | Collection add and insert | link and walk, then slot | slot, then link | slot, then link | slot, then link and walk (MAUI and Avalonia, 2D7) |
 | Collection replace | unlink old, assign slot, link new | remove slot, unlink old, insert, link new | collection change, then logical update | WPF (2D7) |
@@ -107,6 +107,13 @@ while tests and isolated hosts create their own registry with `PropertyRegistry:
   properties, routed events and path registrations as the owner decided, without this package knowing
   those packages. Alternative: fixed fields in the registry. Rejected because the root package would
   then define the events and path types.
+- Nothing that a registry holds may hold the registry (source check of groups 2 to 4). Otherwise an isolated registry
+  could not be reclaimed on native and linear wasm, which the spec requires; the static tables of WPF have no such case.
+  An `OwnerType` has its base type and the `RegistryId`. A property has its metadata for each type, its owner type and
+  the `RegistryId`. The tables of names are in the registry. So the functions that need them take `registry?`: those that
+  register types and properties, `add_owner`, `lookup_property` and the creation of an object. With an owner type of an isolated
+  registry and without the argument they fail and name the type. Only dependency objects hold their registry, and the
+  registry holds no objects.
 - Call: each registry has a `RegistryId` (`PropertyRegistry::id()`), a comparable value that does not
   hold the registry. `OwnerType`, `DependencyObject` and `PropertyInfo` report the id of their
   registry. A record that another package keeps in a registry's extension tables, such as a routed
@@ -168,8 +175,9 @@ lookup, property paths and XAML.
 - Call: `AnyValue` has no equality of its own, because equality belongs to the property.
   `PropertyInfo::equal_values(a, b)` compares two `AnyValue`s with the property's equality and returns
   false when either value has another key. `add-property-paths` uses it to suppress equal results.
-- Equality and NaN (2D13). WPF compares with `Object.Equals`, under which `Double.NaN` equals
-  `Double.NaN`; Avalonia's `EqualityComparer<T>.Default` and MAUI's `Equals` agree, while MoonBit's
+- Equality and NaN (2D13). WPF compares values and strings with `Object.Equals`, under which `Double.NaN` equals
+  `Double.NaN`, and other objects by reference. MAUI and Avalonia use the equality of the type for objects too, so
+  the tie-break rule gives `Eq` here, and `ValueKey::by_identity` gives the rule of WPF. Avalonia's `EqualityComparer<T>.Default` and MAUI's `Equals` agree, while MoonBit's
   `Double ==` treats two NaNs as unequal. A property's equality is its `equal?` argument, else the
   comparator of its value key. `ValueKey::new` for `T : Eq` compares with `==`; the shared `Float` and
   `Double` keys use comparators that treat two NaNs as equal, so a NaN set over NaN does not notify.
@@ -247,6 +255,11 @@ attached property. Rejected because a property's value would notify and take par
   WPF synthesizes `default(T)` when metadata is omitted (`AutoGeneratePropertyMetadata`), and
   Avalonia defaults the argument to `default`; MoonBit has no universal default for an unconstrained
   `T`. Deliberate difference 7.
+- Registration without metadata leaves the registering type free for one `override_metadata`, as `Register` calls
+  `OverrideMetadata(ownerType, ...)` only for metadata that it was given. The read-only variants always use it up, because
+  `RegisterReadOnly` makes metadata when there is none (`src/wpf_DP.cs:59-78, 130-144`). The registration default is validated
+  once, and a registration that fails registers nothing (Call). WPF validates the default again with the metadata of the owner
+  type, and keeps the name when only the second validation fails.
 - Callback signatures (2D2, Call). Validation is `(T) -> Bool`, coercion `(DependencyObject, T) -> T
   raise` and a metadata change callback `(DependencyObject, DependencyProperty[T], T, T) -> Unit
   raise`, receiving the object, the property, the old and the new effective value.
@@ -339,7 +352,8 @@ attached property. Rejected because a property's value would notify and take par
   - Clearing to an inherited base (2D14): WPF's exception covers only a clear whose new entry comes
     from the default (`ClearValueCommon` and the condition at `src/wpf_DO.cs:1404-1405`). An authorized
     clear removes the local and current modifiers and resolves the remaining base; an inherited base
-    is coerced again, a plain default is used uncoerced.
+    is coerced again, a plain default is used uncoerced. That holds also when only an inherited value was there, so
+    such a clear notifies when the coercion gives another result now.
 
 ### D8. Value precedence and current values (Owner research, layer list Call)
 
@@ -372,8 +386,8 @@ dotnet/wpf `main` source on 2026-12-01 (review D2):
   `ReadLocalValueEntry` returns `entry.IsCoercedWithCurrentValue ? entry.ModifiedValue.CoercedValue :
   entry.LocalValue`. `local_values` uses the same rule, as `GetLocalValueEnumerator` calls
   `ReadLocalValueEntry`.
-- Explicit `coerce_value` with a flagged current value reapplies it: coercion runs on the current
-  value, as `CoerceValue` does.
+- Explicit `coerce_value` with a flagged current value reapplies it: `CoerceValue` calls `SetCurrentValue` with it
+  (`src/wpf_DO.cs:1074-1083`), so the value is validated again, and then coercion runs on it.
 - A new base value discards the current value (`preserveCurrentValue` is only set by trigger
   invalidations, which this change does not have). This includes a new inherited base: the inherited
   base is resolved even while a current value overlays it, and a change of it discards the current
@@ -386,6 +400,9 @@ dotnet/wpf `main` source on 2026-12-01 (review D2):
 
 Owner, accepted 2026-12-01:
 
+- The old value is read before coercion and compared with the new one after the commit (`UpdateEffectiveValue`,
+  `src/wpf_DO.cs:1263, 1495`). When a coercion callback sets its own property, that change is notified first, and the
+  outer one then has the old value from before both. A comparison function sees the new value on the object.
 - An operation validates, coerces (D7), commits the new state, then runs the metadata change
   callbacks (base first, D6) with the old and new effective values, then the object change handlers
   in registration order, as WPF's `PropertyChangedCallback` followed by `DependencyPropertyChanged`

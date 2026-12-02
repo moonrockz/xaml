@@ -36,7 +36,11 @@ properties or extension tables with the default registry or with any other regis
 Each registry SHALL have a `RegistryId` that is equal only for the same registry and that SHALL NOT
 hold a reference to the registry. Owner types, dependency objects and erased property handles SHALL
 report the `RegistryId` of their registry, so that records of other packages, such as routed events,
-can name their registry without holding it.
+can name their registry without holding it. Of these only a dependency object SHALL hold its registry.
+
+#### Scenario: Isolated registry without the argument
+- **WHEN** `Panel` is registered in `R1`, and `Width` is registered on it, or a `Panel` object is created, without passing a registry
+- **THEN** the call fails with an error that names `Panel` and says that it belongs to another registry
 
 #### Scenario: Identically named registrations in two registries
 - **WHEN** registries `R1` and `R2` each register `Panel` and `Panel.Width`
@@ -149,7 +153,7 @@ the fixtures without GC assertions. The README states each step per backend.
 - **THEN** the reclamation test observes every element freed on native and linear wasm
 
 #### Scenario: Isolated registry with records
-- **WHEN** an isolated registry stores, in an extension table, records that hold its `RegistryId`, and the registry is dropped
+- **WHEN** an isolated registry has owner types, properties with metadata for derived types and an added owner, and, in an extension table, records that hold its `RegistryId` and these types and handles, and the registry is dropped
 - **THEN** the reclamation test observes the registry and its records freed on native and linear wasm
 
 #### Scenario: Fixtures on garbage-collected targets
@@ -217,6 +221,10 @@ options as metadata for the owner type and its subclasses, and the property's de
 hold only the default value, as WPF `Register`. `register_attached` and `register_attached_read_only`
 SHALL use the supplied metadata as the default metadata, as WPF `RegisterAttached`.
 
+#### Scenario: Override for the registering type
+- **WHEN** `Width` and the read-only `IsPressed` are registered on `ButtonBase` without metadata, `Height` with a change callback, and each is then overridden for `ButtonBase` with another default, `IsPressed` with its key
+- **THEN** the override of `Width` succeeds, and those of `IsPressed` and `Height` fail as a second override, as in WPF, where `Register` without metadata gives the type none and `RegisterReadOnly` always does
+
 #### Scenario: Ordinary property on an unrelated type
 - **WHEN** `Width` is registered on `Panel` with a change callback and a coercion callback that clamps to 100, and `set_value(Width, 150.0)` is called on a `Button` that does not derive from `Panel`
 - **THEN** `get_value(Width)` on the `Button` returns 150.0 and the change callback does not run
@@ -278,6 +286,10 @@ property, as WPF has no key form of `SetCurrentValue`. Reading and `coerce_value
 #### Scenario: Set with the key
 - **WHEN** `set_with_key` is called with the key of `IsPressed` and true
 - **THEN** `get_value(IsPressed)` returns true
+
+#### Scenario: Clear with and without the key
+- **WHEN** `IsPressed` has the default false and the value true, and `clear_value(IsPressed)` and then `clear_with_key` with its key are called
+- **THEN** the first call fails with an error that names `ButtonBase.IsPressed` as read-only, and after the second `get_value(IsPressed)` returns false with one change from true to false
 
 #### Scenario: Current value on a read-only property
 - **WHEN** `set_current_value(IsPressed, true)` is called
@@ -393,16 +405,20 @@ object SHALL NOT change a snapshot already returned.
 
 An authorized `clear_value` SHALL remove the local value and any current value of the property on
 that object, leave every other layer unchanged and resolve the remaining base: an inherited base
-SHALL be coerced again, a plain default SHALL be used uncoerced. Clearing a property that has no
-local, current or coerced value stored SHALL succeed and SHALL NOT notify.
+SHALL be coerced again, also when there was no local value, and a plain default SHALL be used uncoerced.
+Clearing a property with nothing stored SHALL succeed and SHALL NOT notify.
 
 #### Scenario: Clear without a local value
-- **WHEN** `clear_value(Width)` is called on an object that has no local, current or coerced value for `Width`
+- **WHEN** `clear_value(Width)` is called on an object that has no local, current, coerced or inherited value for `Width`
 - **THEN** the call succeeds and no change callback or handler runs
 
 #### Scenario: Clear to an inherited base is coerced
 - **WHEN** `TextElement.FontSize` is inheritable, `A`'s type coerces values above 16 to 16, `A` inherits 20 from `Root` and has local `FontSize` 10, and `clear_value(FontSize)` is called on `A`
 - **THEN** `get_value(FontSize)` on `A` returns 16 and one change from 10 to 16 is notified
+
+#### Scenario: Clear with only an inherited value
+- **WHEN** the coercion of `A` clamps to a limit, `A` inherits 20 from `Root` with the limit 16, the limit is lowered to 14 without another call, and `clear_value(FontSize)` is called on `A`, which has no local value
+- **THEN** `get_value(FontSize)` on `A` returns 14 and one change from 16 to 14 is notified, as WPF coerces whatever is not the default
 
 ### Requirement: Validation
 
@@ -438,6 +454,10 @@ and SHALL notify when the effective value changes.
 #### Scenario: Coercion error leaves the set uncommitted
 - **WHEN** `Value` is 3, and its coercion callback first sets `Maximum` to 50 on the same object and then fails, while `set_value(Value, 7)` runs
 - **THEN** `set_value` returns the callback's error, `get_value(Value)` and `read_local_value(Value)` still return 3, `Maximum` is 50, and no change of `Value` is notified
+
+#### Scenario: Coercion that sets its own property
+- **WHEN** `Value` is 0, its coercion callback returns what it gets and first sets `Value` to 2 when it gets 1, and `set_value(Value, 1)` is called
+- **THEN** `Value` notifies a change from 0 to 2 and then one from 0 to 1, because the old value is taken before coercion, and `get_value(Value)` returns 1
 
 ### Requirement: Coercion of default values
 
@@ -493,6 +513,10 @@ as an ordinary coerced value. `clear_value` or a new base value SHALL discard a 
 #### Scenario: Explicit coercion reapplies a current value
 - **WHEN** `Value` has local value 5, `Maximum` is 20, `set_current_value(Value, 15)` is called and then `coerce_value(Value)`
 - **THEN** `get_value(Value)` and `read_local_value(Value)` both return 15 and `coerce_value` notifies nothing
+
+#### Scenario: Current value that is not valid any more
+- **WHEN** the validation callback accepts 15 when `set_current_value(Value, 15)` is called and rejects it when `coerce_value(Value)` is called after that
+- **THEN** `coerce_value` fails with an error that names `Value` and 15, coercion does not run, and the current value stays, because WPF `CoerceValue` sets the current value again
 
 #### Scenario: Current value discarded by a new local value
 - **WHEN** a current value true is set over local value false, then `set_value(IsChecked, false)` is called
@@ -564,6 +588,10 @@ last behavior is MoonBit-defined and outside the compatibility contract.
 #### Scenario: Override of a read-only property without its key
 - **WHEN** `Button` overrides the read-only `IsPressed` without its key
 - **THEN** the override fails with an error that names `ButtonBase.IsPressed` as read-only
+
+#### Scenario: Override of a read-only property with another key
+- **WHEN** `Button` overrides the read-only `IsPressed` with the key of `IsFocused`, and the writable `Width` with any key
+- **THEN** each override fails with an error that names the property, and its metadata is unchanged
 
 #### Scenario: Late override (MoonBit-defined, outside the compatibility contract)
 - **WHEN** `B1`, a `Button` with nothing stored for `Padding`, and `B2`, a `Button` with local `Padding` 2, exist, and `Button` then overrides `Padding` with default 4
@@ -673,6 +701,10 @@ restored.
 #### Scenario: Handler error
 - **WHEN** `Width` has two change handlers, the first fails on its first call only, and `set_value(Width, 10.0)` is called
 - **THEN** `set_value` returns the handler's error, the second handler does not run, `get_value(Width)` returns 10.0, and a later `set_value(Width, 11.0)` runs both handlers
+
+#### Scenario: Metadata callback error
+- **WHEN** `Width` has a base and a derived change callback and one change handler, and the base callback fails for `set_value(Width, 10.0)`
+- **THEN** `set_value` returns its error, neither the derived callback nor the handler runs, and `get_value(Width)` returns 10.0
 
 ### Requirement: Registry extension tables
 
