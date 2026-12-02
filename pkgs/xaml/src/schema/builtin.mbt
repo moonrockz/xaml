@@ -130,11 +130,13 @@ fn builtin_types() -> Array[XamlTypeDefinition] {
     XamlTypeDefinition::new(ns, "TimeSpan"),
     XamlTypeDefinition::new(ns, "Uri"),
     XamlTypeDefinition::new(ns, "NullExtension")
+    .object_key(null_extension_key)
     .add_constructor([], (_, _) => {
       Object(null_extension_key.wrap(null_extension_type, ()))
     })
     .markup_extension((_, _) => Null),
     XamlTypeDefinition::new(ns, "TypeExtension")
+    .object_key(type_extension_key)
     .add_member("TypeName", value_type=string_type, setter=(target, value) => {
       guard type_extension_key.unwrap(target) is Some(state) else {
         raise ValueError("not an x:Type extension")

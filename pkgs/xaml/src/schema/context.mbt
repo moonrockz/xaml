@@ -47,6 +47,15 @@ pub(all) enum SchemaConflict {
   /// A type that registers an item or entry enumerator without an add operation of its own or of a
   /// base type.
   EnumeratorWithoutAdd(@nodes.XamlTypeName)
+  /// A type with its own object key inherits an operation registered with a base type's key, and
+  /// no chain of base views leads from its key to that key (design D8). `operation` is the member
+  /// or the callback: `add`, `items`, `entries`, `instance descriptor`, `attached member store`,
+  /// `provide value`, `begin init` or `end init`.
+  MissingBaseView(
+    @nodes.XamlTypeName,
+    base~ : @nodes.XamlTypeName,
+    operation~ : String
+  )
   /// A default value that does not convert to the member's value type, with the input and the
   /// converter's message.
   InvalidDefaultValue(
@@ -99,6 +108,8 @@ pub fn SchemaConflict::message(self : SchemaConflict) -> String {
       "type \{name} is preferred in the namespace \"\{preferred}\", which subsumption maps to \"\{mapped}\", where \{name} is another type"
     UnknownTypeParameter(t, parameter) =>
       "type \{qualified(t)} refers to the type parameter \{parameter}, which it does not declare"
+    MissingBaseView(t, base~, operation~) =>
+      "type \{qualified(t)} has its own object key and inherits \{operation} from \{qualified(base)}, whose key no base view of it reaches"
     SaveReaderWithoutGetter(t, m) =>
       "member \{m} of type \{qualified(t)} registers a save reader without a getter"
     EnumeratorWithoutAdd(t) =>
@@ -575,6 +586,8 @@ pub fn SchemaContextBuilder::build(
     let members : Map[String, XamlMember] = Map([])
     let member_order : Array[String] = []
     let attached : Map[String, XamlMember] = Map([])
+    // The chain link that declares each instance member.
+    let member_links : Map[String, Int32] = Map([])
     for i = chain.length() - 1; i >= 0; i = i - 1 {
       let declaring = chain[i].record
       let arguments = chain[i].arguments
@@ -608,6 +621,7 @@ pub fn SchemaContextBuilder::build(
               member_order.push(entry.name)
             }
             members[entry.name] = registered
+            member_links[entry.name] = i
           }
         }
       }
@@ -711,14 +725,6 @@ pub fn SchemaContextBuilder::build(
       (None, Some(c)) => Some(c.item_type.map(canonical).unwrap_or(object_type))
       (None, None) => None
     }
-    let item_enumerator = inherited
-      .iter()
-      .filter_map(d => d.item_enumerator)
-      .head()
-    let entry_enumerator = inherited
-      .iter()
-      .filter_map(d => d.entry_enumerator)
-      .head()
     if (definition.item_enumerator is Some(_) && collection is None) ||
       (definition.entry_enumerator is Some(_) && dictionary is None) {
       conflicts.push(EnumeratorWithoutAdd(name))
@@ -734,6 +740,121 @@ pub fn SchemaContextBuilder::build(
         }
       }
     }
+    // Inherited operations registered with a base type's key run through the base views (design
+    // D8). Only a type that registers its own key reports a missing view; types that share its key
+    // inherit the problem.
+    let keys = effective_keys(inherited)
+    let adapter = (index : Int32, operation : String) => {
+      match reach(inherited, keys, index) {
+        Same => None
+        Via(adapt) => Some(adapt)
+        Unreachable => {
+          if definition.object_key is Some(_) {
+            conflicts.push(
+              MissingBaseView(
+                name,
+                base=chain[index].record.identity,
+                operation~,
+              ),
+            )
+          }
+          None
+        }
+      }
+    }
+    let adapted_members : Array[XamlMember] = []
+    for member_name in member_order {
+      guard members.get(member_name) is Some(m) &&
+        member_links.get(member_name) is Some(index) &&
+        index > 0 &&
+        m.has_instance_operations() else {
+        continue
+      }
+      if adapter(index, member_name) is Some(adapt) {
+        adapted_members.push(m.through(adapt))
+      }
+    }
+    for m in adapted_members {
+      members[m.name] = m
+    }
+    let link_of = (d : XamlTypeDefinition) => {
+      inherited.search_by(other => physical_equal(other, d)).unwrap_or(0)
+    }
+    let add_item = match collection {
+      Some(d) =>
+        match (d.add_item, adapter(link_of(d), "add")) {
+          (Some(add), Some(adapt)) =>
+            Some((target, item) => add(adapt(target), item))
+          (add, _) => add
+        }
+      None => None
+    }
+    let add_entry = match dictionary {
+      Some(d) =>
+        match (d.add_entry, adapter(link_of(d), "add")) {
+          (Some(add), Some(adapt)) =>
+            Some((target, key, item) => add(adapt(target), key, item))
+          (add, _) => add
+        }
+      None => None
+    }
+    let item_enumerator = match nearest(inherited, d => d.item_enumerator) {
+      Some((f, index)) =>
+        match adapter(index, "items") {
+          Some(adapt) => Some(target => f(adapt(target)))
+          None => Some(f)
+        }
+      None => None
+    }
+    let entry_enumerator = match nearest(inherited, d => d.entry_enumerator) {
+      Some((f, index)) =>
+        match adapter(index, "entries") {
+          Some(adapt) => Some(target => f(adapt(target)))
+          None => Some(f)
+        }
+      None => None
+    }
+    let instance_descriptor = match
+      nearest(inherited, d => d.instance_descriptor) {
+      Some((f, index)) =>
+        match adapter(index, "instance descriptor") {
+          Some(adapt) => Some(target => f(adapt(target)))
+          None => Some(f)
+        }
+      None => None
+    }
+    let attached_store = match nearest(inherited, d => d.attached_store) {
+      Some((f, index)) =>
+        match adapter(index, "attached member store") {
+          Some(adapt) => Some(target => f(adapt(target)))
+          None => Some(f)
+        }
+      None => None
+    }
+    let provide_value = match extension {
+      Some(d) =>
+        match (d.provide_value, adapter(link_of(d), "provide value")) {
+          (Some(f), Some(adapt)) =>
+            Some((target, services) => f(adapt(target), services))
+          (f, _) => f
+        }
+      None => None
+    }
+    let callback = (
+      pick : (XamlTypeDefinition) -> InitializationCallback?,
+      operation : String,
+    ) => {
+      match nearest(inherited, pick) {
+        Some((f, index)) =>
+          match adapter(index, operation) {
+            Some(adapt) => Some(target => f(adapt(target)))
+            None => Some(f)
+          }
+        None => None
+      }
+    }
+    let begin_init = callback(d => d.begin_init, "begin init")
+    let end_init = callback(d => d.end_init, "end init")
     types[key] = {
       name,
       namespaces: ReadOnlyArray::from_array(record.namespaces),
@@ -758,20 +879,20 @@ pub fn SchemaContextBuilder::build(
       type_converter,
       value_serializer,
       parse_function: definition.parse_function,
-      add_item: collection.bind(d => d.add_item),
-      add_entry: dictionary.bind(d => d.add_entry),
+      add_item,
+      add_entry,
       item_type,
       key_type: dictionary.map(d => {
         d.key_type.map(t => canonical(t)).unwrap_or(object_type)
       }),
       item_enumerator,
       entry_enumerator,
-      instance_descriptor: inherited
-      .iter()
-      .filter_map(d => d.instance_descriptor)
-      .head(),
-      attached_store: inherited.iter().filter_map(d => d.attached_store).head(),
-      provide_value: extension.bind(d => d.provide_value),
+      instance_descriptor,
+      attached_store,
+      provide_value,
+      object_key: keys[0],
+      begin_init,
+      end_init,
     }
   }
   let directives : Map[(String, String), XamlMember] = Map([])

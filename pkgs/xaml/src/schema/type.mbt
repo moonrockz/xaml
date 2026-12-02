@@ -59,6 +59,10 @@ pub struct XamlType {
   priv instance_descriptor : InstanceDescriber?
   priv attached_store : AttachedMemberStore?
   priv provide_value : ValueProvider?
+  /// The id of the key that wraps objects of the type, its own or its nearest base type's.
+  priv object_key : Int32?
+  priv begin_init : InitializationCallback?
+  priv end_init : InitializationCallback?
 }
 
 ///|
@@ -191,6 +195,10 @@ pub struct XamlTypeDefinition {
   priv mut instance_descriptor : InstanceDescriber?
   priv mut attached_store : AttachedMemberStore?
   priv mut provide_value : ValueProvider?
+  priv mut object_key : Int32?
+  priv base_views : Array[BaseView]
+  priv mut begin_init : InitializationCallback?
+  priv mut end_init : InitializationCallback?
 }
 
 ///|
@@ -234,6 +242,10 @@ pub fn XamlTypeDefinition::new(
     instance_descriptor: None,
     attached_store: None,
     provide_value: None,
+    object_key: None,
+    base_views: [],
+    begin_init: None,
+    end_init: None,
   }
 }
 
