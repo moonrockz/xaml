@@ -75,7 +75,8 @@ pub struct XamlType {
 }
 
 ///|
-/// A declared or inherited member, not an attached member.
+/// A declared or inherited member, not an attached member: the property found nearest first, and only
+/// when there is none the event found the same way.
 pub fn XamlType::find_member(self : XamlType, name : String) -> XamlMember? {
   self.members.get(name)
 }

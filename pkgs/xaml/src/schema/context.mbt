@@ -670,6 +670,9 @@ pub fn SchemaContextBuilder::build(
           // Attached members are inherited with their declaring type (F13).
           Attached => attached[entry.name] = registered
           AttachedEvent => attached_events[entry.name] = registered
+          // A property anywhere in the hierarchy is found before any event (System.Xaml
+          // `XamlType.LookupMember`), so an event never replaces a base property.
+          Event if members.get(entry.name) is Some({ kind: Property, .. }) => ()
           _ => {
             if !members.contains(entry.name) {
               member_order.push(entry.name)

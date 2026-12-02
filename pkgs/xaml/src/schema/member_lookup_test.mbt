@@ -303,3 +303,68 @@ test "static members of a generic type are closed" {
   assert_eq(empty.value_type, Some(@schema.int32_type))
   assert_eq(empty.declaring_type, closed.name)
 }
+
+///|
+/// The member `Changed` of `Leaf`, whose base is `Derived`, whose base is `Base`.
+fn changed_of_leaf(
+  base : (@schema.XamlTypeDefinition) -> @schema.XamlTypeDefinition,
+  derived : (@schema.XamlTypeDefinition) -> @schema.XamlTypeDefinition,
+) -> @schema.XamlMember raise {
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(base(@schema.XamlTypeDefinition::new(lns, "Base")))
+    .add_type(
+      derived(
+        @schema.XamlTypeDefinition::new(
+          lns,
+          "Derived",
+          base_type=local_type("Base"),
+        ),
+      ),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(
+        lns,
+        "Leaf",
+        base_type=local_type("Derived"),
+      ),
+    )
+    .build()
+  let leaf = context.get_type(local_type("Leaf")).unwrap()
+  // The member appears once among the type's members as well.
+  let listed = leaf.members().filter(m => m.name == "Changed").to_array()
+  assert_eq(listed.length(), 1)
+  let found = leaf.find_member("Changed").unwrap()
+  assert_eq(listed[0].member_name(), found.member_name())
+  assert_eq(listed[0].kind, found.kind)
+  found
+}
+
+///|
+test "a derived event does not hide a base property" {
+  let found = changed_of_leaf(
+    t => t.add_member("Changed", value_type=@schema.string_type),
+    t => t.add_event_member("Changed", adder=(_, _, _, _, _) => ()),
+  )
+  assert_eq(found.kind, Property)
+  assert_eq(found.declaring_type, Some(local_type("Base")))
+}
+
+///|
+test "a derived paired event leaves only its attached event beside a base property" {
+  let found = changed_of_leaf(
+    t => t.add_member("Changed", value_type=@schema.string_type),
+    t => t.add_paired_event_member("Changed", adder=(_, _, _, _, _) => ()),
+  )
+  assert_eq(found.kind, Property)
+  assert_true(found.paired_event() is None)
+}
+
+///|
+test "a derived property hides a base event" {
+  let found = changed_of_leaf(
+    t => t.add_event_member("Changed", adder=(_, _, _, _, _) => ()),
+    t => t.add_member("Changed", value_type=@schema.string_type),
+  )
+  assert_eq(found.kind, Property)
+  assert_eq(found.declaring_type, Some(local_type("Derived")))
+}
