@@ -1,13 +1,38 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "moonrockz/xaml"
 
+import {
+  "moonrockz/xaml/nodes",
+  "moonrockz/xaml/schema",
+  "moonrockz/xaml/writer",
+}
+
 // Values
+pub fn[R : @nodes.XamlReader] load(R, @schema.SchemaContext, settings? : @writer.LoadSettings) -> LoadResult raise @nodes.XamlWriteError
+
+pub fn parse(String, @schema.SchemaContext, settings? : @writer.LoadSettings) -> LoadResult raise @nodes.XamlWriteError
+
+pub fn save(@nodes.XamlValue, @schema.SchemaContext, settings? : SaveSettings) -> String raise @nodes.XamlWriteError
+
 pub fn version() -> String
 
 // Errors
 
 // Types and methods
+pub struct LoadResult {
+  root : @nodes.XamlValue
+  root_name_scope : @writer.LoadedNameScope
+}
+
+pub struct SaveSettings {
+  require_explicit_content_visibility : Bool
+  writer_mode : @writer.WriterMode
+}
+pub fn SaveSettings::new(require_explicit_content_visibility? : Bool, writer_mode? : @writer.WriterMode) -> Self
 
 // Type aliases
+pub using @writer {type LoadSettings}
+
+pub using @writer {type WriterMode}
 
 // Traits

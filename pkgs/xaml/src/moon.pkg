@@ -1,1 +1,16 @@
-// Public XAML module. Reader, writer and dependency object APIs arrive with their implementations.
+// The entry points that read a document into objects and write objects as a document (design D18).
+import {
+  "moonrockz/xaml/nodes",
+  "moonrockz/xaml/reader",
+  "moonrockz/xaml/schema",
+  "moonrockz/xaml/writer",
+}
+
+import {
+  "moonrockz/xaml/internal/fixtures",
+} for "test"
+
+// Derived trait methods are reached through the traits (`==`, `compare`), not as methods, so the
+// deprecated implicit promotion of derived methods (warning 79) does not matter here.
+
+warnings = "-79"
