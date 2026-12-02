@@ -1,19 +1,6 @@
 // The object reader: shared objects, cycles, names and name scopes.
 
 ///|
-/// Add the operations of a name scope, whose names the element has.
-fn as_scope(
-  definition : @schema.XamlTypeDefinition,
-) -> @schema.XamlTypeDefinition {
-  definition.name_scope(
-    lookup=(target, name) => element_of(target).names.find(name),
-    register=(target, name, value) => {
-      element_of(target).names.register(name, value)
-    },
-  )
-}
-
-///|
 /// `Panel` with the members of the scenarios and the getter-only collection `Children`, `Label` and `Node`, all with
 /// the `x:Name` alias `Name`, the name scope `Card` with the same alias, and what `more` adds.
 fn named_context(

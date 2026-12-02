@@ -1,44 +1,8 @@
 // The object reader: the members in the attached member store of an object.
 
 ///|
-fn attached_name(name : String) -> @nodes.XamlMemberName {
-  Attached(owner=ui_type("Grid"), name~)
-}
-
-///|
 fn grid_type() -> @schema.XamlTypeDefinition {
   @schema.XamlTypeDefinition::new(ui, "Grid")
-}
-
-///|
-/// The value that the store of `target` has for `Grid.<name>`.
-fn stored_value(name : String) -> @schema.MemberGetter {
-  target => {
-    let stored = element_of(target).attached
-      .iter()
-      .find_first(entry => entry.0 == attached_name(name))
-    match stored {
-      Some((_, value)) => value
-      None => Null
-    }
-  }
-}
-
-///|
-fn store_value(name : String) -> @schema.MemberSetter {
-  (target, value) => {
-    element_of(target).attached.push((attached_name(name), value))
-  }
-}
-
-///|
-/// Add the store of the attached members that an element keeps.
-fn with_store(
-  definition : @schema.XamlTypeDefinition,
-) -> @schema.XamlTypeDefinition {
-  definition.attached_member_store(target => {
-    ReadOnlyArray::from_array(element_of(target).attached)
-  })
 }
 
 ///|
@@ -72,22 +36,6 @@ fn attached_context(
       grid,
       ..more,
     ],
-  )
-}
-
-///|
-/// An element of the type `type_` whose store has `attached`.
-fn with_attached(
-  type_ : String,
-  attached : Array[(String, @nodes.XamlValue)],
-  values~ : Array[(String, @nodes.XamlValue)] = [],
-  items~ : Array[@nodes.XamlValue] = [],
-) -> @nodes.XamlValue {
-  new_element(
-    ui_type(type_),
-    values~,
-    items~,
-    attached=attached.map(entry => (attached_name(entry.0), entry.1)),
   )
 }
 

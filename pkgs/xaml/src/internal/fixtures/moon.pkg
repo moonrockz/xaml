@@ -1,0 +1,11 @@
+// Types, objects and checks that the tests of several packages share. Only tests import this package.
+import {
+  "moonrockz/xaml/nodes",
+  "moonrockz/xaml/schema",
+  "moonbitlang/core/string",
+}
+
+// Derived trait methods are reached through the traits (`==`, `compare`), not as methods, so the
+// deprecated implicit promotion of derived methods (warning 79) does not matter here.
+
+warnings = "-79"

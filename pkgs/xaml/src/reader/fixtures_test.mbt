@@ -2,22 +2,6 @@
 // readable form of a node stream.
 
 ///|
-let ui : String = "urn:ui"
-
-///|
-let local_uri : String = "urn:local"
-
-///|
-fn ui_type(name : String) -> @nodes.XamlTypeName {
-  @nodes.XamlTypeName::new(ui, name)
-}
-
-///|
-fn local_type(name : String) -> @nodes.XamlTypeName {
-  @nodes.XamlTypeName::new(local_uri, name)
-}
-
-///|
 /// A type that is constructed only from a number. With `converts` it has a converter from text.
 /// Reading neither constructs nor converts, so both give dummy values.
 fn argument_type(

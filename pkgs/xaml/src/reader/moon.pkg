@@ -9,6 +9,7 @@ import {
 
 import {
   "moonbitlang/core/string",
+  "moonrockz/xaml/internal/fixtures",
   "moonrockz/xaml/writer",
 } for "test"
 

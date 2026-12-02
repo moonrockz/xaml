@@ -1,90 +1,6 @@
 // The object reader: objects that loading constructs with arguments.
 
 ///|
-/// The constructor parameters `members`, each with the name of its member in lower case.
-fn parameters_of(
-  members : Array[(String, @nodes.XamlTypeName)],
-) -> Array[@schema.XamlParameter] {
-  members.map(entry => {
-    @schema.XamlParameter::new(entry.0.to_lower(), entry.1, nullable=true)
-  })
-}
-
-///|
-/// Creates an element of `type_` with the arguments as the values of `members`.
-fn element_maker(
-  type_ : @nodes.XamlTypeName,
-  members : Array[(String, @nodes.XamlTypeName)],
-) -> @schema.ConstructorFunction {
-  (_, arguments) => {
-    let values = members.mapi((i, entry) => (entry.0, arguments[i]))
-    new_element(type_, values~)
-  }
-}
-
-///|
-/// Add a constructor with a parameter for each member of `members`.
-fn with_constructor(
-  definition : @schema.XamlTypeDefinition,
-  name : String,
-  members : Array[(String, @nodes.XamlTypeName)],
-) -> @schema.XamlTypeDefinition {
-  definition.add_constructor(
-    parameters_of(members),
-    element_maker(ui_type(name), members),
-  )
-}
-
-///|
-/// Add read-only members that name the parameters of a constructor.
-fn with_arguments(
-  definition : @schema.XamlTypeDefinition,
-  members : Array[(String, @nodes.XamlTypeName)],
-) -> @schema.XamlTypeDefinition {
-  for entry in members {
-    let (name, value_type) = entry
-    ignore(
-      definition.add_member(
-        name,
-        value_type~,
-        constructor_argument=name.to_lower(),
-        getter=kept_getter(name),
-      ),
-    )
-  }
-  definition
-}
-
-///|
-/// A type with read-only members that its only constructor takes.
-fn immutable_type(
-  name : String,
-  members : Array[(String, @nodes.XamlTypeName)],
-) -> @schema.XamlTypeDefinition {
-  kept_type(ui_type(name), [])
-  |> with_arguments(members)
-  |> with_constructor(name, members)
-}
-
-///|
-/// An instance descriptor that gives the values of `members` for a constructor.
-fn described_by(
-  members : Array[String],
-  complete~ : Bool = true,
-  factory_method? : (@nodes.XamlTypeName, String),
-) -> @schema.InstanceDescriber {
-  target => {
-    let { values, .. } = element_of(target)
-    let arguments = members.map(name => values.get(name).unwrap_or(Null))
-    {
-      factory_method,
-      arguments: ReadOnlyArray::from_array(arguments),
-      complete,
-    }
-  }
-}
-
-///|
 let size_members : Array[(String, @nodes.XamlTypeName)] = [
   ("Width", @schema.double_type),
   ("Height", @schema.double_type),
@@ -698,14 +614,6 @@ let margin_members : Array[(String, @nodes.XamlTypeName)] = [
   ("Left", @schema.double_type),
   ("Right", @schema.double_type),
 ]
-
-///|
-/// Make the type a markup extension, which provides null.
-fn as_extension(
-  definition : @schema.XamlTypeDefinition,
-) -> @schema.XamlTypeDefinition {
-  definition.markup_extension((_, _) => Null)
-}
 
 ///|
 test "extension without a descriptor" {

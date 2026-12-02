@@ -1,46 +1,6 @@
 // The object reader: values as text, through value serializers, converters and the markup extensions that they give.
 
 ///|
-fn point_type() -> @nodes.XamlTypeName {
-  ui_type("Point")
-}
-
-///|
-fn point(x : Double, y : Double) -> @nodes.XamlValue {
-  new_element(point_type(), values=[("X", Double(x)), ("Y", Double(y))])
-}
-
-///|
-fn point_text(value : @nodes.XamlValue, separator : String) -> String raise {
-  let { values, .. } = element(value)
-  guard (values.get("X"), values.get("Y")) is (Some(Double(x)), Some(Double(y))) else {
-    raise @schema.ValueError("no point")
-  }
-  "\{x}\{separator}\{y}"
-}
-
-///|
-/// A converter that reads the text of points and, with a separator, writes it.
-fn point_converter(separator? : String) -> @schema.TypeConverter {
-  let format : ((@schema.ServiceContext, @nodes.XamlValue) -> String raise)? = separator.map(separator => {
-      (_, value) => point_text(value, separator)
-    },
-  )
-  @schema.TypeConverter::from_text(
-    (_, text) => {
-      let separator = if text.contains(",") { "," } else { " " }
-      guard text.split(separator).collect() is [x, y] else {
-        raise @schema.ValueError("\{text} is no point")
-      }
-      let x = @string.parse_double(x)
-      let y = @string.parse_double(y)
-      point(x, y)
-    },
-    format?,
-  )
-}
-
-///|
 /// A value serializer that writes a point with a space.
 let point_serializer : @schema.ValueSerializer = @schema.ValueSerializer::new(convert_to_string=(
   _,
