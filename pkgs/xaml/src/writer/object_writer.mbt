@@ -297,7 +297,8 @@ fn XamlObjectWriter::end_member(
 }
 
 ///|
-/// Create the object when no member did, and give it to the member that holds it.
+/// Create the object when no member did, give it to the member that holds it and end its initialization. A
+/// markup extension ends its initialization first, and the member gets its value.
 fn XamlObjectWriter::end_object(
   self : XamlObjectWriter,
   object : ObjectFrame,
@@ -308,8 +309,10 @@ fn XamlObjectWriter::end_object(
   if object.instance is None {
     self.create(object)
   }
+  let end_init = object.runtime.end_init()
   match object.instance {
     Some(Object(extension)) if object.type_.is_markup_extension() => {
+      object.initialize(end_init, "end")
       let value = self.provide_value(
         object,
         extension,
@@ -318,7 +321,12 @@ fn XamlObjectWriter::end_object(
       )
       self.deliver(object, value)
     }
-    Some(value) => self.deliver(object, value)
+    Some(value) => {
+      if !object.is_assigned {
+        self.deliver(object, value)
+      }
+      object.initialize(end_init, "end")
+    }
     None => ()
   }
 }

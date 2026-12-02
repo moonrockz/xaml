@@ -1,7 +1,9 @@
 // How the object writer creates an object.
 
 ///|
-/// Create the object of `object` with its factory method or constructor.
+/// Create the object of `object`, the innermost one, with its factory method or constructor, and begin its
+/// initialization. An object that is usable during initialization goes to its parent now, except into a
+/// dictionary, because its key can come later (System.Xaml `XamlObjectWriter.Logic_CheckAssignmentToParentStart`).
 fn XamlObjectWriter::create(
   self : XamlObjectWriter,
   object : ObjectFrame,
@@ -12,6 +14,39 @@ fn XamlObjectWriter::create(
   }
   object.instance = Some(instance)
   object.runtime = self.runtime_type(instance, object.type_)
+  object.initialize(object.runtime.begin_init(), "begin")
+  if object.type_.is_usable_during_initialization() &&
+    !object.runtime.is_markup_extension() &&
+    !self.is_dictionary_entry() {
+    self.deliver(object, instance)
+    object.is_assigned = true
+  }
+}
+
+///|
+/// Whether the innermost object is an item of a dictionary.
+fn XamlObjectWriter::is_dictionary_entry(self : XamlObjectWriter) -> Bool {
+  self.objects.get(self.objects.length() - 2)
+  is Some({ open_member: Some({ role: Items, .. }), type_, .. }) &&
+  type_.is_dictionary()
+}
+
+///|
+/// Call the initialization callback `callback`, if the type has one.
+fn ObjectFrame::initialize(
+  self : ObjectFrame,
+  callback : @schema.InitializationCallback?,
+  what : String,
+) -> Unit raise @nodes.XamlWriteError {
+  guard callback is Some(callback) && self.instance is Some(Object(instance)) else {
+    return
+  }
+  callback(instance) catch {
+    error =>
+      raise self.start.error(
+        "cannot \{what} the initialization of \{self.runtime.name}: \{@schema.error_message(error)}",
+      )
+  }
 }
 
 ///|

@@ -161,10 +161,9 @@ fn XamlObjectWriter::convert_key(
   value : @nodes.XamlValue,
   site : Site,
 ) -> @nodes.XamlValue raise @nodes.XamlWriteError {
-  guard self.objects.get(self.objects.length() - 2)
-    is Some({ open_member: Some({ role: Items, .. }), type_: container, .. }) &&
-    container.is_dictionary() &&
-    container.key_type is Some(key_type) &&
+  guard self.is_dictionary_entry() &&
+    self.objects.get(self.objects.length() - 2) is Some({ type_, .. }) &&
+    type_.key_type is Some(key_type) &&
     self.types.get_type(key_type) is Some(key_type) else {
     return value
   }

@@ -298,8 +298,12 @@ assigned early. Objects created from initialization text SHALL skip early assign
 - **THEN** the record shows the `Style` added to the dictionary after its members are set, because its key may come later, as `XamlObjectWriter` defeats top-down assignment in dictionaries
 
 #### Scenario: Markup extension never early
-- **WHEN** `{local:Echo hi}` is the value of `Tag` and `EchoExtension` is usable during initialization
-- **THEN** `Tag` is set only with the provided value, after the extension's members are set
+- **WHEN** `{local:Echo hi, Count=2}` is the value of `Tag`
+- **THEN** `Tag` is set only with the provided value, after `Count` is set on the extension
+
+#### Scenario: Factory result that is a markup extension
+- **WHEN** `<Probe><Probe.Tag><Base x:FactoryMethod="Create" Name="a"/></Probe.Tag></Probe>` is loaded, `Base` is usable during initialization, and `Create` returns an `EchoExtension`, which derives from `Base` and is not
+- **THEN** `Tag` is set to the `EchoExtension` itself, after `Name` is set, as `XamlObjectWriter` tests the instance for early assignment and the element type for evaluation
 
 ### Requirement: Pending adds
 

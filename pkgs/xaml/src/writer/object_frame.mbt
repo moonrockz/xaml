@@ -35,6 +35,8 @@ priv struct ObjectFrame {
   mut runtime : @schema.XamlType
   /// Whether initialization text gave the instance.
   mut is_from_text : Bool
+  /// Whether the parent has had the instance since its creation.
+  mut is_assigned : Bool
   /// The member whose getter gave the instance of a get object.
   mut retrieved_from : @schema.XamlMember?
   /// The value of `x:Key`, which can be `Null`.
@@ -60,6 +62,7 @@ fn ObjectFrame::new(
     instance: None,
     runtime: type_,
     is_from_text: false,
+    is_assigned: false,
     retrieved_from: None,
     key: None,
     arguments: None,
