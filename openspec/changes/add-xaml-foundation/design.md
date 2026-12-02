@@ -345,7 +345,7 @@ Consequences:
   on property elements. MAUI accepts it; that is a recorded difference. The writer never needs
   property-element syntax to carry a declaration. The implemented validator already behaves so.
 - Cardinality (F19, 2F17, MS-XAML-2017 §5.3.1 and §6.3.1): every property or attached member,
-  collection-typed ones included, and every non-collection directive holds at most one value, start
+  collection-typed ones included, and every non-collection directive except `x:_UnknownContent` (D26) holds at most one value, start
   object or get object; only collection directives hold several items. A member is assigned at most
   once per object (System.Xaml `XamlDuplicateMemberException`). The validator in schema-free `nodes`
   cannot resolve members, so schema-backed writers check cardinality and duplicates on the resolved
@@ -1224,7 +1224,8 @@ attribute text. Incomplete descriptors keep the remaining members. Errors are th
 `ObjectReaderInstanceDescriptorIncompatibleArguments`, `...IncompatibleArgumentTypes` and
 `...InvalidMethod`. Markup extension objects use the same rules with `x:_PositionalParameters`
 (`TryAddPositionalParameters`). The text writer expands positional parameters in element syntax
-(`ExpandPositionalParameters`, `XamlXmlWriter`) only when the type has a zero-argument constructor and
+(`ExpandPositionalParameters`, `XamlXmlWriter`) only when the type has a zero-argument constructor, as
+many members with a constructor argument as there are parameters (`XamlXmlWriter.cs:1915-1955`), and
 there is a unique constructor of that count whose parameters all map by constructor-argument name and
 type to writable members (`x:Type` count 1 maps to `Type`); otherwise it reports an error naming the
 type and the failed condition (F36, 2F47). Expansion is a save transformation outside the exact
@@ -1294,6 +1295,59 @@ callbacks, inherited by derived types, as the interface is. The object writer ca
   callback; its result is assigned at the destination or returned as the root value. End runs after
   pending adds and successful fix-ups. Unresolved references are reported before initialization
   completes.
+
+### D26. How the text writer chooses a form (Call)
+
+`XamlXmlWriter` is a state machine that writes while nodes arrive. Its output is the reference for the
+form of each node. The source check before task group 5 found streams of the reader that it writes in a
+form that does not reread. The writer here therefore keeps the nodes and writes the document when the root
+object ends or at `close()`. It then knows the members that follow, the next tag after a text and every
+prefix in use. Errors that depend on later nodes carry the index and the span of the node they name.
+
+Forms, as in `XamlXmlWriter` (`XamlXmlWriter.cs:1066-1207, 1589-1755`):
+
+| Member | Form |
+| --- | --- |
+| Implicit directive | Its values as element content, with no tag |
+| Collection directive, such as `x:Arguments` | Directive element |
+| Content member with objects, or with text when `x:String` is assignable to its type | Element content |
+| Content member with `""`, or with text when its type does not accept strings | As another member |
+| Other member with one text value | Attribute if one is still possible, else property element |
+| Other member with one markup extension | Curly text in an attribute if both are possible, else property element |
+| Anything else | Property element |
+
+- An attribute is possible until the first member in element form. A namespace declaration before the
+  value and a second value or object also rule it out.
+- Curly text allows positional parameters first, then members with one text value or one extension each.
+  A namespace declaration, a get object, another implicit directive, a collection directive, a type that
+  is generic or not a markup extension, or a name without a prefix in scope rules it out for the whole
+  attribute (`XamlMarkupExtensionWriter`). The nodes are then written in element syntax.
+- A get object has no tag of its own.
+
+Where that output would reread as other nodes, the round trip that `AGENTS.md` requires decides
+(difference 27):
+
+- Member order: the reader gives construction directives, other directives, the `x:Name` alias and then
+  other attributes, and moves construction elements before the attributes (D17). A member that would move
+  is a property element. After construction directives, the writer goes back to the start tag for
+  directives that are allowed only as attributes, as in `<x:String x:Name="s">a</x:String>`, for which
+  `XamlXmlWriter` writes an `<x:Name>` element that no reader accepts.
+- Prefixes: `XamlXmlWriter` declares a missing prefix on a property element, which the reader rejects
+  (D8). The writer declares it on the object element.
+- White space: the writer adds `xml:space="preserve"` when the reader's normalization would change a text,
+  trimming elements included. `XamlXmlWriter.HasSignificantWhitespace` does not look at trimming elements,
+  and it rejects an interior `" a"` in an ordinary collection, which rereads unchanged.
+- Curly arguments are quoted for registered brackets and a leading `{` as well (D13).
+- The writer fails for a spelling that names another member, for a get object that would be assigned, for
+  an empty text value that cannot be an attribute and for a second text value in a row. `XamlXmlWriter`
+  fails only for the last.
+
+The lookups that decide what a spelling names are those of the text reader (`Names` in
+`pkgs/xaml/src/reader/names.mbt`), and so are white-space admission and normalization. The writer uses the
+same code and not a copy. Task 5.1 moves what both need to an internal package.
+
+Names that resolve to nothing and `x:_UnknownContent` hold several values, because the reader gives them so
+for `<Slider>a<Label/>b</Slider>` and `XamlXmlWriter` writes them. Loading reports the unknown name first.
 
 ## Deliberate differences
 
@@ -1409,6 +1463,12 @@ Difference 26 comes from task group 4 and follows MS-XAML-2017 §8.6.7.2 (Call, 
 26. A named argument with a prefix that is not declared, as in `{local:Echo q:Count=1}`, is an error.
     `MeScanner` finds no namespace for `q` and takes the argument as `Count`, because the tag namespace
     it compares with is null as well (`XamlContext.cs:167-171`); MAUI does the same.
+
+Difference 27 comes from the source check of task group 5 and follows the round-trip rule of `AGENTS.md`
+(Call, the owner has not confirmed it):
+
+27. Where the output of `XamlXmlWriter` would reread as other nodes, the text writer uses another form or
+    fails (D26). Difference 15 is one case of it that the owner decided.
 
 Decided by the tie-break rule, not differences: no East Asian line-break rule and kept carriage
 returns (MAUI and Avalonia, D17), text beside a trimming element that is trimmed also when the element

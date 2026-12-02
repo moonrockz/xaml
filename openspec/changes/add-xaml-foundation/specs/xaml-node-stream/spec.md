@@ -113,11 +113,11 @@ frame. A reader whose stream ends with open frames SHALL be unbalanced.
 
 ### Requirement: Member cardinality
 
-Every property or attached property, collection-typed ones included, and every non-collection
-directive SHALL hold at most one value or object; only collection directives and event members SHALL
-hold several. A member SHALL be assigned at most once per object. Schema-backed writers SHALL check cardinality
-and duplicates on the resolved member, or by name for a name that resolves to nothing;
-`NodeListWriter` SHALL check duplicate member names only. The text reader reports neither.
+A property, an attached property and a directive SHALL hold at most one value or object, collection-typed
+properties included. Only collection directives, `x:_UnknownContent`, event members and names that resolve
+to nothing SHALL hold several. A member SHALL be assigned at most once per object. Schema-backed writers
+SHALL check both on the resolved member, or by name for a name that resolves to nothing; `NodeListWriter`
+SHALL check duplicate member names only. The text reader reports neither.
 
 #### Scenario: Two values in a scalar member
 - **WHEN** an object writer receives start object `Panel`, start member `Width`, value `"1"`, value `"2"`, end member and end object, and `Width` has the value type `x:Double`
@@ -127,8 +127,12 @@ and duplicates on the resolved member, or by name for a name that resolves to no
 - **WHEN** an object writer receives start object `Button`, start member `Member(Button, Tapped)` for a registered `Event` member, values `"A"` and `"B"`, end member and end object
 - **THEN** the writer reports no cardinality error and calls the member's event adder once with both value nodes
 
+#### Scenario: Several values in unknown content
+- **WHEN** a schema-backed writer receives start object `Slider`, which is not registered, with `x:_UnknownContent` holding the value `"a"`, a `Label` and the value `"b"`
+- **THEN** the writer reports no cardinality error
+
 #### Scenario: Two values in a collection directive
-- **WHEN** a writer receives a get object whose `x:_Items` member holds the values `"a"` and `"b"` for a collection of `x:String`
+- **WHEN** an object writer receives a get object whose `x:_Items` member holds the values `"a"` and `"b"` for a collection of `x:String`
 - **THEN** the writer accepts both values
 
 #### Scenario: Two objects in a collection-typed property

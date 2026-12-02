@@ -36,7 +36,7 @@ and `\r` in text as character references, and use explicit work stacks.
 
 #### Scenario: Deep nesting
 - **WHEN** a stream nests `Border` objects through the member `Child` to a depth of 100 000 and is written on wasm, wasm-gc, js and native
-- **THEN** the writer returns the document without stack overflow, and reading it gives the same node stream
+- **THEN** the writer returns the document without stack overflow, and reading it with `max_depth` raised above 100 000 gives the same node stream
 
 ### Requirement: Value payloads
 
@@ -62,8 +62,10 @@ its zero-based index, and SHALL produce no document.
 
 ### Requirement: Attribute syntax selection
 
-The writer SHALL use attribute syntax for a member only where rereading preserves member order, as
-`XamlXmlWriter` does, and property element or content syntax otherwise.
+As `XamlXmlWriter` does, the writer SHALL write a member as an attribute only while no earlier member of
+the object is in element form, and only when it holds one text value or a curly extension. A member that
+rereading would then move before or behind another SHALL be a property element. A directive allowed only
+as an attribute SHALL always be one, and a value in it that is not text SHALL be an error.
 
 #### Scenario: Attribute syntax for a string member
 - **WHEN** start object `Button` holds only the member `Tag` with `"OK"`
@@ -72,6 +74,32 @@ The writer SHALL use attribute syntax for a member only where rereading preserve
 #### Scenario: Attribute after element content
 - **WHEN** start object `Panel` holds the member `Child` with a `Label` object and then the member `Width` with `"3"`
 - **THEN** `Width` is written as a property element after `Panel.Child`, so rereading keeps the member order
+
+#### Scenario: Name alias after another member
+- **WHEN** start object `Box`, whose member `Name` is the alias of `x:Name`, holds `Tag` with `"a"` and then `Name` with `"b"`
+- **THEN** the output is `<Box Tag="a"><Box.Name>b</Box.Name></Box>`, because rereading moves a `Name` attribute before `Tag`
+
+#### Scenario: Construction directive after a member
+- **WHEN** start object `Box` holds `Tag` with `"a"` and then `x:Arguments` without values
+- **THEN** `Tag` is written as a property element before `<x:Arguments/>`, and reading the output gives the same node stream
+
+#### Scenario: Directive after initialization text
+- **WHEN** the reader's stream of `<x:String x:Uid="a">b</x:String>`, which holds `x:_Initialization` and then `x:Uid`, is written
+- **THEN** the output is `<x:String x:Uid="a">b</x:String>`, because `x:Uid` is allowed only as an attribute
+
+### Requirement: Members without values
+
+The writer SHALL write a member without values as an empty property element or directive element. An
+implicit directive without values SHALL be an error, as in `XamlXmlWriter`. A get object without items
+SHALL write nothing for a content member and an empty property element for another one.
+
+#### Scenario: Empty arguments
+- **WHEN** start object `Button` holds `x:Arguments` without values
+- **THEN** the output is `<Button><x:Arguments/></Button>`, and reading it gives the same node stream
+
+#### Scenario: Empty content member
+- **WHEN** start object `Button` holds its content member `Content` without a value
+- **THEN** the output is `<Button><Button.Content/></Button>`, and reading it gives the same node stream
 
 ### Requirement: Content property in text form
 
@@ -95,10 +123,10 @@ directives SHALL never be attributes.
 
 ### Requirement: Prefixes for undeclared namespaces
 
-The writer SHALL resolve every emitted name against its actual scope, nested type arguments included,
-and reuse a declaration in scope for any URI of a type. For a namespace with none, it SHALL declare one
-on the current element as System.Xaml does: the empty prefix if never used for another namespace,
-else the preferred prefix, else `p`, numbered past prefixes used for other namespaces.
+For every emitted name, nested type arguments included, the writer SHALL reuse the nearest declaration
+of any URI of the type. When there is none, or an inner element binds its prefix to another URI, it SHALL
+declare one on the object element that holds the name: the empty prefix if never used for another
+namespace, else the preferred prefix, else `p`, numbered past prefixes used for other namespaces.
 
 #### Scenario: Default prefix first
 - **WHEN** a stream with no namespace declarations has start object `Button` in `urn:ui` and `urn:ui` has the preferred prefix `ui`
@@ -112,6 +140,14 @@ else the preferred prefix, else `p`, numbered past prefixes used for other names
 - **WHEN** the same stream is written and `urn:ui` has no preferred prefix
 - **THEN** the output declares `p` for `urn:ui` on the `Button` element, and reading the output gives start object `Button` in `urn:ui`
 
+#### Scenario: Shadowed prefix
+- **WHEN** the root declares `a` for `urn:ui` and `""` for `urn:other`, a nested `Panel` declares `b` for `urn:ui`, and a `Button` inside it declares `b` for `urn:v`
+- **THEN** the writer declares a new prefix for `urn:ui` on the `Button`, because the nearest declaration of `urn:ui` is shadowed, as `XamlXmlWriter.FindPrefix` does
+
+#### Scenario: Attached member in an undeclared namespace
+- **WHEN** start object `Button` holds a `Label` in `Tag` and then `Attached(Dock, Side)` with `"Left"`, `Dock` is in `urn:dock`, and no prefix is declared for it
+- **THEN** the `Button` element declares the prefix, because a property element cannot, and the member is a property element after `Button.Tag`
+
 #### Scenario: Declaration of another URI of the type
 - **WHEN** `Button` is registered under `urn:ui` and `urn:ui-legacy`, and the stream declares only `urn:ui-legacy` as the default namespace
 - **THEN** the output writes `<Button>` in the default namespace and declares nothing more
@@ -122,14 +158,19 @@ Directive attributes, `x:TypeArguments` and directives inside `{…}` SHALL use 
 because an unprefixed attribute has no namespace (Namespaces in XML 1.0 §6.2). The writer SHALL reuse
 an in-scope non-empty prefix whose URI resolves the directive to the same identity, else declare `x`
 for the XAML language namespace, else `p`, numbered `1`, `2`, … past prefixes used for other namespaces.
+It SHALL fail if the element itself declares that URI as the default.
 
 #### Scenario: Directive under the 2009 URI
 - **WHEN** the stream declares `x` for `http://schemas.microsoft.com/winfx/2009/xaml` and holds the directive `x:Name` of the XAML language namespace
 - **THEN** the output writes `x:Name` with the 2009 declaration and declares no 2006 namespace
 
 #### Scenario: XAML language namespace only as the default
-- **WHEN** the stream declares only `""` for the 2006 XAML language namespace, `x` for `urn:other` and `ui` for `urn:ui` before the root start object `Button`, whose member `Tag` holds start object `x:String` with the directive `x:Uid` `"a"` and `x:_Initialization` `"b"`
+- **WHEN** the stream declares only `""` for the 2006 XAML language namespace, `x` for `urn:other` and `ui` for `urn:ui` before the root start object `Button`, whose member `Tag` holds start object `x:String` with `x:_Initialization` `"b"` and then the directive `x:Uid` `"a"`
 - **THEN** the `String` element inherits the default declaration, the output declares `p` for the 2006 XAML language namespace on it, not on the element that declares `""`, and writes the directive as `p:Uid="a"`, and reading it gives the same node stream with the added declaration of `p`
+
+#### Scenario: Default declaration on the same element
+- **WHEN** the stream declares only `""` for the 2006 XAML language namespace before the root start object `x:String`, which holds `x:Uid` with `"a"`
+- **THEN** the writer returns an error that names the directive, because a second prefix for that URI on one element is a conflict
 
 ### Requirement: Generic type names
 
@@ -221,15 +262,15 @@ type arguments resolves to another type of that namespace, so the round trip hol
 
 ### Requirement: Positional parameters in element syntax
 
-When a markup extension with `x:_PositionalParameters` must be written in element syntax, the writer
-SHALL expand them only when the type has a zero-argument constructor and a unique constructor of that
-count whose parameters all map by constructor-argument name and type to writable members, as
-`XamlXmlWriter` does (`x:Type` of count 1 maps to `Type`). Otherwise it SHALL fail, naming the type
-and the failed condition.
+When `x:_PositionalParameters` must be in element syntax, the writer SHALL expand them, as
+`XamlXmlWriter` does, only when the type has a zero-argument constructor, its positional signature of that
+count has as many parameters as the type has members with a constructor argument, and each parameter maps
+to such a writable member by name and type. Otherwise it SHALL fail, naming the type and the condition. The
+expanded members SHALL be written as any others.
 
 #### Scenario: Reference as a collection item
 - **WHEN** a collection item is start object `x:Reference` with the positional parameter `"a"`, and the built-in `x:Reference` maps its one constructor parameter to the writable member `Name`
-- **THEN** the output item is `<x:Reference Name="a"/>`, a save transformation outside the exact node-stream round trip
+- **THEN** the output item is `<x:Reference>a</x:Reference>`, because `Name` is the content property, a save transformation outside the exact node-stream round trip
 
 #### Scenario: Type extension as a collection item
 - **WHEN** a collection item is start object `x:TypeExtension` with the positional parameter `"local:Gauge"`
@@ -241,7 +282,11 @@ and the failed condition.
 
 #### Scenario: Parameter mapped to a read-only member
 - **WHEN** a markup extension `PadExtension` with one positional parameter must be written in element syntax, and its one-parameter constructor maps to the member `Size`, which has a getter and no setter
-- **THEN** the writer returns an error that names `PadExtension` and states that no constructor matches the positional parameters
+- **THEN** the writer returns an error that names `PadExtension` and states that `Size` is read-only
+
+#### Scenario: More constructor arguments than parameters
+- **WHEN** a markup extension with one positional parameter must be written in element syntax, and its type has constructors of count 1 and 2 and two members with a constructor argument
+- **THEN** the writer returns an error that names the type and states that no constructor matches the positional parameters, as `XamlXmlWriter` compares the two counts
 
 #### Scenario: No zero-argument constructor
 - **WHEN** a markup extension with one positional parameter must be written in element syntax and its type has no zero-argument constructor
@@ -264,10 +309,10 @@ inline. Without the setting it SHALL add no white space between elements.
 
 ### Requirement: Preserved white space
 
-The writer SHALL write significant white space as element text with `xml:space="preserve"` where it is
-needed. A value whose element text rereading would discard (white-space-only text in a content member
-whose type is not `x:String`) or that would conflict with an explicit `xml:space="default"` SHALL stay
-an attribute.
+The writer SHALL add `xml:space="preserve"` to an object element when normalization would change its
+element text, unless it is in scope already. A value whose element text rereading would discard or that
+conflicts with an explicit `xml:space="default"` SHALL be an attribute, or, where it cannot be one, a
+property element if that keeps the text, else an error.
 
 #### Scenario: Leading spaces in content
 - **WHEN** the content member of `Button` has the value `"  OK"` and the stream has no `xml:space` directive
@@ -285,11 +330,36 @@ an attribute.
 - **WHEN** a `Button` holds the directive `xml:space` with `"default"` and the content value `"  OK"`
 - **THEN** the output writes `Content="  OK"` as an attribute, and reading it gives `"  OK"`
 
-### Requirement: Unpreservable white space
+#### Scenario: Preserved scope
+- **WHEN** start object `Panel` holds `xml:space` with `"preserve"`, a `Label` in `Child` and then `Tag` with `"  a"`
+- **THEN** `Tag` is the property element `<Panel.Tag>  a</Panel.Tag>`, and reading the output gives the same node stream
 
-Significant white space in a property element after element children, or in a later item of a
-white-space significant collection, without `xml:space="preserve"` in scope SHALL be an error, as
-`XamlXmlWriter` reports `CannotWriteXmlSpacePreserveOnMember` and `WhiteSpaceInCollection`.
+#### Scenario: White space beside a trimming element
+- **WHEN** a `Paragraph` whose `Inlines` collection is white-space significant holds the items `"a "` and `LineBreak`, and `LineBreak` trims surrounding white space
+- **THEN** the `Paragraph` element has `xml:space="preserve"`, because rereading would trim `"a "`
+
+### Requirement: Unpreservable text
+
+Without `xml:space="preserve"` in scope, text that normalization would change SHALL be an error in a
+property element and after the first item of a collection, as `XamlXmlWriter` reports
+`CannotWriteXmlSpacePreserveOnMember` and `WhiteSpaceInCollection`. Two text values in a row, and an empty
+text value that cannot be an attribute, SHALL be errors, because they reread as one value and as none.
+
+#### Scenario: Later item with a run of spaces
+- **WHEN** a `Paragraph` whose `Inlines` collection is white-space significant holds the items `Run` and `"a  b"` and no `xml:space` is in scope
+- **THEN** the writer returns an error that names the value node and no document
+
+#### Scenario: Adjacent text values
+- **WHEN** a collection of `x:String` holds the items `"a"` and `"b"` as two value nodes
+- **THEN** the writer returns an error that names the second value node and no document
+
+#### Scenario: Empty text after an element
+- **WHEN** start object `Panel` holds a `Label` in `Child` and then `Tag` with `""`
+- **THEN** the writer returns an error that names the value node, because `<Panel.Tag></Panel.Tag>` rereads as a member without a value
+
+#### Scenario: Empty string object
+- **WHEN** a collection item is start object `x:String` with `x:_Initialization` `""`
+- **THEN** the output item is an `x:String` element without content, which loads as `""`
 
 #### Scenario: Forced element text
 - **WHEN** start object `Panel` holds the member `Child` with a `Label` object and then the member `Tag` with `"  a"`, which must be a property element, and no `xml:space="preserve"` is in scope
@@ -297,11 +367,11 @@ white-space significant collection, without `xml:space="preserve"` in scope SHAL
 
 ### Requirement: Round trip
 
-For balanced reader streams the writer accepts, unknown names included, rereading the output SHALL
-give an equal stream, except for an added `xml:space`, added namespace declarations, declaration
-order on one element and an `AttachedEvent` member reread as its paired `Event` member ("Attached
-event spelling"). A member set twice or two prefixes for one URI on one element SHALL fail writing.
-Positional expansion is not a round trip.
+For reader streams the writer accepts, rereading SHALL give an equal stream, except for an added
+`xml:space`, added namespace declarations, their order on one element and a paired attached event
+("Attached event spelling"). A member set twice or two prefixes for one URI on one element SHALL fail.
+Other streams may also differ by a moved attribute-only directive, an empty get object, `x:Null` for
+null, an empty `x:String` and positional expansion.
 
 #### Scenario: Round trip of property elements, collections and markup extensions
 - **WHEN** a document with property elements, a collection, a generic type, a markup extension and `xml:space="preserve"` text is read, written and read again
@@ -312,7 +382,7 @@ Positional expansion is not a round trip.
 - **THEN** the writer returns an error that names the member `Content` and no document
 
 #### Scenario: Generated directive prefix on a child
-- **WHEN** a hand-built stream declares `""` for the 2006 XAML language namespace, `x` for `urn:other` and `ui` for `urn:ui` before the root start object `Button`, whose member `Tag` holds start object `x:String` with the directive `x:Uid` `"a"` and `x:_Initialization` `"b"`, and the stream is written and the output read again
+- **WHEN** a hand-built stream declares `""` for the 2006 XAML language namespace, `x` for `urn:other` and `ui` for `urn:ui` before the root start object `Button`, whose member `Tag` holds start object `x:String` with `x:_Initialization` `"b"` and then the directive `x:Uid` `"a"`, and the stream is written and the output read again
 - **THEN** the `String` element inherits the default declaration, the writer declares `p` for the 2006 XAML language namespace on it, because `x` is bound to `urn:other`, and writes `p:Uid="a"`, and the reread stream equals the hand-built one after ignoring the generated `xmlns:p` declaration
 
 #### Scenario: Declaration order is not compared
@@ -326,6 +396,27 @@ Positional expansion is not a round trip.
 #### Scenario: Added preservation
 - **WHEN** the stream of `<Button Content="  OK"/>` with no `xml:space` directive is written and the output read again
 - **THEN** the second node stream equals the first except for the `xml:space` directive with `"preserve"` on `Button`
+
+#### Scenario: Round trip of unknown content
+- **WHEN** `<Slider>a<Label/>b</Slider>` and `<Slider><Slider.Parts><Label/><Label/></Slider.Parts></Slider>` are read with a schema context in which `Slider` is not registered, written and read again
+- **THEN** the output equals the documents with their declarations, and the second node streams equal the first
+
+### Requirement: Output that rereads as another node
+
+Where the output of `XamlXmlWriter` would reread as another type, member or value, the writer SHALL use
+a form that rereads as the same node, and SHALL return an error that names the node when no form does.
+
+#### Scenario: Directive in the namespace of its extension
+- **WHEN** a collection item is start object `EchoExtension`, which has the member `Count`, with `Directive(urn:local, Count)` `"1"`
+- **THEN** the writer returns an error that names the directive, because `local:Count` on a `local:Echo` element rereads as the member `Count`
+
+#### Scenario: Get object that rereads as an assigned value
+- **WHEN** `Tags` is a writable member of the collection type `TagList`, whose items are `x:Object`, and a stream holds a get object in `Tags` with a `TagList` as its first item
+- **THEN** the writer returns an error that names the get object, because rereading assigns that `TagList` to `Tags`
+
+#### Scenario: Attached member with an instance member of its name
+- **WHEN** `Grid` registers the member `Row` and the attached member `Row`, and start object `Grid` holds `Attached(Grid, Row)` with `"1"`
+- **THEN** the writer returns an error that names `Row`, because `Grid.Row` on a `Grid` rereads as the instance member
 
 ### Requirement: Attached event spelling
 
