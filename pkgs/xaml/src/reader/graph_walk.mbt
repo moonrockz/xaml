@@ -16,9 +16,9 @@ priv struct GraphWalk {
   /// What converters and value serializers receive.
   mut services : @schema.ServiceContext
   /// The last one is next.
-  steps : Array[Step]
+  mut steps : Array[Step]
   /// The insides of the name scopes that come after `steps`, the first one first, each with its scope.
-  later : Array[(Int32, Array[Step])]
+  mut later : Array[(Int32, Array[Step])]
   /// The built-in converters of `x:String` and `x:Object`.
   string_converter : @schema.TypeConverter?
   object_converter : @schema.TypeConverter?
@@ -92,10 +92,11 @@ fn GraphWalk::take_steps(self : GraphWalk) -> Unit raise SaveFailure {
 }
 
 ///|
-/// Drop the functions that refer to the walk, which refers to them.
+/// Drop the functions that refer to the walk, which refers to them. An array keeps what was taken out of it, so the
+/// arrays go too.
 fn GraphWalk::forget_steps(self : GraphWalk) -> Unit {
-  self.steps.clear()
-  self.later.clear()
+  self.steps = []
+  self.later = []
   self.services = @schema.ServiceContext::new(self.types.context)
 }
 

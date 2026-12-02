@@ -88,6 +88,20 @@ test "deep dictionary values and keys" {
 }
 
 ///|
+test "deep constructor arguments" {
+  let pairs = chain(ui_element("Pair", []), inner => {
+    ui_element("Pair", [("Value", inner)])
+  })
+  expect_objects(constructed_context(), pairs, "Pair", many, 0)
+  // Positional parameters, and a label at the end, with which each attempt at them fails.
+  let context = wrap_context()
+  for last in [@nodes.XamlValue::String("a"), label()] {
+    let value = chain(wrap(last), inner => wrap(inner))
+    expect_objects(context, value, "WrapExtension", many, 0)
+  }
+}
+
+///|
 test "deep lists" {
   let value = chain(@nodes.XamlValue::list([]), inner => {
     @nodes.XamlValue::list([inner])
