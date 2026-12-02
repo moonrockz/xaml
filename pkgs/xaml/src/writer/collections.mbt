@@ -97,7 +97,7 @@ fn Queues::find(self : Queues, instance : @nodes.XamlObject) -> ObjectFrame? {
 ///|
 fn Queues::clear(self : Queues) -> Unit {
   self.hashed.clear()
-  self.unhashed.clear()
+  empty(self.unhashed)
 }
 
 ///|

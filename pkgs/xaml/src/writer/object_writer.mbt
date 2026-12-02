@@ -129,10 +129,10 @@ pub impl @nodes.XamlWriter for XamlObjectWriter with fn write_node(self, node) {
 /// Let go of the objects of the load, which is over. What is left of it are the result and its name scope.
 fn XamlObjectWriter::forget(self : XamlObjectWriter) -> Unit {
   self.table.clear()
-  self.references.clear()
-  self.unfinished.clear()
+  empty(self.references)
+  empty(self.unfinished)
+  empty(self.work)
   self.queues.clear()
-  self.work.clear()
 }
 
 ///|

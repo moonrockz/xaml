@@ -80,10 +80,18 @@ priv struct NameTable {
 }
 
 ///|
+/// Remove the elements of `array`, also from its buffer, which `Array::clear` keeps with them on wasm, wasm-gc and
+/// native.
+fn[T] empty(array : Array[T]) -> Unit {
+  array.clear()
+  array.shrink_to_fit()
+}
+
+///|
 fn NameTable::clear(self : NameTable) -> Unit {
-  self.objects.clear()
-  self.scopes.clear()
-  self.found.clear()
+  empty(self.objects)
+  empty(self.scopes)
+  empty(self.found)
   self.root = None
   self.is_ending = true
 }
