@@ -307,9 +307,18 @@ fn XamlTextReader::start_object(
   start : XmlStart,
   is_empty : Bool,
 ) -> Unit raise ReadError {
+  // `x:TypeArguments` is part of the type name, not a member.
+  let type_argument_index = start.attributes.search_by(attribute => {
+    self.names.is_type_arguments(attribute.name)
+  })
+  let type_arguments = match type_argument_index {
+    Some(index) => self.names.type_arguments(start.attributes.remove(index))
+    None => []
+  }
   let type_ = self.names.type_of(
     start.name.namespace_uri,
     start.name.local_name,
+    type_arguments,
     start.name.span,
   )
   let attributes = self.attributes_in_order(type_, start)

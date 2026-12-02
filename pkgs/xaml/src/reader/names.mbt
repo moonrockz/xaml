@@ -45,15 +45,18 @@ fn Names::normalized(_self : Names, namespace_uri : String) -> String {
 }
 
 ///|
-/// The type `name` of the namespace `namespace_uri`. `span` is the range of an error.
+/// The type `name` of the namespace `namespace_uri`, closed over `type_arguments`, which are named by
+/// their identities. `span` is the range of an error.
 fn Names::type_of(
   self : Names,
   namespace_uri : String,
   name : String,
+  type_arguments : Array[@nodes.XamlTypeName],
   span : @nodes.SourceSpan,
 ) -> NamedType raise ReadError {
   let namespace_uri = self.normalized(namespace_uri)
-  let definition = self.context.lookup_type_in(namespace_uri, name) catch {
+  let arity = type_arguments.length()
+  let found = self.context.lookup_type_in(namespace_uri, name, arity~) catch {
     error => {
       let code = match error {
         MalformedClrNamespace(..) => "malformed-namespace"
@@ -62,11 +65,85 @@ fn Names::type_of(
       raise read_error(code, error.message(), span)
     }
   }
-  let type_name = match definition {
-    Some(found) => found.name
-    None => @nodes.XamlTypeName::new(namespace_uri, name)
+  let type_name = match found {
+    Some(found) if arity == 0 => found.name
+    Some(found) =>
+      @nodes.XamlTypeName::new(
+        found.name.namespace_uri,
+        found.name.name,
+        type_arguments~,
+      )
+    None => @nodes.XamlTypeName::new(namespace_uri, name, type_arguments~)
+  }
+  // A generic type with an unknown type argument is unknown.
+  let definition = if arity == 0 {
+    found
+  } else {
+    found.bind(_ => self.context.get_type(type_name))
   }
   { name: type_name, definition, namespace_uri, }
+}
+
+///|
+/// Whether `name` is the directive `x:TypeArguments`.
+fn Names::is_type_arguments(self : Names, name : XmlName) -> Bool {
+  name.local_name == "TypeArguments" &&
+  self.normalized(name.namespace_uri) == @nodes.xaml_language_namespace
+}
+
+///|
+/// The types that the value of the `x:TypeArguments` attribute `attribute` names, by their identities.
+fn Names::type_arguments(
+  self : Names,
+  attribute : XmlAttribute,
+) -> Array[@nodes.XamlTypeName] raise ReadError {
+  let names = @nodes.XamlTypeName::parse_list(attribute.value, prefix => {
+    self.xml.namespace_of(prefix)
+  }) catch {
+    error =>
+      raise read_error(
+        "malformed-type-arguments",
+        "\{attribute.name.qualified()}: \{error.message()}",
+        attribute.span,
+      )
+  }
+  names.map(name => self.identity(name, attribute.span))
+}
+
+///|
+/// A type name of which the first type arguments are resolved.
+priv struct PartialName {
+  name : @nodes.XamlTypeName
+  type_arguments : Array[@nodes.XamlTypeName]
+}
+
+///|
+/// `name` with each type name in it, at any depth, replaced by the identity of its type.
+fn Names::identity(
+  self : Names,
+  name : @nodes.XamlTypeName,
+  span : @nodes.SourceSpan,
+) -> @nodes.XamlTypeName raise ReadError {
+  let outer = []
+  let mut current = { name, type_arguments: [], }
+  for ;; {
+    let name = current.name
+    let resolved = current.type_arguments.length()
+    if resolved < name.arity() {
+      outer.push(current)
+      current = { name: name.type_arguments[resolved], type_arguments: [], }
+      continue
+    }
+    let found = self.type_of(
+      name.namespace_uri,
+      name.name,
+      current.type_arguments,
+      span,
+    )
+    guard outer.pop() is Some(parent) else { return found.name }
+    parent.type_arguments.push(found.name)
+    current = parent
+  }
 }
 
 ///|
@@ -141,7 +218,7 @@ fn Names::dotted_member(
       name.span,
     )
   }
-  let owner = self.type_of(namespace_uri, owner_name, name.span)
+  let owner = self.type_of(namespace_uri, owner_name, [], name.span)
   // Every object is an `x:Object`, an object of an unknown type too.
   let is_owner = owner.name == @schema.object_type ||
     self.context.is_assignable(target.name, owner.name)
