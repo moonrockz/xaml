@@ -171,6 +171,7 @@ document and reports the same error from every later call. These are errors in b
 - names that are not XML names,
 - two namespace declarations on one element with the same prefix or the same URI, and declarations that break
   Namespaces in XML 1.0,
+- a name without a namespace on an element that declares a default namespace or has another name in the one in scope,
 - a member that is set twice, a second value in a member that holds one, and two texts in a row,
 - a get object in a member that is not a collection or dictionary,
 - nodes that are not balanced.
@@ -356,6 +357,7 @@ is complete (`IXamlNameResolver.GetAllNamesAndValuesInScope`, `OnNameScopeInitia
 | `local_scope?` | The scope of `clr-namespace:N` and `clr-namespace:N;assembly=`, for names in values. Give the reader the same one |
 | `max_depth?` | How deep object elements nest, 512 by default. The text reader applies it |
 | `max_extension_depth?` | How deep markup extensions nest in one attribute value, 128 by default. The text reader applies it |
+| `understood_namespaces?` | Namespaces that [markup compatibility](../reader/README.mbt.md#markup-compatibility) does not leave out. The text reader applies it |
 | `event_handlers?` | A handle that every event adder receives |
 
 ### Errors

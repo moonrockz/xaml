@@ -6,9 +6,9 @@ an object and saves it again. Below these functions are readers and writers of X
 alone.
 
 **Status:** in development and unpublished. `parse`, `load` and `save` work, with shared objects and circles, names and
-references, constructor arguments, markup extensions, type converters and attached members. These are missing:
+references, constructor arguments, markup extensions, type converters, attached members and
+[markup compatibility](src/reader/README.mbt.md#markup-compatibility) (`mc:Ignorable`). These are missing:
 
-- Markup compatibility, such as `mc:Ignorable`.
 - Loading into an object that exists already, and checking `x:Class`.
 - The target object, the parents and the root object for markup extensions and type converters.
 
@@ -155,5 +155,12 @@ About saving:
     form: for named name scopes, keys of name scopes, collections whose first item is such a collection, and some
     objects that are constructed with arguments.
     [Its README](src/reader/README.mbt.md#the-object-reader) lists them.
+
+About markup compatibility:
+
+34. When a namespace is read as a newer one, and that one as another that does not resolve, the last one that
+    resolves counts. System.Xaml takes the original namespace or fails.
+35. An empty element tag means the same as a start tag and an end tag, also for `mc:Choice` and for an element that
+    is replaced by its content.
 
 The design of `add-xaml-foundation` gives the reasons for each.

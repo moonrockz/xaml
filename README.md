@@ -18,10 +18,10 @@ registered types, members, constructors and type converters. See [CONTEXT.md](CO
 
 In development. You can use XAML as a serialization format: `parse` creates objects of your registered types from
 a XAML document, and `save` writes objects as one. [The example](pkgs/xaml/src/README.mbt.md) shows both. The XAML
-readers and writers below them are usable alone.
+readers and writers below them are usable alone. [Markup compatibility](pkgs/xaml/src/reader/README.mbt.md#markup-compatibility)
+(`mc:Ignorable`) leaves out the design-time attributes of Visual Studio and Blend.
 
-Markup compatibility (`mc:Ignorable`), loading into an existing object, and the target and root objects for markup
-extensions are missing. The OpenSpec change
+Loading into an existing object, and the target and root objects for markup extensions are missing. The OpenSpec change
 [`add-xaml-foundation`](openspec/changes/add-xaml-foundation/proposal.md) describes them. No dependency property system
 exists yet.
 

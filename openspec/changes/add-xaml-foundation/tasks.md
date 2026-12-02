@@ -147,8 +147,8 @@ Bead: `xaml-nm4.12` (epic `xaml-nm4`)
 - [x] 10.3 Apply `mc:MustUnderstand`, and add `understood_namespaces`, the host-understood namespace list mapped to itself before other mappings, to the text reader and `LoadSettings` (F26, design D17), and understand `clr-namespace:N` in a local scope; verify with the required namespace, local scope and host-understood namespace scenarios
 - [x] 10.4 Apply `mc:AlternateContent`, `mc:Choice` and `mc:Fallback` with placement on the effective children after filtering and promotion (2F54), selection that resolves prefixes up to the first unsupported namespace, unqualified nonempty `Requires`, structural checks of later `Choice` and `Fallback` elements after a winner with their prefix lists and bodies skipped (2F52), and rejection of extra attributes and local `xmlns` (F40); verify with the alternate content scenarios, including content in a property element, a later undeclared prefix and a later missing `Requires`
 - [x] 10.5 Read subsumed namespaces as their newer namespace, following chains while each replacement resolves, treating an unresolved replacement as unsupported without retrying the original URI (2F53), with the mapped namespace declaration nodes (F26), and use the mapping for the prefixes that the reader resolves in text; verify with the subsumption scenarios, including the chains with a registered intermediate URI, with one that the host lists and with a later replacement that does not resolve
-- [ ] 10.6 Add the round-trip scenario, a 100 000-level compatibility-scope stress case, and property tests that markup compatibility input never panics, on wasm, wasm-gc, js and native (F40); document markup compatibility in the reader README
-- [ ] 10.7 Run `mise run format`, `mise run lint` and `mise run validate`
+- [x] 10.6 Add the round-trip scenario, a 100 000-level compatibility-scope stress case, and property tests that markup compatibility input never panics, on wasm, wasm-gc, js and native (F40); document markup compatibility in the reader README
+- [x] 10.7 Run `mise run format`, `mise run lint` and `mise run validate`
 
 ## 11. Markup extension evaluation with the service context
 

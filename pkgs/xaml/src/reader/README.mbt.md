@@ -53,9 +53,65 @@ test "read a document" {
 | `local_scope?` | The scope of `clr-namespace:N` and `clr-namespace:N;assembly=`, which resolve to nothing without it |
 | `max_depth?` | How many object elements can be nested, 512 by default |
 | `max_extension_depth?` | How many markup extensions can be nested in one attribute value, 128 by default |
+| `understood_namespaces?` | Namespaces that [markup compatibility](#markup-compatibility) does not leave out although nothing is registered in them |
 
 The reader reads the document as `read` asks for nodes and does not recurse, so higher limits do not
 risk a stack overflow.
+
+### Markup compatibility
+
+Tools add attributes and elements that only they need, such as `d:DesignWidth`. Names in the namespace
+`http://schemas.openxmlformats.org/markup-compatibility/2006`, usually with the prefix `mc`, say what other readers leave
+out. The reader gives the nodes of the document without that markup and without the `mc:` names.
+
+```mbt check
+///|
+test "leave out design-time attributes" {
+  let button = @nodes.XamlTypeName::new("urn:ui", "Button")
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(
+      @schema.XamlTypeDefinition::new("urn:ui", "Button").add_member(
+        "Content",
+        value_type=@schema.object_type,
+      ),
+    )
+    .build()
+  let text =
+    #|<Button xmlns="urn:ui"
+    #|        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    #|        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    #|        mc:Ignorable="d"
+    #|        d:DesignWidth="200" Content="OK"/>
+  let reader = @reader.XamlTextReader::new(text, context)
+  let members = []
+  while reader.read() {
+    if reader.node() is Some(StartMember(name)) {
+      members.push(name)
+    }
+  }
+  assert_eq(members, [Member(owner=button, name="Content")])
+  assert_eq(reader.diagnostics().length(), 0)
+}
+```
+
+| Markup | Meaning |
+| --- | --- |
+| `mc:Ignorable="d e"` | Leave out the names in the namespaces of these prefixes, on this element and in it, when the reader does not understand the namespace |
+| `mc:ProcessContent="d:Group e:*"` | Replace these ignorable elements by their content |
+| `mc:AlternateContent` | Read the first `mc:Choice` whose `Requires` lists only understood namespaces, else `mc:Fallback`, else nothing |
+| `mc:MustUnderstand="v2"` | Give an error when the reader does not understand these namespaces |
+| `mc:PreserveElements`, `mc:PreserveAttributes` | Nothing, but their lists are checked |
+
+The reader understands the namespaces that the schema context registers, the XAML language namespaces, every
+`clr-namespace:` namespace in `local_scope`, and `understood_namespaces`.
+
+An older namespace that `add_namespace_subsumption` registers is read as the newer one. The nodes have the newer one
+too, also those of the declarations.
+
+- Markup that is left out has to be well-formed XML with declared prefixes. Only these rules apply inside it.
+- Text around removed tags is joined, as beside a comment.
+- An element that is replaced by its content does not count for `max_depth`. Its namespace declarations apply to the
+  names in it, but have no nodes. So a prefix in a text that a converter reads, such as the name of a type, is not declared.
 
 ### Markup extensions
 
@@ -72,6 +128,9 @@ White space is space, tab, LF and CR. White space alone is content only in a col
 registered as white-space significant, in an unknown member, and in a few places under
 `xml:space="preserve"`. In other text each run of white space becomes one space, and the spaces at the
 start and the end of the content and beside an element that trims its surroundings are dropped.
+
+Comments, processing instructions and CDATA sections part a text into pieces, which are joined. A piece that is only
+white space is dropped when another piece has text, so `a<!-- --> <!-- -->b` is `ab`.
 
 Under `xml:space="preserve"` content stays as it is. An element inherits `xml:space`, and the reader gives
 it as a directive too.
@@ -115,6 +174,12 @@ test "report an error" {
 | `depth-limit` | An object element is nested more deeply than `max_depth` |
 | `malformed-markup-extension` | An attribute value in braces breaks the syntax of markup extensions |
 | `extension-depth-limit` | A markup extension is nested more deeply than `max_extension_depth` |
+| `unknown-compatibility-name` | Markup compatibility has no such element or attribute, or not in this place |
+| `malformed-compatibility-list` | The value of a compatibility attribute breaks the syntax of its list |
+| `not-ignorable` | A list has names of a namespace that `mc:Ignorable` on the same element does not list |
+| `not-understood` | `mc:MustUnderstand` lists a namespace that the reader does not understand |
+| `malformed-alternate-content` | `mc:AlternateContent`, `mc:Choice` or `mc:Fallback` has a wrong attribute, child or place |
+| `missing-root` | Markup compatibility removes the root element and leaves no object in its place |
 
 Unknown types, members and directives are not errors, and neither is a member that is set twice. The
 reader gives nodes that keep their names, as System.Xaml does, and loading reports them.
@@ -131,11 +196,11 @@ reader gives nodes that keep their names, as System.Xaml does, and loading repor
 - A named argument without a value, as in `{local:Echo a, Count=}`, is an error.
 - A named argument with a prefix that is not declared is an error.
 - The bracket pairs of an argument apply to that argument only, not to the extensions in it.
-
-### Not implemented yet
-
-Markup compatibility, such as `mc:Ignorable`. The `add-xaml-foundation` change in `openspec/changes/`
-adds it.
+- When a namespace is read as a newer one, and that one as another that does not resolve, the last one that
+  resolves counts. System.Xaml takes the original namespace or fails, depending on what it read before.
+- An empty element tag means the same as a start tag and an end tag. System.Xaml rejects a selected
+  `<mc:Choice Requires="u"/>`, and applies the `mc:Ignorable` of an empty element that is replaced by its content
+  to the next element.
 
 ## The object reader
 
