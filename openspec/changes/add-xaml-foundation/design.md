@@ -792,8 +792,9 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   (`XamlObjectWriter.cs:2641-2690`). Collections with queued adds are found by key and hash, and linearly
   when the key of their type has no hash.
 - A key that waits delays the dictionary and not its item (`Logic_PendKeyFixupToken`,
-  `Logic_DeferProvideValue`, `XamlObjectWriter.cs:1499-1513`). A key that no dictionary takes is dropped with
-  its reference. `x:Name` and `x:Uid` accept no reference that waits, and an alias member that gets its
+  `Logic_DeferProvideValue`, `XamlObjectWriter.cs:1499-1513`). A list or a member drops
+  the key but still waits for its reference, and a missing name is an error; the root and constructor arguments
+  drop the reference too. `x:Name` and `x:Uid` accept no reference that waits, and an alias member that gets its
   text late does not register it.
 - When `close` writes the missing end nodes of a stream, references that still wait are not set, missing names are
   not reported, and the objects that wait have no end callback, because `Dispose` skips
