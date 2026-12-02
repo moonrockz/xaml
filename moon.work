@@ -1,5 +1,6 @@
 members = [
   ".",
   "./pkgs/dependency-object",
+  "./pkgs/dependency-object-probes",
   "./pkgs/xaml",
 ]

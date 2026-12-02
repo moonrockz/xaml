@@ -98,7 +98,7 @@ Every registration and lookup function takes an optional `registry?` that defaul
 reads like WPF's `DependencyProperty.Register` and Avalonia's `AvaloniaPropertyRegistry.Instance`,
 while tests and isolated hosts create their own registry with `PropertyRegistry::new()`.
 
-- Call: owner types (`OwnerType`) are registered by a name that is unique in the registry, with an
+- Call: owner types (`OwnerType`) are registered with `register_owner_type` by a name that is unique in the registry, with an
   optional base type from the same registry, so base type cycles cannot occur. Each owner type has an
   id that the registry assigns.
 - Call: the registry keeps extension tables keyed by `ValueKey[T]`: `extension(key) -> T?` and
@@ -172,6 +172,9 @@ equality, from `T : Eq` or an explicit `equal` function (WPF `Object.Equals`, Av
 (`PropertyInfo`, Call) gives name, owner type, value key and the attached and read-only flags for
 lookup, property paths and XAML.
 
+- Call: a value key has a name, which is the text of its `ValueKeyId`, and an optional function that gives the text of a value.
+  Errors name a value with them, because a `T` has no text of its own. `DependencyError` is the one error type of the package,
+  with a case for each kind of failure and the message as its text. Errors of callbacks are not wrapped.
 - Call: `AnyValue` has no equality of its own, because equality belongs to the property.
   `PropertyInfo::equal_values(a, b)` compares two `AnyValue`s with the property's equality and returns
   false when either value has another key. `add-property-paths` uses it to suppress equal results.
@@ -256,8 +259,9 @@ attached property. Rejected because a property's value would notify and take par
   Avalonia defaults the argument to `default`; MoonBit has no universal default for an unconstrained
   `T`. Deliberate difference 7.
 - Registration without metadata leaves the registering type free for one `override_metadata`, as `Register` calls
-  `OverrideMetadata(ownerType, ...)` only for metadata that it was given. The read-only variants always use it up, because
-  `RegisterReadOnly` makes metadata when there is none (`src/wpf_DP.cs:59-78, 130-144`). The registration default is validated
+  `OverrideMetadata(ownerType, ...)` only for metadata that it was given. `register_read_only` always uses it up, because
+  `RegisterReadOnly` makes metadata when there is none (`src/wpf_DP.cs:59-78, 130-144`). The attached variants never do, because
+  their metadata is the default metadata (`:164-190, 231-236`). The registration default is validated
   once, and a registration that fails registers nothing (Call). WPF validates the default again with the metadata of the owner
   type, and keeps the name when only the second validation fails.
 - Callback signatures (2D2, Call). Validation is `(T) -> Bool`, coercion `(DependencyObject, T) -> T
@@ -803,10 +807,14 @@ them with the differences above.
   verify the four shapes of D4 before the host API is frozen. `release_host`,
   `remove_change_handler` and detaching subtrees (`remove_logical_child`, clearing the
   `ElementCollection`) break each cycle; the README states which steps each backend needs.
-- Packaging of the reclamation checks (2D18): `pkgs/dependency-object/src` stays pure MoonBit. The
-  target-specific reclamation probes (a native free counter, a linear-wasm memory measurement) live in
-  an unpublished test package of the module; `wasm-gc` and `js` run the same fixtures as behavioural
-  tests without GC assertions.
+- Packaging of the reclamation checks (2D18): `pkgs/dependency-object/src` stays pure MoonBit. The probes are in the
+  unpublished module `pkgs/dependency-object-probes`, because a package outside `src` cannot belong to the module. On native an
+  external object counts the markers of a fixture that still exist after it. On linear wasm a fixture runs 16,000 times with
+  markers of 4 KiB, and the memory may grow by 16 pages, which is 65 bytes for each run. `wasm-gc` and `js` run the same
+  fixtures as behavioural tests without GC assertions.
+- Results on the pinned toolchain, in debug and release builds. Each fixture is freed on native and linear wasm after its step.
+  Without `release_host` the hosted leaf stays allocated on both, on native also after `moonbit_collect_cycles_for_testing`,
+  because the host value is in a closure, which the cycle collection does not follow.
 - [Global default registry is shared state across tests] → Tests that register types create their own
   registry; README examples use the default.
 - [Inheritance walks on every tree change cost O(subtree × inheritable properties)] → Only properties
