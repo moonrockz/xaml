@@ -315,7 +315,7 @@ fn XamlObjectWriter::skips_object(
   site : Site,
 ) -> Bool {
   match target.role {
-    Ignored => ()
+    Ignored | Class => ()
     Event(_, nodes) => nodes.push((site.node, site.span))
     _ => return false
   }
@@ -446,7 +446,36 @@ fn XamlObjectWriter::end_member(
       if target.values is [{ value, .. }] {
         self.set_base_uri(object, target, value)
       }
+    Class => self.check_class(object, target)
     Ignored => ()
+  }
+}
+
+///|
+/// Check that `x:Class`, the member `target` of `object`, is the full name of the type of the root (System.Xaml
+/// `XamlObjectWriter.Logic_ValidateXClass`).
+fn XamlObjectWriter::check_class(
+  self : XamlObjectWriter,
+  object : ObjectFrame,
+  target : MemberFrame,
+) -> Unit raise @nodes.XamlWriteError {
+  let { site, values, .. } = target
+  let { runtime, .. } = object
+  if self.objects.length() > 1 {
+    raise site.error("x:Class is allowed only on the root")
+  }
+  guard values is [{ value: String(name), .. }] else {
+    raise site.error("x:Class takes a string")
+  }
+  guard runtime.full_name() is Some(full_name) else {
+    raise site.error(
+      "x:Class is \{value_text(String(name))}, but \{runtime.name}, the type of the root, has no full name",
+    )
+  }
+  if name != full_name {
+    raise site.error(
+      "x:Class is \{value_text(String(name))}, but the type of the root is \{value_text(String(full_name))}",
+    )
   }
 }
 

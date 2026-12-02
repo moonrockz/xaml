@@ -37,6 +37,14 @@ fn compatibility_context() -> @schema.SchemaContext raise {
       setter=kept_setter("Note"),
     ),
   )
+  .add_type(
+    @schema.XamlTypeDefinition::new_clr(
+      "App",
+      "App",
+      "MainWindow",
+      base_type=ui_type("Panel"),
+    ).object_key(element_key),
+  )
   .add_namespace_subsumption(newer="urn:ui", older="urn:ui-2019")
   .build()
 }
@@ -151,11 +159,16 @@ test "file of a visual designer" {
     #|  </d:Panel.DataContext>
     #|  <Button d:Content="In the designer" Content="OK"/>
     #|</Panel>
+  let window = new_element(
+    @nodes.XamlTypeName::new("clr-namespace:App;assembly=App", "MainWindow"),
+  )
+  guard window is Object(root_object) else { fail("not an object") }
   let root = @xaml.parse(
       text,
       compatibility_context(),
-      settings=@xaml.LoadSettings::new(local_scope="App"),
+      settings=@xaml.LoadSettings::new(root_object~, local_scope="App"),
     ).root
+  assert_true(root == window)
   assert_eq(element(root).values.get("Tag"), Some(String("Main window")))
   guard children(root) is [button] else { fail("not one item") }
   assert_eq(element(button).values.get("Content"), Some(String("OK")))

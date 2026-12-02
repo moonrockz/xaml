@@ -54,6 +54,7 @@ fn XamlObjectWriter::node_value(
       self.types.context.accepts(expected.name, value)
     // System.Xaml evaluates the arguments of markup extensions only.
     Arguments => !object.type_.is_markup_extension()
+    Class => true
     _ => false
   }
   if takes_extension {

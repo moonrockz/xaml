@@ -121,9 +121,13 @@ pub fn XamlType::attached_member_store(self : XamlType) -> AttachedMemberStore? 
 
 ///|
 /// The full CLR-style name `N.Name` of a type that registers a CLR-style namespace, which `x:Class`
-/// is compared with.
+/// is compared with. A generic type has none.
 pub fn XamlType::full_name(self : XamlType) -> String? {
-  self.clr_namespace.map(n => "\{n}.\{self.name.name}")
+  guard self.clr_namespace is Some(namespace_) &&
+    self.type_parameters.is_empty() else {
+    return None
+  }
+  Some("\{namespace_}.\{self.name.name}")
 }
 
 ///|

@@ -241,6 +241,8 @@ priv enum MemberRole {
   Name
   /// Gives the base URI of the document.
   Base
+  /// Names the type of the root. An object in it is skipped, because it is no string.
+  Class
   /// Nothing: its content is skipped, without creating objects.
   Ignored
 }
@@ -268,6 +270,7 @@ fn member_role(definition : @schema.XamlMember) -> MemberRole {
     "FactoryMethod" => FactoryMethod
     "_Initialization" => Initialization
     "Name" => Name
+    "Class" => Class
     _ => Ignored
   }
 }

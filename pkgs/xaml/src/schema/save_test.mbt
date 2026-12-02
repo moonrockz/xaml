@@ -560,6 +560,34 @@ test "duplicate full name" {
 }
 
 ///|
+test "full names of generic types" {
+  let box = (argument : @nodes.XamlTypeName) => {
+    @nodes.XamlTypeName::new("urn:app", "Box", type_arguments=[argument])
+  }
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(
+      @schema.XamlTypeDefinition::new("urn:app", "Box", type_parameters=["T"]).clr_namespace(
+        "MyApp", "MyApp",
+      ),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(
+        "urn:app",
+        "IntBox",
+        base_type=box(@schema.int32_type),
+      ).clr_namespace("MyApp", "MyApp"),
+    )
+    .build()
+  let closed = context.get_type(box(@schema.int32_type)).unwrap()
+  assert_eq(closed.full_name(), None)
+  // A type that derives from one is not generic itself.
+  assert_eq(
+    context.lookup_type("urn:app", "IntBox").unwrap().full_name(),
+    Some("MyApp.IntBox"),
+  )
+}
+
+///|
 fn handle_of(name : String) -> @nodes.XamlObject {
   object_key.wrap(local_type(name), name)
 }
