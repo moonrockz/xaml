@@ -328,10 +328,11 @@ chain. True on a markup extension SHALL be a build conflict, as System.Xaml repo
 
 ### Requirement: Name-scope access
 
-A type MAY register access to its instance name scope, as lookup and register operations, or MAY name a
-name-scope property, an instance or attached member that holds the scope. A type with either is a name
-scope. The object writer SHALL use that scope's operations, and SHALL assign a new default scope when
-the named property is empty.
+A type MAY register access to its instance name scope, as lookup and register operations, and MAY name a
+name-scope property, an instance or attached member that holds the scope of a root object. Derived types
+inherit both. A type with scope operations is a name scope, as System.Xaml `XamlType.IsNameScope`; the
+property alone does not make it one, and operations take precedence over a property. The operations
+SHALL take and give any XAML value.
 
 #### Scenario: Name scope from a base type
 - **WHEN** `UserControl` registers lookup and register operations for its name scope and `Page` derives from it
@@ -339,7 +340,11 @@ the named property is empty.
 
 #### Scenario: Name-scope property
 - **WHEN** `Window` names its member `Scope` as its name-scope property
-- **THEN** `Window` is a name scope, and the name-scope property of `Window` is `Scope`
+- **THEN** the name-scope property of `Window` is `Scope`, and `Window` is not a name scope
+
+#### Scenario: Operations and a property
+- **WHEN** `UserControl` registers scope operations and `Page`, which derives from it, names a name-scope property
+- **THEN** `Page` is a name scope that uses the operations
 
 ### Requirement: Static members
 

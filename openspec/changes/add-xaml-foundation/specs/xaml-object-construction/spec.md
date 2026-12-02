@@ -315,6 +315,14 @@ before its parent replays a queued add.
 - **WHEN** a dictionary holds `<local:Tagged Ref="{x:Reference later}"/>` whose `x:Key` alias `Ref` gives its key, then `<x:String x:Key="b">b</x:String>`, and `<Button x:Name="later"/>` follows the dictionary
 - **THEN** both entries are added after `later` resolves, the `Tagged` entry first and under the `Button`
 
+#### Scenario: Explicit key waiting for a forward reference
+- **WHEN** a dictionary holds `<local:Tagged x:Key="{x:Reference later}"/>`, then `<x:String x:Key="b">b</x:String>`, and `<Button x:Name="later"/>` follows the dictionary
+- **THEN** both entries are added after `later` resolves, the `Tagged` entry first and under the `Button`
+
+#### Scenario: Dictionary value waiting for a forward reference
+- **WHEN** a dictionary holds `<x:Reference x:Key="a" Name="later"/>`, then `<x:String x:Key="b">b</x:String>`, and `<Button x:Name="later"/>` follows the dictionary
+- **THEN** both entries are added after `later` resolves, first the `Button` under `"a"`
+
 ### Requirement: Initialization callbacks
 
 A type SHALL be able to register begin and end initialization callbacks, inherited by derived types, as
@@ -351,7 +359,7 @@ references SHALL be delayed until those references are assigned, as `XamlObjectW
 completes. A markup extension's end callback SHALL run before its value is provided.
 
 #### Scenario: Delayed end
-- **WHEN** `<Panel><Label Target="{x:Reference ok}"/><Button x:Name="ok"/></Panel>` is loaded and `Label` registers callbacks
+- **WHEN** `<Panel><Label Target="{x:Reference ok}"/><Button x:Name="ok"/></Panel>` is loaded and `Label` and `Button` register callbacks
 - **THEN** the record shows `Label` end after `Target` is set to the `Button`, and the `Button` end before `Target` is set
 
 #### Scenario: Unresolved reference before end

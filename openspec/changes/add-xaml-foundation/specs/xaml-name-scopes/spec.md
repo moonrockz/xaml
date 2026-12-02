@@ -12,11 +12,21 @@ Unless a scenario says otherwise, the root element of each fixture declares `xml
 ### Requirement: Named objects
 
 The object writer SHALL register each object that has an `x:Name` directive in the nearest enclosing
-name scope. The load result SHALL give access to the objects of the root name scope by name.
+name scope, also a value such as an `x:Int32`. The name of a markup extension SHALL name the extension
+and not the value that it provides, as `XamlObjectWriter.WriteEndObject` does. The load result SHALL
+give access to the objects of the root name scope by name.
 
 #### Scenario: Find a named object
 - **WHEN** a document contains `<Button x:Name="ok"/>` inside a panel and is loaded
 - **THEN** the load result returns that `Button` object for the name `ok`
+
+#### Scenario: Named value
+- **WHEN** a panel holds `<x:Int32 x:Name="n">5</x:Int32>` in its `Tags` and then `<Label Target="{x:Reference n}"/>` as a child
+- **THEN** the `Target` setter of the `Label` receives 5, and the root name scope returns 5 for `n`
+
+#### Scenario: Named markup extension
+- **WHEN** the `Tag` of a `Label` holds `<x:Array x:Name="items" Type="x:String"/>` and a later `Label` has `Tag="{x:Reference items}"`
+- **THEN** the first `Tag` is the empty list and the second is the `x:Array` extension object
 
 #### Scenario: Unknown name
 - **WHEN** the load result is asked for the name `cancel` and no object has it
@@ -24,27 +34,46 @@ name scope. The load result SHALL give access to the objects of the root name sc
 
 ### Requirement: Root name scope
 
-A type MAY register access to its instance name scope (lookup and register operations) or name a
-name-scope property (an instance or attached member). The root scope SHALL be the root instance's own
-scope, else the scope in its name-scope property (a new default scope is assigned when it is empty),
-else a scope the writer creates, as System.Xaml `ObjectWriterContext` selects it. The writer SHALL use
-that scope's operations.
+The root scope SHALL be the root instance's own scope when its type registers lookup and register
+operations, else the scope in the name-scope property of its type, else a scope the writer creates, as
+System.Xaml `ObjectWriterContext.HuntAroundForARootNameScope` selects it. The writer SHALL use that
+scope's operations, so a scope that holds names already keeps them.
 
 #### Scenario: Prepopulated scope
 - **WHEN** `Page` registers lookup and register operations for its instance scope, a supplied root `Page` already holds `header` in that scope, and `<Page><Button x:Name="ok"/></Page>` is loaded
 - **THEN** the writer registers `ok` through the `Page`'s register operation, and the scope returns both `header` and `ok`
 
 #### Scenario: Idempotent registration through the scope
-- **WHEN** `<Page><Button x:Name="ok"/></Page>` is loaded into that supplied root, and a name resolver then registers the same `Button` under `ok` again
+- **WHEN** `<Page><Button x:Name="ok"/></Page>` is loaded into that supplied root, and the `Page`'s register operation is then called with the same `Button` and `ok` again
 - **THEN** the registration succeeds and the scope still holds one entry for `ok`
 
 #### Scenario: Scope created by the writer
 - **WHEN** `<Panel><Button x:Name="ok"/></Panel>` is loaded and `Panel` is not a name scope
 - **THEN** the load result has a root name scope that returns the `Button` for `ok`
 
+### Requirement: Name-scope property
+
+The name-scope property of a type SHALL be used at the root only; below it an object without scope
+operations of its own uses the enclosing scope. An empty property SHALL receive a new default scope, an
+object of the built-in type `NameScope` of `urn:moonrockz:xaml`, when the root scope is first needed and
+at the latest at the end of the root. A value whose type has no scope operations SHALL be an error that
+names the member and the value's type.
+
 #### Scenario: Scope property of the root
 - **WHEN** `Page` registers the name scope property `NameScope`, which is empty, and `<Page><Button x:Name="ok"/></Page>` is loaded
 - **THEN** a new scope is stored in `NameScope` of the `Page`, and it returns the `Button` for `ok`
+
+#### Scenario: Scope in the property
+- **WHEN** the constructor of `Page` stores a `NameScope` that holds `header` in that property, and the same document is loaded
+- **THEN** the property keeps its scope, which returns both `header` and `ok`
+
+#### Scenario: Scope property below the root
+- **WHEN** `<Panel><local:Part x:Name="part"><Button x:Name="ok"/></local:Part></Panel>` is loaded and `Part` has an empty name-scope property
+- **THEN** the root name scope has both `part` and `ok`, and the property of `Part` stays empty
+
+#### Scenario: Value that is not a name scope
+- **WHEN** the name-scope property of the root `Page` holds the text `"scope"`
+- **THEN** loading fails with an error that names the property and `x:String`
 
 ### Requirement: Valid names
 
@@ -66,9 +95,10 @@ name the value and its source span when available, else the node index.
 
 ### Requirement: Nested name scopes
 
-An object whose type is a name scope SHALL own the names of its descendants. The name of a name scope
-object that is not the root SHALL be registered in the enclosing name scope, and the name of a root
-name scope object in its own scope, as System.Xaml `XamlObjectWriter.RegisterName` does.
+An object whose type registers scope operations is a name scope and SHALL own the names of its
+descendants. The name of a name scope object below the root SHALL be registered in the enclosing name
+scope, as System.Xaml `XamlObjectWriter.RegisterName` does. The name of the root object SHALL be
+registered in the root scope, also when the root is a name scope itself, as MAUI and Avalonia do.
 
 #### Scenario: Name inside a nested scope
 - **WHEN** a root `Window` contains `<local:Card x:Name="card"><Button x:Name="ok"/></local:Card>` and `Card` is a name scope
@@ -80,13 +110,14 @@ name scope object in its own scope, as System.Xaml `XamlObjectWriter.RegisterNam
 
 #### Scenario: Scope object named like its child
 - **WHEN** `Card` is a name scope, both `Card` and `Button` register a readable and writable `Name` alias for `x:Name`, and a root `Window` contains `<local:Card x:Name="a"><Button x:Name="a"/></local:Card>`
-- **THEN** loading succeeds: `a` names the `Card` in the root scope and the `Button` in the scope of the `Card`, and saving and parsing the graph keeps both names
+- **THEN** loading succeeds: `a` names the `Card` in the root scope and the `Button` in the scope of the `Card`
 
 ### Requirement: Duplicate names
 
 Registering a name that the name scope already has for a different object SHALL be a load error that
 names the name and the source range of the second registration, as WPF reports a duplicate name in one
-scope. Registering the same object again under its name SHALL be idempotent.
+scope. A default scope SHALL accept the same object again under its name; two values are never the
+same object, also when they are equal.
 
 #### Scenario: Two objects with one name
 - **WHEN** a panel contains `<Button x:Name="ok"/>` and `<Label x:Name="ok"/>`
@@ -97,14 +128,19 @@ scope. Registering the same object again under its name SHALL be idempotent.
 - **THEN** loading succeeds
 
 #### Scenario: Same object registered twice
-- **WHEN** a name resolver registers the `Button` named `ok` again under `ok`
+- **WHEN** the register operation of a default scope that holds the `Button` as `ok` is called with that `Button` and `ok` again
 - **THEN** the registration succeeds and the scope still holds one entry for `ok`
+
+#### Scenario: Equal values with one name
+- **WHEN** one scope holds `<x:Int32 x:Name="n">5</x:Int32>` twice
+- **THEN** loading fails with an error that names `n` and covers the second `x:Name`
 
 ### Requirement: Name alias
 
 When a type registers a member as its `x:Name` alias, setting that member SHALL register the object as
-`x:Name` does, and an `x:Name` directive SHALL also set that member. Setting both on one object SHALL be
-a load error that names the object's type and the member.
+`x:Name` does, and an `x:Name` directive SHALL also set that member. The member SHALL be set before the
+name is registered. Setting both on one object, also to one name, SHALL be a load error that names the
+object's type and the member.
 
 #### Scenario: Name member registers
 - **WHEN** `Button` has the `x:Name` alias `Name` and `<Button Name="ok"/>` is loaded
@@ -112,7 +148,7 @@ a load error that names the object's type and the member.
 
 #### Scenario: x:Name sets the alias
 - **WHEN** `<Button x:Name="ok"/>` is loaded
-- **THEN** the `Name` setter of the `Button` receives `"ok"`
+- **THEN** the `Name` setter of the `Button` receives `"ok"`, and then the `Button` is registered as `ok`
 
 #### Scenario: Both set
 - **WHEN** `<Button Name="a" x:Name="b"/>` is loaded
@@ -166,6 +202,40 @@ references are allowed in collection items and dictionary keys, with adds queued
 - **WHEN** `<Panel><Panel.Tags><x:Reference Name="ok"/><x:String>b</x:String></Panel.Tags><Button x:Name="ok"/></Panel>` is loaded and `Tags` is a collection
 - **THEN** the `Tags` items are the `Button` and then `"b"`, in document order
 
+### Requirement: Time of fix-ups
+
+A fix-up SHALL be assigned when its target leaves the writer stack with its initialization completed,
+before the writer takes the next node. When that was the last fix-up that an object off the stack waits
+for, the object SHALL run its queued adds and its end callback at once and then complete the fix-ups
+that wait for it, as `XamlObjectWriter.TriggerNameResolution` does.
+
+#### Scenario: Before the next sibling
+- **WHEN** a panel contains `<Label x:Name="a" Target="{x:Reference b}"/>`, `<Label x:Name="b"/>` and `<Label x:Name="c"/>`, and `Label` records its callbacks and its setter
+- **THEN** the record is `a` begin, `b` begin, `b` end, `Target` of `a` set to `b`, `a` end, `c` begin, `c` end
+
+#### Scenario: Chain of references
+- **WHEN** `b` in that panel has `Target="{x:Reference c}"`
+- **THEN** the record is `a` begin, `b` begin, `c` begin, `c` end, `Target` of `b` set to `c`, `b` end, `Target` of `a` set to `b`, `a` end
+
+### Requirement: Markup extensions that wait for references
+
+A markup extension whose members or items hold unresolved references SHALL be evaluated when they are
+resolved, after its end callback, as `XamlObjectWriter.Logic_DeferProvideValue` defers it. Extensions
+that wait for objects which wait for the values of those extensions SHALL fail the load at its end with
+an error that names the extension types and states the cycle, as `ThrowProvideValueCycle` does.
+
+#### Scenario: Array with a forward reference
+- **WHEN** the `Tag` of a `Label` holds `<x:Array Type="x:Object"><x:Reference Name="ok"/><x:String>s</x:String></x:Array>`, and `<Button x:Name="ok"/>` follows the `Label`
+- **THEN** the `Tag` setter runs once, after the `Button` is complete, and receives a list of the `Button` and `"s"`
+
+#### Scenario: Two arrays in a cycle
+- **WHEN** the `Tag` of the `Label` named `a` holds an `x:Array` with a reference to `b`, and the `Tag` of the `Label` named `b` holds an `x:Array` with a reference to `a`
+- **THEN** loading fails with an error that names `x:Array` and states the cycle, and no `Tag` is set
+
+#### Scenario: Array that refers to an ancestor
+- **WHEN** the `Tag` of a `Label` inside the root `Panel` named `root` holds an `x:Array` with a reference to `root`
+- **THEN** loading fails with the cycle error, because the `Panel` is complete only after the value of the array is set
+
 ### Requirement: Unresolved references
 
 Direct references whose names are not registered in their scope chain when the load ends SHALL fail
@@ -183,11 +253,11 @@ initialization completes.
 
 ### Requirement: Name resolver for extensions
 
-The service context SHALL give extensions and converters a name resolver that returns the object for a
-name, reports whether it is fully initialized, and returns a re-evaluation token, which waits for all
-its names, for names not yet available. After direct fix-ups at end of load, remaining producers SHALL
-rerun in their saved context with token creation disabled; lookup MAY then return objects that are not
-fully initialized. A cycle among pending first evaluations SHALL be an error.
+The service context SHALL give extensions and converters a name resolver that returns the object or
+value for a name once it is fully initialized, and until then nothing, and a re-evaluation token, which
+waits for all its names. After direct fix-ups at end of load, remaining producers SHALL rerun in their
+saved context with token creation disabled; lookup then also returns objects that are not fully
+initialized and reports that, as `ObjectWriterContext.ResolveName` does.
 
 #### Scenario: Extension returns a fix-up token
 - **WHEN** a registered extension asks the name resolver for `ok` before `ok` is registered and returns the fix-up token
@@ -202,15 +272,15 @@ fully initialized. A cycle among pending first evaluations SHALL be an error.
 - **THEN** the object writer evaluates it once more at the end of the load with token creation disabled, its token request returns nothing, and its result or error decides the load
 
 #### Scenario: Blocking cycle
-- **WHEN** extension `A` waits for the object named `b`, whose only member waits through extension `B` for the object named `a`, which holds `A`, and neither extension has completed a first evaluation
-- **THEN** loading fails with an error that names `a` and `b` as a reference cycle
+- **WHEN** a panel contains `<Label x:Name="a" Tag="{local:Hold Item={x:Reference b}}"/>` and `<Label x:Name="b" Tag="{local:Hold Item={x:Reference a}}"/>`, so that no `HoldExtension` can complete its first evaluation
+- **THEN** both `Item` members are set, and then loading fails with an error that names `HoldExtension` and states the cycle
 
 ### Requirement: Forward references in directives
 
-An unresolved token, or an unresolved argument subtree, inside a construction directive such as
-`x:Arguments` or `x:FactoryMethod` SHALL fail the load with an error that names the unresolved names and
-the directive, because the directive's value is used before the named object exists, as System.Xaml
-reports `ForwardRefDirectives`.
+An unresolved token, or a value that holds one, in positional parameters or in a directive whose value
+the writer uses, other than `x:Key` and the items of a collection, SHALL fail the load with an error that
+names the unresolved names and the directive, because the value is used before the named object
+exists, as System.Xaml reports `ForwardRefDirectives` and `TransitiveForwardRefDirectives`.
 
 #### Scenario: Forward reference in constructor arguments
 - **WHEN** `<Panel><Wrapper><x:Arguments><x:Reference Name="later"/></x:Arguments></Wrapper><Label x:Name="later"/></Panel>` is loaded
@@ -223,6 +293,14 @@ reports `ForwardRefDirectives`.
 #### Scenario: Backward reference in constructor arguments
 - **WHEN** `<Panel><Label x:Name="early"/><Wrapper><x:Arguments><x:Reference Name="early"/></x:Arguments></Wrapper></Panel>` is loaded
 - **THEN** the constructor of `Wrapper` receives the `Label`
+
+#### Scenario: Forward reference in a positional parameter
+- **WHEN** a panel contains `<Label Tag="{local:Wrap {x:Reference later}}"/>` and then `<Label x:Name="later"/>`
+- **THEN** loading fails with an error that names `later` and the positional parameters of `WrapExtension`
+
+#### Scenario: Backward reference in a positional parameter
+- **WHEN** a panel contains `<Label x:Name="early"/>` and then `<Label Tag="{local:Wrap {x:Reference early}}"/>`
+- **THEN** the constructor of `WrapExtension` receives the first `Label`
 
 ### Requirement: Release scope of name services
 

@@ -212,8 +212,8 @@ and `GetFontSize`. A duplicate within either space fails `build()`. `Owner.Name`
 
 Type registrations (2F3, 2F10, 2F11, 2F14): a type with instance operations registers its
 `ObjectKey` (`XamlTypeDefinition::object_key`), so `build()` can check base views (D8). A type may
-register access to its instance name scope (lookup and register operations) or name a name-scope
-property, an instance or attached member, as System.Xaml `TypeReflector.LookupNameScopeProperty`
+register access to its instance name scope (lookup and register operations) and name a name-scope
+property, an instance or attached member, which counts at the root only, as System.Xaml `TypeReflector.LookupNameScopeProperty`
 and `ObjectWriterContext.LookupNameScopeDictionary` do (D15). `usable_during_initialization` takes
 inherit, true or false; true on a markup extension is a build conflict
 (`UsableDuringInitializationOnME`). A collection registers an add operation, an optional `item_type`
@@ -714,12 +714,26 @@ Checked against dotnet/wpf `main` on 2026-12-01 (`System.Xaml/System/Xaml/Infose
 XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderContext.cs`,
 `System/Windows/Markup/Reference.cs`):
 
-- The root always has a name scope. An object whose type registers name-scope access (lookup and
-  register operations) or a name-scope property (D3, 2F3) gets a scope for its descendants: the
-  writer uses that scope's operations, so a prepopulated scope keeps its names, and assigns a new
-  default scope when the named property is empty; its own name goes into the enclosing scope, except at the root, where it goes
-  into the root's own scope (`XamlObjectWriter.RegisterName`: "Don't register a named object on
-  itself. Unless this is the root."). Lookup for `x:Reference` searches outward from the nearest scope.
+- The root always has a name scope. Below the root, only an object whose type registers scope operations
+  (D3, 2F3; `INameScope`) starts a scope, and the writer uses those operations, so a prepopulated scope
+  keeps its names. A name-scope property counts at the root only (`ObjectWriterContext.cs:796-825,
+  876-945`): WPF puts `NameScopePropertyAttribute` on `DependencyObject`, and not every element is a
+  scope. Lookup for `x:Reference` searches outward from the nearest scope.
+- The name of a scope object goes into the enclosing scope. The name of the root goes into the root
+  scope. For a root that is a scope itself this follows MAUI (`NamescopingVisitor`,
+  `RegisterXNamesVisitor`) and Avalonia (`AddNameScopeRegistration`), by the tie-break rule. System.Xaml
+  means the same ("Don't register a named object on itself. Unless this is the root.") but passes `false`
+  for the root when the name comes from a member (`Logic_RegisterName_OnParent`,
+  `XamlObjectWriter.cs:2161-2166`), so the name lands in an outer scope that references can see and
+  `RootNameScope` does not have (checked with .NET 10).
+- The default scope is an object, because a name-scope property needs a value: the built-in type
+  `NameScope` of `urn:moonrockz:xaml`, beside `TypeValue`, with scope operations. The scope in a property
+  can be of any type that has them. Any other value is an error, where System.Xaml fails with an
+  `InvalidCastException`. A type registers such a property as hidden to keep it out of saved documents, as
+  WPF does for `NameScope.NameScope`.
+- Scopes hold any XAML value, as `INameScope` holds any `object`: `<x:Int32 x:Name="n">5</x:Int32>` can be
+  referenced. Values are equal but never the same object, so a second one with the name is a duplicate, as
+  two boxes are in .NET. The name of a markup extension names the extension object.
 - `x:Name` and the registered `x:Name` alias both register; `x:Name` also sets the alias member, as
   `XamlObjectWriter` does; setting both is an error. Names must be nonempty and valid under System.Xaml's
   `NameValidationHelper` rules, which accept modifier letters that the published `XamlName` grammar
@@ -728,7 +742,9 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   under the same name fails.
 - The root scope (F47, `ObjectWriterContext`) is the root instance's own scope, else its registered
   name scope property (created if empty), else a scope the writer creates.
-- The name resolver returns a registered object with whether it is fully initialized; an ancestor
+- During the load the name resolver returns a registered object only when it is fully initialized
+  (`ObjectWriterContext.cs:962-986`). In the last reruns it returns every registered object and reports
+  whether it is fully initialized. An ancestor
   is still on the writer stack, so an `x:Reference` to it keeps a fix-up (2F34). For a name that is not registered it returns a fix-up token for
   one or more names; a token asked for with "assign directly" takes exactly one name
   (`GetFixupToken(names, canAssignDirectly)`).
@@ -748,11 +764,19 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   resolver is exposed to extensions and converters. Cycles that block evaluation are rejected.
 - A token waits until each of its names belongs to an object that is complete (its end object):
   `XamlObjectWriter` calls `TriggerNameResolution` after the named object leaves the object stack,
-  because "References are only returned to completed object". An `x:Reference` token is assigned
+  because "References are only returned to completed object". That happens in its end object, before
+  the next node, and goes on from object to object while one completes another. So the destination, the
+  site, the scope chain and what still waits outlive the frames of their objects. An `x:Reference` token is assigned
   directly: `Reference.ProvideValue` asks for a token with `canAssignDirectly: true`, and the writer
   sets the named object without calling `ProvideValue` again (`ProcessNameFixup_Simple`). Any other
   token makes the writer call the extension's `ProvideValue` (or the converter) again with its saved
   context (`ProcessNameFixup_Reparse`, `MarkupExtensionRerun`).
+- An extension with unresolved members or items, also the built-in `x:Array`, has its first evaluation
+  when they resolve (`Logic_DeferProvideValue`). At the end of the load, extensions that wait for objects
+  that wait for their values are a cycle and fail (`GetRemainingObjectDependencies`,
+  `ThrowProvideValueCycle`, checked with .NET 10). An array with a reference to its own ancestor is one.
+  For objects that wait for each other without extensions, System.Xaml starts its walk of the remaining
+  end callbacks "at an arbitrary point"; this module starts at the first object in document order.
 - At the end of the document the writer marks name resolution complete, assigns the remaining
   direct tokens whose names are registered, and calls the remaining extensions once more; in that
   call a token request returns nothing, so the extension resolves or fails (`CompleteNameReferences`,
@@ -1560,7 +1584,8 @@ Differences 28 to 31 come from task group 6 (Call, the owner has not confirmed t
 31. Null for a member of a built-in value type or an enumeration that is not nullable is an error, as in
     Avalonia. System.Xaml and MAUI set the zero value, because reflection does (D16).
 
-Decided by the tie-break rule, not differences: no East Asian line-break rule and kept carriage
+Decided by the tie-break rule, not differences: the name of a root that is a name scope in its own scope
+(MAUI and Avalonia, D15), no East Asian line-break rule and kept carriage
 returns (MAUI and Avalonia, D17), no widening when a member is set (MAUI and Avalonia, D16), text beside a trimming element that is trimmed also when the element
 declares namespaces (XamlX `WhitespaceNormalization.Apply`; MAUI trims all text; `XamlPullParser` sees the
 declaration first and does not trim), a named argument without a value that is always an error (MAUI
