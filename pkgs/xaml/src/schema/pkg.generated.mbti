@@ -271,9 +271,9 @@ pub fn SchemaContext::get_type(Self, @nodes.XamlTypeName) -> XamlType?
 pub fn SchemaContext::is_assignable(Self, @nodes.XamlTypeName, @nodes.XamlTypeName) -> Bool
 pub fn SchemaContext::is_instance_of(Self, @nodes.XamlValue, @nodes.XamlTypeName) -> Bool
 pub fn SchemaContext::is_known_namespace(Self, String) -> Bool
-pub fn SchemaContext::lookup_markup_extension(Self, String, String) -> XamlType?
 pub fn SchemaContext::lookup_type(Self, String, String, arity? : Int32) -> XamlType?
 pub fn SchemaContext::lookup_type_in(Self, String, String, arity? : Int32, local_scope? : String) -> XamlType? raise NamespaceError
+pub fn SchemaContext::lookup_type_in_braces(Self, String, String, arity? : Int32, local_scope? : String) -> XamlType? raise NamespaceError
 pub fn SchemaContext::member_accepts_string(Self, XamlMember) -> Bool
 pub fn SchemaContext::member_rule(Self, @nodes.XamlMemberName) -> @nodes.MemberRule
 pub fn SchemaContext::member_type_converter(Self, XamlMember) -> TypeConverter?

@@ -641,22 +641,3 @@ fn builtin_directives() -> Array[XamlMember] {
     text(xml_namespace, "space"),
   ]
 }
-
-///|
-/// The markup extension type that `name` names in attribute syntax. As in System.Xaml, the type
-/// `nameExtension` comes first and then the type `name`; either must be a markup extension.
-/// `{x:Null}` names `x:NullExtension`.
-pub fn SchemaContext::lookup_markup_extension(
-  self : SchemaContext,
-  namespace_uri : String,
-  name : String,
-) -> XamlType? {
-  match self.lookup_type(namespace_uri, name + "Extension") {
-    Some(t) if t.is_markup_extension() => Some(t)
-    _ =>
-      match self.lookup_type(namespace_uri, name) {
-        Some(t) if t.is_markup_extension() => Some(t)
-        _ => None
-      }
-  }
-}

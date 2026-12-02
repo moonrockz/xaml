@@ -211,7 +211,7 @@ test "the 2009 XAML language URI is a full equivalent" {
   let name = context.directive(x_2009, "Name").unwrap()
   assert_eq(name.member_name(), Directive(namespace_uri=x_2006, name="Name"))
   assert_eq(
-    context.lookup_markup_extension(x_2009, "Null").unwrap().name,
+    context.lookup_type_in_braces(x_2009, "Null").unwrap().name,
     @schema.null_extension_type,
   )
   assert_eq(

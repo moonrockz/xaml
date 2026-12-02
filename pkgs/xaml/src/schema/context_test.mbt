@@ -194,16 +194,15 @@ test "registered directives of other namespaces" {
 test "built-in markup extensions" {
   let context = @schema.SchemaContextBuilder::new().build()
   let ns = @nodes.xaml_language_namespace
-  guard context.lookup_markup_extension(ns, "Null") is Some(null_extension) else {
+  guard context.lookup_type_in_braces(ns, "Null") is Some(null_extension) else {
     fail("x:Null is missing")
   }
   assert_eq(null_extension.name, @schema.null_extension_type)
-  guard context.lookup_markup_extension(ns, "Type") is Some(type_extension) else {
+  guard context.lookup_type_in_braces(ns, "Type") is Some(type_extension) else {
     fail("x:Type is missing")
   }
   assert_eq(type_extension.name, @schema.type_extension_type)
   assert_true(type_extension.positional_signature(1) is Some(_))
-  assert_true(context.lookup_markup_extension(ns, "String") is None)
 }
 
 ///|
@@ -222,12 +221,12 @@ test "x:Null and x:Type provide values" {
       }
     },
   )
-  guard context.lookup_markup_extension(ns, "Null") is Some(null_extension) else {
+  guard context.lookup_type_in_braces(ns, "Null") is Some(null_extension) else {
     fail("x:Null is missing")
   }
   let null_object = construct(null_extension)
   assert_eq(null_extension.value_provider().unwrap()(null_object, markup), Null)
-  guard context.lookup_markup_extension(ns, "Type") is Some(type_extension) else {
+  guard context.lookup_type_in_braces(ns, "Type") is Some(type_extension) else {
     fail("x:Type is missing")
   }
   let type_object = construct(type_extension)
@@ -370,28 +369,81 @@ test "a bad content property is reported once, on the declaring type" {
 }
 
 ///|
-test "markup extension lookup prefers the Extension suffix" {
+test "names in braces prefer the Extension suffix" {
+  let extension = (name : String) => {
+    @schema.XamlTypeDefinition::new(ui, name).markup_extension((_, _) => Null)
+  }
   let context = @schema.SchemaContextBuilder::new()
+    .add_type(extension("Bind"))
+    .add_type(extension("BindExtension"))
+    .add_type(extension("Echo"))
+    .build()
+  let found = (name : String) => {
+    context.lookup_type_in_braces(ui, name).map(t => t.name.name)
+  }
+  assert_eq(found("Bind"), Some("BindExtension"))
+  assert_eq(found("BindExtension"), Some("BindExtension"))
+  assert_eq(found("Echo"), Some("Echo"))
+  assert_eq(found("EchoExtension"), None)
+}
+
+///|
+test "names in braces are not filtered by kind" {
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(@schema.XamlTypeDefinition::new(ui, "Gauge"))
+    .add_type(@schema.XamlTypeDefinition::new(ui, "EchoExtension"))
     .add_type(
-      @schema.XamlTypeDefinition::new(ui, "Bind").markup_extension((_, _) => {
-        Int(1)
+      @schema.XamlTypeDefinition::new(ui, "Echo").markup_extension((_, _) => {
+        Null
       }),
     )
+    .build()
+  let found = (name : String) => {
+    context.lookup_type_in_braces(ui, name).map(t => t.name.name)
+  }
+  assert_eq(found("Gauge"), Some("Gauge"))
+  assert_eq(found("Echo"), Some("EchoExtension"))
+  assert_eq(
+    context
+    .lookup_type_in_braces(@nodes.xaml_language_namespace, "String")
+    .map(t => t.name),
+    Some(@schema.string_type),
+  )
+}
+
+///|
+test "names in braces have an arity and a scope" {
+  let context = @schema.SchemaContextBuilder::new()
     .add_type(
-      @schema.XamlTypeDefinition::new(ui, "BindExtension").markup_extension((
-        _,
-        _,
-      ) => Int(2)),
+      @schema.XamlTypeDefinition::new_clr("MyApp", "MyApp.Markup", "Pick"),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new_clr(
+        "MyApp",
+        "MyApp.Markup",
+        "PickExtension",
+        type_parameters=["T"],
+      ),
     )
     .build()
-  assert_eq(
-    context.lookup_markup_extension(ui, "Bind").map(t => t.name.name),
-    Some("BindExtension"),
-  )
-  assert_eq(
-    context.lookup_markup_extension(ui, "BindExtension").map(t => t.name.name),
-    Some("BindExtension"),
-  )
+  let uri = "clr-namespace:MyApp.Markup"
+  let found = (arity : Int32, local_scope : String?) => {
+    context
+    .lookup_type_in_braces(uri, "Pick", arity~, local_scope?)
+    .map(t => t.name.name)
+  }
+  assert_eq(found(0, Some("MyApp")), Some("Pick"))
+  assert_eq(found(1, Some("MyApp")), Some("PickExtension"))
+  assert_eq(found(2, Some("MyApp")), None)
+  assert_eq(found(0, None), None)
+  let message = try
+    context.lookup_type_in_braces("clr-namespace:", "Pick") |> ignore
+  catch {
+    e => e.message()
+  } noraise {
+    _ => ""
+  }
+  assert_true(message != "")
 }
 
 ///|

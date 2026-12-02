@@ -1343,6 +1343,31 @@ pub fn SchemaContext::lookup_type_in(
 }
 
 ///|
+/// The type that a document names in braces as `name` with `arity` type arguments, such as
+/// `NullExtension` for `{x:Null}`: the type `nameExtension`, else the type `name`, each found as
+/// `lookup_type_in` finds it. The type is a markup extension or any other type, because System.Xaml
+/// `MeScanner.ResolveTypeName` does not filter by kind (design D13, 3F-OD5).
+pub fn SchemaContext::lookup_type_in_braces(
+  self : SchemaContext,
+  namespace_uri : String,
+  name : String,
+  arity~ : Int32 = 0,
+  local_scope? : String,
+) -> XamlType? raise NamespaceError {
+  let suffixed = self.lookup_type_in(
+    namespace_uri,
+    name + "Extension",
+    arity~,
+    local_scope?,
+  )
+  if suffixed is Some(_) {
+    suffixed
+  } else {
+    self.lookup_type_in(namespace_uri, name, arity~, local_scope?)
+  }
+}
+
+///|
 /// The types registered under the namespace URI `namespace_uri`, any of their namespaces, in
 /// registration order.
 pub fn SchemaContext::types_in(

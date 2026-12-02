@@ -238,7 +238,7 @@ test "short and suffixed names" {
     assert_eq(identity.name, short + "Extension")
     assert_true(by_short.is_markup_extension())
     assert_eq(
-      context.lookup_markup_extension(xns, short).map(t => t.name),
+      context.lookup_type_in_braces(xns, short).map(t => t.name),
       Some(identity),
     )
     // Both spellings name one type, under either XAML language URI.

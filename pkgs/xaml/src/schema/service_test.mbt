@@ -22,7 +22,7 @@ test "x:Type resolves its type name through the service context" {
   let context = ui_context()
   let ns = @nodes.xaml_language_namespace
   let services = load_context(context)
-  guard context.lookup_markup_extension(ns, "Type") is Some(type_extension) else {
+  guard context.lookup_type_in_braces(ns, "Type") is Some(type_extension) else {
     fail("x:Type is missing")
   }
   let type_object = construct(type_extension)
