@@ -948,7 +948,10 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   directly in another property element. Content on a type with no content property, collection or
   eligible `x:_Initialization`, an unknown type included, goes into `x:_UnknownContent`, and loading
   reports it (below). XML declarations, comments and
-  processing instructions are ignored without splitting a text run; CDATA joins the text.
+  processing instructions are ignored without splitting a text run; CDATA joins the text. `XamlText.Paste`
+  gets one piece of text at a time and drops one that is only white space beside another, so
+  `a<!-- --> <Run/>` gives `"a"`. MAUI skips such pieces too (`XamlParser.cs:139, 207`), and XamlX keeps the
+  space.
 - Writer white space in the mode `RoundTrip` (F32, 2F42, D26): attribute syntax only where rereading preserves
   member order; indentation only where the reader discards it, never in white-space significant
   collections, preserved scopes or mixed content; string content written inline;
@@ -1062,9 +1065,11 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   the prefix lookup of the reader (`XmlCompatibilityReader.LookupNamespace`), so `x:TypeArguments` and the names of
   markup extensions use it too. The XML check for two attributes with one name compares the declared URIs, as
   `XmlTextReader` does before the mapping. Text of removed wrappers, and in `mc:AlternateContent` outside its branches, stays in
-  order and joins the text around it.
-- Removed root (.NET 10): the first object that is left is the root, and the XAML of the document ends with it. A
-  document without an object, and text before the first one, are errors with the code `missing-root`.
+  order and joins the text around it, as text beside a comment does.
+- Removed root (.NET 10): the first object that is left is the root, and the XAML of the document ends with it.
+  `XamlXmlReader` looks ahead to the next object, so errors of markup compatibility before that one are
+  reported. The reader also reports XML errors after it, which `XamlXmlReader` does not reach. A document
+  without an object, and text before the first one, are errors with the code `missing-root`.
 - Lists (.NET 10): `String.Trim` removes the white space of Unicode around a list, and only U+0020 separates its
   entries, so a tab between two prefixes is part of one undeclared prefix. `XmlReader.LookupNamespace` knows `xmlns`.
 - Subsumption: `XmlnsCompatibleWithAttribute(old, new)` becomes a schema registration that a namespace

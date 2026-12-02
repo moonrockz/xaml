@@ -78,6 +78,15 @@ test "declarations, comments and processing instructions are not events" {
 }
 
 ///|
+test "text is one event up to the next markup" {
+  // The parser gives a reference and the text around it as events of their own.
+  assert_eq(events("<a>b&lt; &#32;c<!-- --> &amp;<![CDATA[&lt;]]>d&gt;</a>"), [
+    "start {}a [] []", "text b<  c <- b&lt; &#32;c", "text  & <-  &amp;", "text &lt; <- <![CDATA[&lt;]]>",
+    "text d> <- d&gt;", "end </a>",
+  ])
+}
+
+///|
 test "prefixes are looked up in the scope of the last element" {
   let source = XmlSource::new(
     "<a xmlns='urn:1' xmlns:p='urn:p'><b xmlns='' xmlns:p='urn:q'/><c/></a>",

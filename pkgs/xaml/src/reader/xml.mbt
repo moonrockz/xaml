@@ -39,6 +39,7 @@ priv enum XmlEvent {
   /// An empty-element tag. It has no end event.
   Empty(XmlStart)
   End(@nodes.SourceSpan)
+  /// A CDATA section, or the text between two tags, comments, processing instructions and CDATA sections.
   Text(String, @nodes.SourceSpan)
   Eof
 }
@@ -74,6 +75,8 @@ priv struct BoundNamespace {
 priv struct XmlSource {
   document : String
   reader : @xml.Reader
+  /// The event after the last one, when it is read already.
+  mut ahead : @xml.Event?
   /// The namespace that a declared one is read as.
   read_as : (String) -> String
   /// The namespace of each prefix in scope. The default namespace has the prefix `""`, and no entry
@@ -94,6 +97,7 @@ fn XmlSource::new(
   {
     document: text,
     reader: @xml.Reader::from_string(text),
+    ahead: None,
     read_as,
     scope: { "xml": { declared: xml, namespace_uri: xml, } },
     replaced: [],
@@ -115,10 +119,7 @@ fn XmlSource::read(self : XmlSource) -> XmlEvent raise ReadError {
     self.leave_scope()
   }
   for ;; {
-    let event = self.reader.read_event() catch {
-      At(error~, span~) =>
-        raise read_error("xml-malformed", xml_message(error), span_of(span))
-    }
+    let event = self.next_event()
     let span = span_of(event.span)
     match event.kind {
       Start(element) => return Start(self.enter(element, span))
@@ -132,10 +133,9 @@ fn XmlSource::read(self : XmlSource) -> XmlEvent raise ReadError {
         return End(span)
       }
       // White space around the root element has no meaning.
-      Text(content) | CData(content) =>
-        if !self.replaced.is_empty() {
-          return Text(content, span)
-        }
+      Text(_) | CData(_) if self.replaced.is_empty() => ()
+      CData(content) => return Text(content, span)
+      Text(content) => return self.whole_text(content, span)
       Comment(_) | PI(..) | Decl(..) => ()
       DocType(_) =>
         raise read_error(
@@ -145,6 +145,43 @@ fn XmlSource::read(self : XmlSource) -> XmlEvent raise ReadError {
       Eof => return Eof
     }
   }
+}
+
+///|
+fn XmlSource::next_event(self : XmlSource) -> @xml.Event raise ReadError {
+  if self.ahead is Some(event) {
+    self.ahead = None
+    return event
+  }
+  self.reader.read_event() catch {
+    At(error~, span~) =>
+      raise read_error("xml-malformed", xml_message(error), span_of(span))
+  }
+}
+
+///|
+/// The text that starts with `content`. The parser gives each reference in it as an event of its own.
+fn XmlSource::whole_text(
+  self : XmlSource,
+  content : String,
+  span : @nodes.SourceSpan,
+) -> XmlEvent raise ReadError {
+  let mut event = self.next_event()
+  let mut end = span.end
+  let content = if event.kind is Text(_) {
+    let whole = StringBuilder()
+    whole.write_string(content)
+    while event.kind is Text(more) {
+      whole.write_string(more)
+      end = position_of(event.span.end)
+      event = self.next_event()
+    }
+    whole.to_string()
+  } else {
+    content
+  }
+  self.ahead = Some(event)
+  Text(content, { ..span, end, })
 }
 
 ///|

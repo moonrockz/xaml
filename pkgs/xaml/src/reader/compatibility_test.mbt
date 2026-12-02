@@ -473,6 +473,8 @@ test "text around removed markup" {
     "left inner right",
   )
   assert_eq(text("a<!-- --><d:Note>b</d:Note><d:Group/><![CDATA[c]]>"), "ac")
+  // As beside a comment, a piece that is only white space is nothing beside another piece.
+  assert_eq(text("a<d:Note/> <d:Group>b</d:Group>"), "ab")
 }
 
 ///|

@@ -211,12 +211,16 @@ its attributes and process its child elements and character data in its place.
 
 Character data SHALL keep its order when elements around or between it are removed, and SHALL form one
 text: around a skipped element, in a processed wrapper, in `mc:AlternateContent` outside its branches and
-in the selected branch. The white space rules SHALL apply to the joined text. `xml:space` on a removed
-wrapper SHALL have no effect, because it is not on a surviving element.
+in the selected branch. Removed tags SHALL part the pieces of the text as comments do. `xml:space` on a
+removed wrapper SHALL have no effect, because it is not on a surviving element.
 
 #### Scenario: Text around a skipped element
 - **WHEN** `<Button mc:Ignorable="d">left <d:Note/> right</Button>` is read
 - **THEN** the `Content` member holds the one value `"left right"`
+
+#### Scenario: White space beside a skipped element
+- **WHEN** `<Button mc:Ignorable="d">a<d:Note/> <d:Note/>b</Button>` is read
+- **THEN** the `Content` member holds the one value `"ab"`, as for comments in the place of the elements
 
 #### Scenario: Space attribute of a wrapper
 - **WHEN** `<Button mc:Ignorable="d" mc:ProcessContent="d:Group">left <d:Group xml:space="preserve">  inner  </d:Group> right</Button>` is read

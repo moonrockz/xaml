@@ -43,6 +43,10 @@ test "collapsed and trimmed text" {
   assert_eq(content("a <!-- --> b"), "\"a b\"")
   assert_eq(content(" <!-- --> a<![CDATA[ ]]> "), "\"a\"")
   assert_eq(content("<![CDATA[  a  b  ]]>"), "\"a b\"")
+  // `XamlText.Paste`: a piece of text that is only white space is nothing beside another piece.
+  assert_eq(content("a<!-- --> <!-- -->b"), "\"ab\"")
+  assert_eq(content("a<![CDATA[ ]]>b"), "\"ab\"")
+  assert_eq(content("a&amp; &amp;b"), "\"a& &b\"")
   // Only space, tab, LF and CR are white space.
   assert_eq(content("\u{A0}a\u{A0}\u{3000}"), "\"\u{A0}a\u{A0}\u{3000}\"")
   assert_eq(content("日本\n語"), "\"日本 語\"")
@@ -175,6 +179,8 @@ test "white space in a significant collection" {
     "Run", "\" a\"", "LineBreak", "\"b \"", "Run",
   ])
   expect_inlines("<Run/> <!-- --> <Run/>", ["Run", "\" \"", "Run"])
+  expect_inlines("a<!-- --> <Run/>", ["\"a\"", "Run"])
+  expect_inlines("<Run/> <!-- -->a <!-- --> <Run/>", ["Run", "\"a \"", "Run"])
   // The object before is a child of the same member.
   expect_inlines("<Run/> <Button><LineBreak/></Button> a", [
     "Run", "\" \"", "Button\n  Button.Content:\n    LineBreak", "\" a\"",

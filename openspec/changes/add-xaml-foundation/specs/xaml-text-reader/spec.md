@@ -207,11 +207,16 @@ collection or eligible `x:_Initialization`, an unknown type included, SHALL be e
 ### Requirement: XML events inside text
 
 XML declarations, comments and processing instructions SHALL be ignored without splitting a text run,
-and CDATA sections SHALL join the surrounding text.
+and CDATA sections SHALL join the surrounding text. Unless white space is preserved, a piece of text between
+them that is only white space SHALL be left out beside another piece, as `XamlText.Paste` does.
 
 #### Scenario: Comment and processing instruction in text
 - **WHEN** `<?xml version="1.0"?><Button>Save<!-- c --> all<?pi x?></Button>` is read
 - **THEN** the `Content` value is the single value `"Save all"`
+
+#### Scenario: White space beside a comment
+- **WHEN** `<Button>a<!-- c --> <!-- d -->b</Button>` is read, and then with `xml:space="preserve"`
+- **THEN** the `Content` value is `"ab"`, and with the attribute `"a b"`
 
 #### Scenario: CDATA joins the text
 - **WHEN** `<Button><![CDATA[a<b]]> c</Button>` is read

@@ -71,6 +71,8 @@ priv struct ObjectFrame {
 /// The text since the last tag.
 priv struct PendingText {
   content : StringBuilder
+  /// Whether the text is only white space.
+  mut is_space : Bool
   mut span : @nodes.SourceSpan?
 }
 
@@ -105,7 +107,7 @@ pub fn XamlTextReader::new(
     max_depth,
     max_extension_depth,
     frames: [],
-    text: { content: StringBuilder(), span: None, },
+    text: { content: StringBuilder(), is_space: true, span: None, },
     pool: NodePool::new(),
     ready: NodeQueue::new(),
     current: None,
@@ -199,7 +201,11 @@ fn XamlTextReader::read_event(self : XamlTextReader) -> Unit raise ReadError {
     Start(start) => self.start_element(start, false)
     Empty(start) => self.start_element(start, true)
     End(span) => self.end_element(span)
-    Text(content, span) => self.text.add(content, span)
+    Text(content, span) => {
+      let is_preserved = self.frames.last() is Some(frame) &&
+        frame.content.preserves_space
+      self.text.add(content, span, is_preserved~)
+    }
     Eof => self.finished = true
   }
 }
@@ -592,11 +598,24 @@ fn XamlTextReader::add_initialization(
 }
 
 ///|
+/// Add a piece of text. Unless white space is preserved, a piece that is only white space is nothing beside another
+/// piece (System.Xaml `XamlText.Paste`).
 fn PendingText::add(
   self : PendingText,
   content : String,
   span : @nodes.SourceSpan,
+  is_preserved~ : Bool,
 ) -> Unit {
+  let is_space = @syntax.is_space(content)
+  if !is_preserved && self.span is Some(_) {
+    if is_space {
+      return
+    }
+    if self.is_space {
+      ignore(self.take())
+    }
+  }
+  self.is_space = self.is_space && is_space
   self.content.write_string(content)
   self.span = match self.span {
     Some(first) => Some({ start: first.start, end: span.end, })
@@ -610,6 +629,7 @@ fn PendingText::take(self : PendingText) -> (String, @nodes.SourceSpan)? {
   guard self.span is Some(span) else { return None }
   let content = self.content.to_string()
   self.content.reset()
+  self.is_space = true
   self.span = None
   Some((content, span))
 }
