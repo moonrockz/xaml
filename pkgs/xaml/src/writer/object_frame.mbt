@@ -43,6 +43,8 @@ priv struct ObjectFrame {
   /// The text of `x:FactoryMethod` and where it is.
   mut factory_method : (String, Site)?
   mut open_member : MemberFrame?
+  /// The members that `x:Uid` and `xml:lang` stand for and that the object already has.
+  aliased : Array[@nodes.XamlMemberName]
 }
 
 ///|
@@ -63,7 +65,33 @@ fn ObjectFrame::new(
     arguments: None,
     factory_method: None,
     open_member: None,
+    aliased: [],
   }
+}
+
+///|
+/// The member that the start of `definition` sets: the member that `x:Uid` or `xml:lang` stands for on this
+/// type, and else `definition`. The directive and its member are one member of the object (System.Xaml
+/// `XamlObjectWriter.Logic_ApplyPropertyValue`).
+fn ObjectFrame::start_aliased(
+  self : ObjectFrame,
+  definition : @schema.XamlMember,
+  site : Site,
+) -> @schema.XamlMember raise @nodes.XamlWriteError {
+  let name = definition.member_name()
+  for alias_ in [@schema.AliasedDirective::Uid, Lang] {
+    guard self.type_.aliased_member(alias_) is Some(target) else { continue }
+    let target_name = target.member_name()
+    if name != alias_.member_name() && name != target_name {
+      continue
+    }
+    if self.aliased.contains(target_name) {
+      raise site.error("duplicate member \{member_text(target_name)}")
+    }
+    self.aliased.push(target_name)
+    return target
+  }
+  definition
 }
 
 ///|

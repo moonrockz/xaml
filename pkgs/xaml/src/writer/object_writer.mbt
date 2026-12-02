@@ -218,7 +218,7 @@ fn XamlObjectWriter::start_member(
   if name == @syntax.unknown_content_directive {
     raise site.error("\{object.type_.name} has no content property")
   }
-  let role = member_role(definition)
+  let role = member_role(object.start_aliased(definition, site))
   if role is Items &&
     !object.type_.is_collection() &&
     !object.type_.is_dictionary() {
