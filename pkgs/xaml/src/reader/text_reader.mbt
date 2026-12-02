@@ -40,6 +40,11 @@ priv struct ObjectFrame {
   mut route : NodeQueue
   /// Whether a construction directive element moved ahead of the attributes.
   mut moved : Bool
+  /// Whether `xml:space` is `preserve`, here or on the nearest ancestor that sets it.
+  preserves_space : Bool
+  /// Whether the last object in the open member trims the white space around it. `None` when no object
+  /// came before.
+  mut previous_trims : Bool?
 }
 
 ///|
@@ -47,8 +52,10 @@ priv struct ObjectFrame {
 /// implicit member.
 priv enum OpenMember {
   Nothing
-  /// `x:_Items` or `x:_UnknownContent`, which hold all content up to a property element or the end.
-  Contiguous(@nodes.SourceSpan)
+  /// `x:_Items`, which holds all content up to a property element or the end.
+  Items(@nodes.SourceSpan)
+  /// `x:_UnknownContent`, which holds as much.
+  UnknownContent(@nodes.SourceSpan)
   /// The content property with one object.
   Content(@nodes.SourceSpan)
   /// The content property with a get object and its `x:_Items`.
@@ -298,7 +305,7 @@ fn XamlTextReader::start_member_element(
   span : @nodes.SourceSpan,
   is_empty : Bool,
 ) -> Unit {
-  self.flush_text(frame, None)
+  self.flush_text(frame, MemberTag)
   self.close_implicit_member(frame)
   frame.has_content = true
   // The text before the element did not need the constructor yet.
@@ -353,12 +360,12 @@ fn XamlTextReader::start_object(
     }
     self.flush_text(
       parent,
-      // System.Xaml sees the namespace declarations before the element.
-      if start.declarations.is_empty() {
-        Some(value)
-      } else {
-        None
-      },
+      ObjectTag({
+        value,
+        is_empty,
+        has_declarations: !start.declarations.is_empty(),
+        trims: type_.trims(),
+      }),
     )
     self.open_content_for_object(parent, value, start.span)
   }
@@ -382,6 +389,8 @@ fn XamlTextReader::start_object(
     held: NodeQueue::new(),
     route: sink,
     moved: false,
+    preserves_space: self.preserves_space(start),
+    previous_trims: None,
   }
   self.frames.push(frame)
   for entry in attributes {
@@ -398,6 +407,25 @@ fn XamlTextReader::start_object(
   }
   if is_empty {
     self.end_object(start.span)
+  }
+}
+
+///|
+/// Whether white space is preserved in the element `start`: its own `xml:space` decides, else that of the
+/// element around it. Every value but `preserve` is the default, as in System.Xaml `XamlScanner`.
+fn XamlTextReader::preserves_space(
+  self : XamlTextReader,
+  start : XmlStart,
+) -> Bool {
+  let own = start.attributes
+    .iter()
+    .find_first(attribute => {
+      attribute.name.namespace_uri == @schema.xml_namespace &&
+      attribute.name.local_name == "space"
+    })
+  match own {
+    Some(attribute) => attribute.value == "preserve"
+    None => self.frames.last() is Some(parent) && parent.preserves_space
   }
 }
 
@@ -457,17 +485,17 @@ fn XamlTextReader::end_element(
   span : @nodes.SourceSpan,
 ) -> Unit {
   guard self.frames.last() is Some(frame) else { return }
-  self.flush_text(frame, None)
+  self.flush_text(frame, EndTag)
   match frame.open {
     Explicit(_) => {
       self.emit(EndMember, span)
-      frame.open = Nothing
+      frame.close_member()
     }
     ExplicitItems(_, opened) => {
       self.emit(EndMember, opened)
       self.emit(EndObject, opened)
       self.emit(EndMember, span)
-      frame.open = Nothing
+      frame.close_member()
     }
     _ => {
       self.close_implicit_member(frame)
@@ -489,15 +517,24 @@ fn XamlTextReader::end_object(
   self : XamlTextReader,
   span : @nodes.SourceSpan,
 ) -> Unit {
-  if self.frames.last() is Some(frame) {
-    self.release_attributes(frame)
-  }
+  guard self.frames.last() is Some(frame) else { return }
+  self.release_attributes(frame)
   self.emit(EndObject, span)
   ignore(self.frames.pop())
-  if self.frames.last() is Some(parent) && parent.open is Content(opened) {
+  guard self.frames.last() is Some(parent) else { return }
+  if parent.open is Content(opened) {
     self.emit(EndMember, opened)
-    parent.open = Nothing
+    parent.close_member()
+  } else {
+    parent.previous_trims = Some(frame.type_.trims())
   }
+}
+
+///|
+/// Forget the open member, which has its end node.
+fn ObjectFrame::close_member(self : ObjectFrame) -> Unit {
+  self.open = Nothing
+  self.previous_trims = None
 }
 
 ///|
@@ -516,21 +553,28 @@ fn XamlTextReader::open_content_for_object(
         self.open_items_of_member(span)
         frame.open = ExplicitItems(target, span)
       }
-    Contiguous(_) | Content(_) | ContentItems(_) | ExplicitItems(_, _) => ()
+    Items(_)
+    | UnknownContent(_)
+    | Content(_)
+    | ContentItems(_)
+    | ExplicitItems(_, _) => ()
   }
 }
 
 ///|
-/// Emit the text since the last tag, which is content of `frame`. `next` is the object element that
+/// Emit the text since the last tag, which is in `frame`, when it is content. `next` is the tag that
 /// follows it.
 fn XamlTextReader::flush_text(
   self : XamlTextReader,
   frame : ObjectFrame,
-  next : FirstValue?,
+  next : NextTag,
 ) -> Unit {
-  guard self.text.take() is Some((content, span)) else { return }
-  let content = content_text(content)
-  if content == "" {
+  guard self.text.take() is Some((text, span)) && text != "" else { return }
+  guard self.content_text(frame, text, next) is Some(content) else {
+    // `XamlScanner` reports preserved white space, so the element is not empty.
+    if frame.preserves_space {
+      frame.has_content = true
+    }
     return
   }
   frame.has_content = true
@@ -559,23 +603,25 @@ fn XamlTextReader::flush_text(
       // Text for the member's converter is its value. Otherwise System.Xaml has moved past the text
       // when it chooses, so the element that follows decides.
       if !self.member_converts_from_text(target) &&
-        self.needs_get_object(target, next, false) {
+        self.needs_get_object(
+          target,
+          next.visible_object().map(next => next.value),
+          false,
+        ) {
         self.open_items_of_member(span)
         frame.open = ExplicitItems(target, span)
       }
-    Contiguous(_) | Content(_) | ContentItems(_) | ExplicitItems(_, _) => ()
+    Items(_)
+    | UnknownContent(_)
+    | Content(_)
+    | ContentItems(_)
+    | ExplicitItems(_, _) => ()
   }
   self.emit(Value(String(content)), span)
   if frame.open is Content(opened) {
     self.emit(EndMember, opened)
-    frame.open = Nothing
+    frame.close_member()
   }
-}
-
-///|
-/// The text of an element as its value. Group 4 of the change processes white space here.
-fn content_text(text : String) -> String {
-  text
 }
 
 ///|
@@ -591,7 +637,7 @@ fn XamlTextReader::open_content(
   if frame.type_.definition is Some(definition) {
     if definition.is_collection() || definition.is_dictionary() {
       self.start_member(frame, items_directive, span)
-      frame.open = Contiguous(span)
+      frame.open = Items(span)
       return
     }
     if definition.content_member() is Some(target) {
@@ -600,7 +646,7 @@ fn XamlTextReader::open_content(
     }
   }
   self.start_member(frame, unknown_content_directive, span)
-  frame.open = Contiguous(span)
+  frame.open = UnknownContent(span)
 }
 
 ///|
@@ -638,7 +684,8 @@ fn XamlTextReader::close_implicit_member(
   frame : ObjectFrame,
 ) -> Unit {
   match frame.open {
-    Contiguous(opened) | Content(opened) => self.emit(EndMember, opened)
+    Items(opened) | UnknownContent(opened) | Content(opened) =>
+      self.emit(EndMember, opened)
     ContentItems(opened) => {
       self.emit(EndMember, opened)
       self.emit(EndObject, opened)
@@ -646,7 +693,7 @@ fn XamlTextReader::close_implicit_member(
     }
     Nothing | Explicit(_) | ExplicitItems(_, _) => return
   }
-  frame.open = Nothing
+  frame.close_member()
 }
 
 ///|

@@ -11,6 +11,13 @@ priv struct NamedType {
 }
 
 ///|
+/// Whether the type trims the white space around its objects.
+fn NamedType::trims(self : NamedType) -> Bool {
+  self.definition is Some(definition) &&
+  definition.trims_surrounding_whitespace()
+}
+
+///|
 /// A member that a document names. `definition` is `None` for an unknown member.
 priv struct NamedMember {
   name : @nodes.XamlMemberName
