@@ -21,9 +21,9 @@ a XAML document, and `save` writes objects as one. [The example](pkgs/xaml/src/R
 readers and writers below them are usable alone. [Markup compatibility](pkgs/xaml/src/reader/README.mbt.md#markup-compatibility)
 (`mc:Ignorable`) leaves out the design-time attributes of Visual Studio and Blend.
 
-Loading into an existing object is missing. The OpenSpec change
-[`add-xaml-foundation`](openspec/changes/add-xaml-foundation/proposal.md) describes it. No dependency property system
-exists yet.
+A document can also [fill an object that exists](pkgs/xaml/src/README.mbt.md#fill-an-object-that-exists). The OpenSpec change
+[`add-xaml-foundation`](openspec/changes/add-xaml-foundation/proposal.md) has the specifications. No dependency property
+system exists yet.
 
 | Module | Path | Status |
 | --- | --- | --- |

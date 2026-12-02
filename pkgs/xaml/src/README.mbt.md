@@ -158,6 +158,47 @@ test "copy objects" {
 }
 ```
 
+## Fill an object that exists
+
+`parse` usually creates the root. With `root_object` in the settings it sets the members of your object, so a function that
+makes an object can fill it from a document:
+
+```mbt check
+///|
+/// A `Task` with the title and the smaller tasks of a release.
+fn new_release(text : String) -> Task raise {
+  let release = {
+    id: "release",
+    title: "",
+    done: false,
+    after: Null,
+    tasks: [],
+  }
+  let root_object = task_key.wrap(task_type, release)
+  let settings = @xaml.LoadSettings::new(root_object~)
+  ignore(@xaml.parse(text, task_context(), settings~))
+  release
+}
+
+///|
+test "fill an object" {
+  let release = new_release(
+    (
+      #|<Task xmlns="urn:tasks" Title="Release">
+      #|  <Task Title="Write the docs" />
+      #|</Task>
+    ),
+  )
+  assert_eq(release.id, "release")
+  assert_eq(release.title, "Release")
+  assert_eq(release.tasks.length(), 1)
+}
+```
+
+When the document has an error, `parse` raises it and the object keeps what was set before. So `new_release` gives no
+object then. [The object writer](writer/README.mbt.md#a-root-object) says which types fit, what `x:Class` does, and why text
+alone, as in `<Point>1,2</Point>`, gives another object.
+
 ## Errors
 
 The functions raise an `XamlWriteError`. `ReaderFailed` has diagnostics: what is wrong in the document, or why an object
@@ -179,7 +220,8 @@ test "an error with its place" {
 }
 ```
 
-There is no result after an error, but constructors and setters that ran before it keep their effects.
+There is no result after an error, but constructors and setters that ran before it keep their effects, also on an object in
+`root_object`.
 
 ## What comes back
 

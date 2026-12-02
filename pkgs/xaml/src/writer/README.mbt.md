@@ -217,7 +217,7 @@ fn gauge_of(target : @nodes.XamlObject) -> Gauge raise {
 
 ///|
 fn gauge_context(
-  extensions~ : Array[@schema.XamlTypeDefinition] = [],
+  more~ : Array[@schema.XamlTypeDefinition] = [],
 ) -> @schema.SchemaContext raise {
   let gauge = @schema.XamlTypeDefinition::new("urn:ui", "Gauge")
     .object_key(gauge_key)
@@ -236,8 +236,8 @@ fn gauge_context(
       }
     })
   let builder = @schema.SchemaContextBuilder::new().add_type(gauge)
-  for extension in extensions {
-    ignore(builder.add_type(extension))
+  for definition in more {
+    ignore(builder.add_type(definition))
   }
   builder.build()
 }
@@ -275,11 +275,73 @@ test "load an object" {
   the key type, or the value of the member that is the `x:Key` alias of its type.
 - An event member gives its nodes to the event adder, unchanged and in one call. Nothing in it is created.
 - `xml:base` is an absolute URI on the root. Converters and markup extensions get it in their services.
+- `x:Class` is the full name of the type of the root, as [below](#a-root-object).
 - `x:Uid` and `xml:lang` set the alias members of the type and are ignored without one. The compile-time
   directives, such as `x:Code`, `x:FieldModifier` and `x:DataType`, and `x:ConnectionId` are ignored with their
   content.
 
 The writer does not recurse, so deep streams do not risk a stack overflow.
+
+### A root object
+
+With `root_object` in the settings the writer sets the members of your object instead of creating a root, as
+`RootObjectInstance` of `XamlObjectWriterSettings` does. So a type can fill itself from a document:
+
+```mbt check
+///|
+let speed_gauge_type : @nodes.XamlTypeName = @nodes.XamlTypeName::new(
+  "clr-namespace:Car;assembly=Car", "SpeedGauge",
+)
+
+///|
+/// A gauge that derives from `Gauge` and has the members that the document gives it.
+fn new_speed_gauge(text : String) -> Gauge raise {
+  let speed_gauge = @schema.XamlTypeDefinition::new_clr(
+    "Car",
+    "Car",
+    "SpeedGauge",
+    base_type=@nodes.XamlTypeName::new("urn:ui", "Gauge"),
+  ).object_key(gauge_key)
+  let context = gauge_context(more=[speed_gauge])
+  let gauge = { value: 0.0, label: "", }
+  let root_object = gauge_key.wrap(speed_gauge_type, gauge)
+  let writer = @writer.XamlObjectWriter::new(
+    context,
+    settings=@writer.LoadSettings::new(root_object~),
+  )
+  @nodes.transfer(@reader.XamlTextReader::new(text, context), writer)
+  assert_true(writer.result() == Some(Object(root_object)))
+  gauge
+}
+
+///|
+test "a type that fills itself" {
+  let gauge = new_speed_gauge(
+    (
+      #|<Gauge xmlns='urn:ui' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+      #|       x:Class='Car.SpeedGauge' Label='Speed' Value='12.5'/>
+    ),
+  )
+  assert_eq(gauge.label, "Speed")
+  assert_eq(gauge.value, 12.5)
+}
+```
+
+- The type of the object is that of the root element or derives from it. The members in the document are those of the
+  element's type, so a `Gauge` element has no member that only `SpeedGauge` has.
+- `x:Class` is optional. It must be exactly the full name of the type of the root object, also of one that the load
+  creates. The full name is the CLR-style namespace and the name, so a type without such a namespace has none, and
+  neither has a generic type.
+- The begin callback comes first, before any member, and the end callback last. `x:Arguments` and `x:FactoryMethod` on the
+  root are errors, because the object exists.
+- A load that fails leaves the object with the members and items that were set before the error, and without its end
+  callback.
+- Initialization text, such as `<Point>1,2</Point>`, does not fill the object. The type converter gives a new one, which is the
+  result, and yours has only had its begin callback. A type that fills itself compares the result with itself, or does not
+  load such documents.
+- Loading into an object again adds to its collections, and to its name scope when it is one. A name that the scope has for
+  another object is then an error.
+- When the root element is a markup extension, the result is the value that your object gives.
 
 ### Names and references
 
@@ -336,6 +398,7 @@ test "names and references" {
 - The root has a name scope: the object itself when its type registers scope operations (`name_scope`), else the
   scope in its name-scope property, else a new one. Below the root, each object whose type registers scope
   operations has its own scope. Its own name is in the scope around it.
+- The scope of a [root object](#a-root-object) keeps the names that it had before the load, and references find them.
 - A reference takes the object from the first scope outward that has the name. An object that is complete comes
   at once. Any other one comes when it is complete, or at the end of the document when it waits for the reference
   itself, as an ancestor does.
@@ -421,7 +484,7 @@ test "an extension that waits for names" {
       }
       sum_of_gauges(names.val, context)
     })
-  let context = gauge_context(extensions=[sum])
+  let context = gauge_context(more=[sum])
   let text =
     #|<x:Array Type='Gauge' xmlns='urn:ui' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
     #|  <Gauge Value='{Sum "left right"}'/>
@@ -458,6 +521,7 @@ test "an extension that waits for names" {
 
 | Argument of `LoadSettings::new` | Meaning |
 | --- | --- |
+| `root_object?` | The [object](#a-root-object) that the root element stands for |
 | `local_scope?` | The scope of `clr-namespace:N` and `clr-namespace:N;assembly=`, for names in values. Give the reader the same one |
 | `max_depth?` | How deep object elements nest, 512 by default. The text reader applies it |
 | `max_extension_depth?` | How deep markup extensions nest in one attribute value, 128 by default. The text reader applies it |
@@ -503,9 +567,6 @@ test "an error with its place" {
 - An extension or a converter can wait for a name at the root and in the text of an `x:Key`, several of them can wait for
   one name until the end, and a token can be kept and returned again. System.Xaml gives its token as the
   value or fails.
-
-### Not implemented yet
-
-The rest of the `add-xaml-foundation` change in `openspec/changes/` adds this:
-
-- `x:Class` is accepted and not checked, and no root object can be given.
+- After initialization text has replaced a root object, extensions and converters get the new one as the root.
+  System.Xaml gives the old one when the root was asked for before.
+- `x:Class` is compared with the full name only. System.Xaml also tries it with the root namespace of the assembly.

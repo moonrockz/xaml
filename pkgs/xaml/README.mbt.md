@@ -9,8 +9,9 @@ alone.
 references, constructor arguments, markup extensions, type converters, attached members and
 [markup compatibility](src/reader/README.mbt.md#markup-compatibility) (`mc:Ignorable`). Your own
 [markup extensions and type converters](src/writer/README.mbt.md#markup-extensions-and-converters) can wait for objects that
-come later in the document. Loading into an object that exists already and checking `x:Class` are missing. The
-`add-xaml-foundation` change in `openspec/changes/` adds them.
+come later in the document. A document can also fill
+[an object that exists already](src/README.mbt.md#fill-an-object-that-exists). The `add-xaml-foundation` change in
+`openspec/changes/` has the specifications.
 
 The module depends on `Milky2018/xml`, which reads the XML. It does not depend on dependency objects:
 those are the separate module `moonrockz/dependency-object`, and the
@@ -60,6 +61,10 @@ XAML language namespace, the built-in markup extensions `x:Null`, `x:Type`, `x:S
 scope. [Names and references](src/writer/README.mbt.md#names-and-references) describes loading, and what this
 release leaves out.
 
+**Root objects.** A load can set the members of an object that you give it, instead of creating the root. The type of the
+object is that of the root element or derives from it, and `x:Class`, when the document has it, is its full name.
+[A root object](src/writer/README.mbt.md#a-root-object) describes it.
+
 **Type converters and value serializers.** A `TypeConverter` converts text or other values to a type
 and back, with capability checks in both directions; a `ValueSerializer` converts values to and from
 text for saving. Both are registered on members, attached members and types and looked up in
@@ -106,7 +111,7 @@ Forced by MoonBit:
 10. Object identity is the object key's comparison; keys with a value equality stand for value types.
 11. A plain list is saved as `x:Array` of its items' common type.
 12. Resolved type values have the type `TypeValue` in `urn:moonrockz:xaml`.
-13. `x:Class` has no retry with an assembly root namespace.
+13. `x:Class` has no retry with an assembly root namespace, and generic types have no full name.
 14. CLR array-rank suffixes in type names are an error.
 
 Owner decisions:
@@ -166,5 +171,10 @@ About markup extensions and converters that wait:
 36. A markup extension or a type converter can wait for a name also at the root and in the text of an `x:Key`, several
     of them can wait for one name until the end, and one can return a token that it kept. System.Xaml gives its
     token as the value or fails.
+
+About root objects that the caller gives:
+
+37. After initialization text has replaced the object, markup extensions and converters get the new one as the root.
+    System.Xaml gives the old one when the root was asked for before.
 
 The design of `add-xaml-foundation` gives the reasons for each.

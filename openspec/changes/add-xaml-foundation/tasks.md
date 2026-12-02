@@ -163,7 +163,7 @@ Bead: `xaml-nm4.13` (epic `xaml-nm4`)
 Bead: `xaml-nm4.14` (epic `xaml-nm4`)
 
 - [x] 12.1 Add `root_object` to `LoadSettings`, with the type check and begin initialization when the supplied root is taken, late construction directives rejected on it and initialization text that replaces it (2F2), the `x:Class` check at the end of its member against the root instance's runtime type or the root type with its errors (F8, 2F33), no full names for generic types, and a supplied root in the service context and the parents (design D8, D14, D16, D18); verify with the root instance, "Types of a supplied root", "Initialization text of a supplied root", root-instance callback and class scenarios (including a factory that returns `MainPage` for a `Page` element), the "Supplied root" scenario of `xaml-markup-extensions`, "Generic type" of `xaml-schema-context`, and the scenarios of `xaml-name-scopes` with a supplied root: prepopulated scope, idempotent registration (moved from task 7.1, 3F2), references to earlier names, a duplicate name and a scope property of the derived type
-- [ ] 12.2 Run the tests on wasm, wasm-gc, js and native; document the root instance in the package READMEs; run `mise run format`, `mise run lint` and `mise run validate`
+- [x] 12.2 Run the tests on wasm, wasm-gc, js and native; document the root instance in the package READMEs; run `mise run format`, `mise run lint` and `mise run validate`
 
 ## 13. Integration checks
 
