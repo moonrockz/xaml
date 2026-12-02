@@ -47,6 +47,10 @@ does, passing through the source spans the reader gives, with the same result an
 - **WHEN** an object reader over a `Panel` holding two `Button` objects is loaded
 - **THEN** the result is a new `Panel` graph equal to the first and sharing no object with it
 
+#### Scenario: Members before construction arguments
+- **WHEN** the object reader over the `Pen` of "Incomplete descriptor" is loaded, and the same `Pen` is saved and parsed
+- **THEN** loading from the object reader fails, because `Thickness` comes before `x:Arguments` in the stream, and parsing the saved text succeeds, as with `XamlServices` (the text reader gives construction directives first)
+
 #### Scenario: Error without a span
 - **WHEN** an object reader over a `Panel` whose `Width` holds a value the setter rejects is loaded
 - **THEN** the error names `Width` and carries no source span, because the object reader has no line information

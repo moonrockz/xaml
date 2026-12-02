@@ -571,15 +571,15 @@ getter.
 A member SHALL be able to register its serialization visibility, visible by default, hidden or content
 (`DesignerSerializationVisibilityAttribute`), and the members it depends on (`DependsOnAttribute`). A
 dependency name that is not a member of the type SHALL be ignored, as System.Xaml
-`XamlMember.LookupDependsOn` does. A cycle of dependencies SHALL be a save error.
+`XamlMember.LookupDependsOn` does. A cycle of dependencies SHALL NOT be an error.
 
 #### Scenario: Dependency on a missing member
 - **WHEN** `Value` of `Slider` depends on `Maximum` and `Slider` has no `Maximum`
 - **THEN** `build()` succeeds and `Value` has no dependencies
 
 #### Scenario: Dependency cycle
-- **WHEN** `Minimum` of `Slider` depends on `Maximum`, `Maximum` depends on `Minimum`, and a `Slider` is saved
-- **THEN** saving fails with an error that names `Slider`, `Minimum` and `Maximum`
+- **WHEN** `Minimum` of `Slider` depends on `Maximum` and `Maximum` depends on `Minimum`
+- **THEN** `build()` succeeds, and each has the other as its dependency
 
 ### Requirement: Constructor-argument members
 
@@ -594,7 +594,7 @@ be a build conflict, because System.Xaml matches constructors only when saving.
 ### Requirement: Instance descriptors and attached member stores
 
 A type SHALL be able to register an instance descriptor, which gives for an object a constructor or a
-named factory method with its arguments and a completeness flag, as .NET `InstanceDescriptor` does, and
+factory method, by its type and name, with its arguments and a completeness flag, as .NET `InstanceDescriptor` does, and
 an attached member store, which lists the attached members set on an object with their values.
 
 #### Scenario: Descriptor names an unknown factory method

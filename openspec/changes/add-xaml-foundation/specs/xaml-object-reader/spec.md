@@ -32,7 +32,7 @@ object with its members. It SHALL follow the graph with an explicit work stack, 
 
 ### Requirement: Namespace declarations on save
 
-The object reader SHALL declare every namespace the stream uses before the root, in descending ordinal
+The object reader SHALL declare every namespace the stream uses before the root, in ascending ordinal
 prefix order (`XamlObjectReader` uses the invariant culture; difference 22): `""` for the root type's
 namespace, but `x` for a root in the XAML language namespace; `x` for that namespace; the preferred
 prefix; for a CLR-style namespace without a scope `local`, with one its segments' lowercased
@@ -40,15 +40,15 @@ initials, `p` if that is `x` or `xml`, `local` if empty; else `p`. Taken prefixe
 
 #### Scenario: Prefixes for used namespaces
 - **WHEN** a `Panel` in `urn:ui` holds a `Gauge` in `urn:gauges`, which has no preferred prefix, and a `Tag` of `{x:Null}`
-- **THEN** the stream declares `x` for the XAML language namespace, `p` for `urn:gauges` and `""` for `urn:ui`, in that order, before start object `Panel`, and declares nothing later
+- **THEN** the stream declares `""` for `urn:ui`, `p` for `urn:gauges` and `x` for the XAML language namespace, in that order, before start object `Panel`, and declares nothing later
 
 #### Scenario: Prefix for a CLR-style namespace
 - **WHEN** a `Panel` holds a `Dial` registered in `clr-namespace:Company.Controls;assembly=lib` and a `Knob` registered in `clr-namespace:Company.Common;assembly=lib`, neither with a preferred prefix
-- **THEN** the stream declares `cc` for the `Company.Controls` URI and `cc1` for the `Company.Common` URI, in descending prefix order with the other declarations
+- **THEN** the stream declares `cc` for the `Company.Controls` URI and `cc1` for the `Company.Common` URI, in ascending prefix order with the other declarations
 
 #### Scenario: Mixed-case prefixes
 - **WHEN** a `Panel` in `urn:ui` holds a `Gauge` in `urn:gauges` with the preferred prefix `a` and a `Dial` in `urn:dials` with the preferred prefix `B`
-- **THEN** the stream declares `a`, `B` and `""` in that order, the descending ordinal order
+- **THEN** the stream declares `""`, `B` and `a` in that order, the ascending ordinal order
 
 ### Requirement: Members written
 
@@ -89,17 +89,30 @@ assignable to the content member's type, as System.Xaml `XamlObjectReader.IsProp
 ### Requirement: Member dependencies
 
 A member SHALL be able to register the members it depends on, as .NET `DependsOnAttribute` does. The
-object reader SHALL sort members with the XML or curly order rule, then reinsert each dependent after
-its prerequisites. A dependency name that is not a member SHALL be ignored, and a dependency cycle
-SHALL be a save error.
+object reader SHALL take the members with dependencies out of the sorted order and put each back after
+its prerequisites: behind the leading members that can be attributes when it can be one and all its
+prerequisites are among them, else at the end, as `ReorderPropertiesWithDO` does. A cycle SHALL be cut
+where the walk returns to a member, without an error.
 
 #### Scenario: Dependent member written later
 - **WHEN** `Slider` has `Value` with text value 5 and `Maximum` with text value 10, and `Value` depends on `Maximum`
 - **THEN** `Maximum` is written before `Value`
 
 #### Scenario: Dependency cycle
-- **WHEN** `Value` depends on `Maximum` and `Maximum` depends on `Value`
-- **THEN** reading fails with an error that names `Slider`, `Value` and `Maximum` and states that the dependencies form a cycle
+- **WHEN** `Slider` has the text values `Maximum` and `Value`, which depend on each other
+- **THEN** reading succeeds with `Value` before `Maximum`, because the walk starts at `Maximum` and comes to `Value` first
+
+#### Scenario: Dependent member after other attributes
+- **WHEN** `Order` has the text values `A`, `B`, `C` and `D`, the object value `E`, and `A` depends on `B`
+- **THEN** the members follow in the order `B`, `C`, `D`, `A`, `E`
+
+#### Scenario: Prerequisite that is not an attribute
+- **WHEN** `A` of that `Order` depends on `E`
+- **THEN** the members follow in the order `B`, `C`, `D`, `E`, `A`
+
+#### Scenario: Prerequisite that is not written
+- **WHEN** `A` of that `Order` depends on `B`, and `B` is left out because it has its default value
+- **THEN** the members follow in the order `C`, `D`, `E`, `A`, because `B` is not among the attributes
 
 ### Requirement: Collections and dictionaries
 
@@ -153,8 +166,8 @@ start object of the container's type SHALL be written.
 Each dictionary item SHALL have the member `x:Key`, sorted as a directive. An explicit non-null key
 whose runtime type differs from the dictionary's key type SHALL be an object node; otherwise the key
 type's text rules SHALL apply, as System.Xaml `XamlObjectReader` does. The key SHALL be left out only
-when the item's `x:Key` alias passes the round-trip member check and equals the key, as `ShouldOmitKey`
-does. In these scenarios `Resources` has the key type `x:String`.
+when the item's `x:Key` alias passes the round-trip member check and its saved value equals the key, as
+`ShouldOmitKey` does. `Resources` in the scenarios has the key type `x:String`.
 
 #### Scenario: Explicit key
 - **WHEN** a `Resources` dictionary maps `"accent"` to a `Brush`
@@ -171,6 +184,10 @@ does. In these scenarios `Resources` has the key type `x:String`.
 #### Scenario: Key unequal to the alias value
 - **WHEN** the dictionary maps the string `"Button"` to a `Style` whose `TargetType` holds the type value of `Button`
 - **THEN** the `Style` item keeps its `x:Key` member with the text `"Button"`
+
+#### Scenario: Alias whose save reader gives another value
+- **WHEN** the dictionary maps `"a"` to an `Entry` whose `x:Key` alias `Id` has the getter value `"a"` and a save reader that gives `"b"` or `None`
+- **THEN** the `Entry` item keeps its `x:Key` member with the text `"a"`, because a load would not get it from `Id`
 
 ### Requirement: Lists as arrays
 
@@ -211,7 +228,7 @@ such as a collection item or the root, or a member value with no text through th
 written as a start object of its runtime type with the text under `x:_Initialization`.
 
 #### Scenario: Converted collection item
-- **WHEN** a `Polyline` has the read-only collection `Points` holding a `Point` whose value serializer writes `"1 2"`
+- **WHEN** a `Polyline` has the read-only collection `Points` holding a `Point` whose value serializer writes `"1 2"` and whose converter reads it back
 - **THEN** the item is start object `Point`, start member `x:_Initialization`, value `"1 2"`, end member, end object
 
 ### Requirement: Objects as text with attached members
@@ -221,8 +238,12 @@ saving SHALL fail with an error that names the member or key and the attached me
 `ThrowIfPropertiesAreAttached` does.
 
 #### Scenario: Attached member on a converted value
-- **WHEN** the `Tag` of a `Probe` holds a `Point` that converts to text and whose attached member store lists `Grid.Row` 1
-- **THEN** reading fails with an error that names `Tag` and `Grid.Row`
+- **WHEN** the member `Origin` of a `Probe`, of type `Point`, holds a `Point` that converts to text and whose attached member store lists `Grid.Row` 1
+- **THEN** reading fails with an error that names `Origin` and `Grid.Row`
+
+#### Scenario: Attached member on an object with text
+- **WHEN** the `Tag` of a `Probe`, of type `x:Object`, holds the same `Point`
+- **THEN** `Tag` holds start object `Point` with the members `Grid.Row` with `"1"` and then `x:_Initialization`
 
 ### Requirement: Default values
 
@@ -329,7 +350,7 @@ and argument assignability SHALL be validated, as System.Xaml `XamlObjectReader`
 - **THEN** the object has `x:_PositionalParameters` with `"4"` and `"8"` and no `x:Arguments`
 
 #### Scenario: Descriptor with the wrong target
-- **WHEN** the descriptor of `PadExtension` names a constructor of another type
+- **WHEN** the descriptor of `PadExtension` names the factory method `Make` of `Other`, which registers none of that name
 - **THEN** reading fails with an error that names `PadExtension` and states that the descriptor gave no valid constructor or method
 
 #### Scenario: Extension without a descriptor
@@ -358,26 +379,42 @@ argument SHALL be an object.
 ### Requirement: Instance descriptors
 
 A type SHALL be able to register an instance descriptor that gives, for an object, a constructor or a
-named factory method, its arguments and whether they describe the object completely. A factory method
-SHALL be written as `x:FactoryMethod`, prefixed with its type when declared on another type.
+named factory method of its own or another type, its arguments and whether they describe the object
+completely. A factory method SHALL be written as `x:FactoryMethod`, prefixed with its type when declared
+on another type.
 
 #### Scenario: Factory method
 - **WHEN** the instance descriptor of `Color` gives the factory method `FromRgb` of `Color` with the bytes 255, 0 and 0 and marks it complete
 - **THEN** the `Color` object has the members `x:FactoryMethod` with `"FromRgb"` and `x:Arguments` with three `x:Byte` objects, and no other member
 
+#### Scenario: Factory method of another type
+- **WHEN** the descriptor of `Color` gives the factory method `Mix` of `Palette` in `urn:gauges`, which gets the prefix `p`
+- **THEN** the `Color` object has `x:FactoryMethod` with `"p:Palette.Mix"`
+
+#### Scenario: Incomplete descriptor
+- **WHEN** the descriptor of `Pen` gives a constructor of arity 1 with its brush and is not complete, and the pen's `Thickness` is 2
+- **THEN** the `Pen` object has the member `Thickness` with `"2"` and then `x:Arguments` with the brush, because members with text come before `x:Arguments`
+
+### Requirement: Arguments of instance descriptors
+
+The target of a descriptor, the number of its arguments and the type of each SHALL be checked, without
+widening numbers, and each failure SHALL have its own error, as `AddFactoryMethodAndValidateArguments`
+does.
+
 #### Scenario: Wrong number of arguments
 - **WHEN** an instance descriptor gives the factory method `FromRgb` of arity 3 with two arguments
 - **THEN** reading fails with an error that names `Color` and states that the descriptor gave the wrong number of arguments
 
-#### Scenario: Incomplete descriptor
-- **WHEN** the descriptor of `Pen` gives a constructor of arity 1 with its brush and is not complete, and the pen's `Thickness` is 2
-- **THEN** the `Pen` object has `x:Arguments` with the brush and the member `Thickness` with `"2"`
+#### Scenario: Argument that only widening would accept
+- **WHEN** the descriptor of `Pen` gives the Int32 2 for a parameter of the type `x:Double`
+- **THEN** reading fails with an error that names `Pen`, `x:Int32` and `x:Double`
 
 ### Requirement: Shared references
 
 An object reachable more than once SHALL be written in full once and as `x:Reference` elsewhere, with
-the name of the written object as the positional parameter. Objects whose key compares by value, and
-values written as text, SHALL NOT be shared.
+the name of the written object as the positional parameter. Markup extension objects are objects too.
+Objects whose key compares by value, lists, and objects written as text, also as `x:_Initialization`,
+SHALL NOT be shared, as `ForTypeConverted` and `ForArray` record no reference.
 
 #### Scenario: One object in two places
 - **WHEN** a `Panel` has `Tag` and `Child` both holding one `Label` object, and the `Label` has no name
@@ -386,6 +423,14 @@ values written as text, SHALL NOT be shared.
 #### Scenario: Equal values are not shared
 - **WHEN** `Tag` and `Child` hold two equal `Thickness` values whose key compares by value
 - **THEN** both are written in full and no `x:Name` or `x:Reference` appears
+
+#### Scenario: Object with text in two places
+- **WHEN** `Tag` and `Child` hold one `Gauge` object, whose key compares by identity and whose converter writes `"8"` and reads it back
+- **THEN** both hold start object `Gauge` with `x:_Initialization` `"8"`, and no `x:Name` or `x:Reference` appears
+
+#### Scenario: Markup extension in two places
+- **WHEN** `Tag` and `Child` hold one `MarginExtension` object
+- **THEN** one place holds the extension with an `x:Name` and the other `x:Reference` to that name
 
 ### Requirement: Cycles
 
@@ -403,10 +448,15 @@ A referenced object SHALL reuse a nonempty `x:Name` alias value whose serialized
 Null and empty aliases SHALL count as absent, and the object SHALL get the generated name
 `__ReferenceID` and a counter from 0, as an `x:Name` directive. Names SHALL be generated for reference
 targets and for name requests made through the save context; other objects get none, the root included.
+An object SHALL never get a generated name beside an alias value, also when it is a name scope.
 
 #### Scenario: Existing name reused
 - **WHEN** the shared `Label` has `Name` `"caption"` and `Name` is its `x:Name` alias
 - **THEN** the `Label` is written with its `Name` member `"caption"` and no `x:Name`, and the other place holds `x:Reference` with `"caption"`
+
+#### Scenario: Named scope object in two places
+- **WHEN** `Tag` and `Child` of a `Panel` hold one `Card` name scope with the `Name` `"card"`
+- **THEN** the `Card` is written with its `Name` member `"card"` and no `x:Name`, and the other place holds `x:Reference` with `"card"`, where `XamlObjectReader` writes both names, which no reader accepts
 
 #### Scenario: Empty name treated as absent
 - **WHEN** the shared `Label` has `Name` `""` and `Name` is its `x:Name` alias

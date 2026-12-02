@@ -285,13 +285,24 @@ and otherwise the node index, as System.Xaml reports `TypeConverterFailed` with 
 - **WHEN** `<Panel Width="wide"/>` is loaded and `Width` has the value type `x:Double`
 - **THEN** loading fails with an error that names `Width`, the value `"wide"`, the source range of the value and the message of the `x:Double` converter
 
+### Requirement: Text of an object
+
+An object that is not written as text of its member SHALL be written with the text of its own type's
+value serializer or converter as `x:_Initialization` in an element of that type, as the result of the
+converter's markup extension, or as an object element with its members. A type whose content member uses
+the built-in converter of `x:String` or `x:Object` SHALL skip the first two, as `XamlObjectReader.ForObject`
+does.
+
+#### Scenario: Converter of a type with object content
+- **WHEN** `Button` has the content property `Content`, of type `x:Object`, and a type converter that converts both ways, and an `x:Object` member `Tag` holds a `Button`
+- **THEN** `Tag` holds start object `Button` with its members and no `x:_Initialization`
+
 ### Requirement: Text when saving
 
 Member strings SHALL be written directly, and null SHALL take the `x:Null` path. For other values a
-member SHALL try its value serializer, when the converter reads its text back; then its converter's
-markup extension; then round-trippable converter text. Otherwise the runtime-object path SHALL write
-`x:_Initialization` text inside an element of the runtime type, or an object element when no text form
-exists.
+member SHALL try its value serializer, when its converter or that of the value's type reads text back;
+then its converter's markup extension; then round-trippable text of its converter. Otherwise the same
+steps SHALL run with the serializer and converter of the value's own type, as "Text of an object" says.
 
 #### Scenario: Value serializer first
 - **WHEN** `Point` has a value serializer that writes `"1 2"`, a converter from text, and a converter to text that writes `"1,2"`
@@ -304,6 +315,10 @@ exists.
 #### Scenario: Value type converter in an object member
 - **WHEN** an `x:Object` member `Tag` holds a `Thickness` whose type converter converts both ways
 - **THEN** `Tag` holds a `Thickness` object whose `x:_Initialization` is the text that the `Thickness` converter gives, so parsing gives a `Thickness` back and not a string
+
+#### Scenario: Serializer of a member with the converter of the value
+- **WHEN** the member `Origin`, of type `x:Object`, registers a value serializer and no converter, and holds a `Point` whose type converter reads text back
+- **THEN** `Origin` is written as the text of that value serializer
 
 #### Scenario: Object element when no text form exists
 - **WHEN** a `Gradient` value has no value serializer and no type converter to text

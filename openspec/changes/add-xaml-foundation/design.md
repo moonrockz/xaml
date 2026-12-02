@@ -120,7 +120,7 @@ did not confirm; it does not decide anything here.
 | `x:Uri` text | `TypeUriConverter`: `new Uri(text, UriKind.RelativeOrAbsolute)` | Not verified | Not verified | The same acceptance, specified by a test corpus run against .NET; original text kept (D12) | Owner (2026-12-01, 2F-OD3) |
 | Directive elements in a disallowed location | Accepted: `XamlScanner` reads a directive element without checking `AllowedLocation` (`XamlScanner.cs:293-301`) | Read as an object element: a child without `.` that is not `x:Arguments` or a template goes to `ReadNode` (`maui_XamlParser.cs:76-137`) | Read as an object element through `ParseNewInstance` (`xamlx_parser.cs:248-281`) | Read diagnostic (D8) | Owner (2026-12-01, 3F-OD3) |
 | Directive attributes in a disallowed location | Emitted as `new XamlDirective(ns, name)`, a directive with no schema entry (`XamlContext.cs:185-199`), which `XamlObjectWriter` rejects as unknown (`XamlObjectWriter.cs:594-596`) | Not verified | Not verified | Emitted as an `UnknownDirective` node with its namespace and name; loading reports it (D8, D17) | Call (3F5) |
-| Namespace declaration order | `XamlXmlWriter` sorts each element's prefixes ascending (`XamlXmlWriter.cs:533, 761-776`); `XamlObjectReader` sorts root declarations descending (`XamlObjectReader.cs:2552-2573`); both compare with `TypeConverterHelper.InvariantEnglishUS`, which is `CultureInfo.InvariantCulture` (`TypeConverterHelper.cs:32`) | None | None | Text writer ascending, object reader descending, by ordinal comparison (D11, D20, difference 22) | Owner (2026-12-01, 3F-OD4, 3F6; ordinal comparison decided in the fourth review) |
+| Namespace declaration order | `XamlXmlWriter` sorts each element's prefixes ascending (`XamlXmlWriter.cs:533, 761-776`); `XamlObjectReader` also gives its root declarations ascending (it sorts them descending and reads them from a stack, `XamlObjectReader.cs:79-101, 2544-2573`); both compare with `TypeConverterHelper.InvariantEnglishUS`, which is `CultureInfo.InvariantCulture` (`TypeConverterHelper.cs:32`) | None | None | Both ascending, by ordinal comparison (D11, D20, difference 22) | Owner (2026-12-01, 3F-OD4, 3F6; ordinal comparison decided in the fourth review) |
 | `x:Key` element | XAML 2009 | Not verified | Not verified | Accepted (reader spec) | Owner (brief) |
 | Implicit keys | `DictionaryKeyPropertyAttribute` (`Style.TargetType`) | Implicit styles keyed by target type | Not verified | `x:Key` alias member (D16) | Owner (brief) |
 | Initialization order | Bottom-up; `UsableDuringInitializationAttribute` top-down | Top-down tree building | Not verified | System.Xaml order with the flag (D16) | Owner (brief) |
@@ -223,7 +223,7 @@ generic types substitute their arguments into both (System.Xaml `XamlType.ItemTy
 type other than `x:Object` that omits `base_type` has the base `x:Object` (`XamlType.LookupBaseType`).
 A default that is already assignable, or `Null`, passes through; a text default is converted at
 `build()` with a schema-only service context. A `DependsOn` name that is not a member is ignored, as
-`XamlMember.LookupDependsOn` does; a dependency cycle is a save error. Attached members may register
+`XamlMember.LookupDependsOn` does; a dependency cycle is no error (D20). Attached members may register
 serialization visibility. Registrations may carry a full CLR-style name for `x:Class`; two types with
 one `(scope, clr_namespace, name, arity)` fail `build()`.
 
@@ -1080,7 +1080,9 @@ The root package `moonrockz/xaml` imports `reader` and `writer` and provides, as
   or the object writer's error. The owner named Parse and Save; `XamlServices.Load(Stream)` and its
   file overloads have no counterpart, because the library takes and returns `String`.
 - `load(reader, schema, settings? : LoadSettings)`: any `XamlReader` into the object writer
-  (`XamlServices.Load(XamlReader)`), so an object reader copies a graph.
+  (`XamlServices.Load(XamlReader)`), so an object reader copies a graph. A stream with members before
+  construction directives fails, as in System.Xaml: the object reader puts members with text before
+  `x:Arguments` and `x:_Initialization`, and only text between them moves them back (checked with .NET 10).
 - `save(value, schema, settings? : SaveSettings) -> String raise SaveError` (F37): applies
   `SaveSettings` to the object reader and returns either a complete XAML string or a `SaveError` from
   the object reader or the text writer. It is the object reader into the text writer with indentation
@@ -1194,8 +1196,9 @@ pull-reader trait, with no line information.
   namespace without a preferred prefix (2F61, `XamlSchemaContext.GetPrefixForClrNs`) gets `local`
   without a scope; with a scope, the lowercased initials of its segments (`cc` for
   `Company.Controls`), `p` if that is `x` or `xml`, `local` if empty; collisions add a number. Root
-  declarations are written in descending prefix order, as `GetSortedNamespaceNodes` sorts with
-  `CompareByValue`, "reverse alphabetical order of prefixes" (`XamlObjectReader.cs:2546-2573`, 3F6),
+  declarations are written in ascending prefix order: `GetSortedNamespaceNodes` sorts them in "reverse
+  alphabetical order of prefixes" and the reader pushes them on a stack (`XamlObjectReader.cs:79-101,
+  2544-2573`, checked with .NET 10; 3F6 read the sort alone and had them descending),
   but by ordinal comparison where `CompareByValue` uses the invariant culture (difference 22);
   `x` is kept for a root in the XAML language namespace. This is checked in task 8.1.
 - Members written (`GetXamlSerializableProperties`, `CanPropertyXamlRoundtrip`): readable and writable
@@ -1210,7 +1213,10 @@ pull-reader trait, with no line information.
   the rest, directives first, ordinal names, the content member last; `x:Key` takes part in this
   sorting as a directive. For attributable markup extensions, positional parameters sort first, then
   dependency ordering applies (F55). Members are sorted with the XML or curly comparator, then
-  dependents are reinserted after their prerequisites (2F60). Call: a stable sort; System.Xaml uses
+  dependents are taken out, ordered by a depth-first walk and put back (2F60): at the end of the leading
+  attributable members when they are attributable and depend on those only, else at the end, behind the
+  content member too (`XamlObjectReader.cs:1032-1140`). The walk has no check for cycles ("if it is
+  desired to detect cycles, this is the place", `:3140-3180`), and neither has this reader. Call: a stable sort; System.Xaml uses
   `List.Sort`, which is not stable, but the ordinal name tie-break leaves no equal keys.
 - Content in text form (2F5; `XamlObjectReader.IsPropertyContent`,
   `XamlXmlWriter.TryContentPropertyInTryAttributesState`): atomic text counts as implicit content only
@@ -1220,7 +1226,9 @@ pull-reader trait, with no line information.
   `x:_Initialization`, `x:_PositionalParameters`) and collection directives are never attributes.
 - Collections and dictionaries are enumerated with the registered enumerators (System.Xaml uses
   `IEnumerable` and `IDictionaryEnumerator` through `XamlTypeInvoker.GetItems`). An equal key is left
-  out only when its alias passes the round-trip member check (`ShouldOmitKey`). An explicit non-null
+  out only when its alias passes the round-trip member check (`ShouldOmitKey`). The alias value is the one
+  that saving writes, so a save reader that gives another value or none keeps the key (Call; System.Xaml has
+  no save readers). An explicit non-null
   key whose runtime type differs from the declared key type is an object node; otherwise the key
   type's text rules apply (F55, 2F60). A writable collection's `StartObject` is elided only when its
   runtime type equals the member type, the only member is nonempty `x:_Items`, the first item is not a
@@ -1295,7 +1303,10 @@ of constructor-argument members and whose names and types match them. Arguments 
 attribute text. Incomplete descriptors keep the remaining members. Errors are the counterparts of
 `ObjectReaderNoDefaultConstructor`, `ObjectReaderNoMatchingConstructor`,
 `ObjectReaderInstanceDescriptorIncompatibleArguments`, `...IncompatibleArgumentTypes` and
-`...InvalidMethod`. Markup extension objects use the same rules with `x:_PositionalParameters`
+`...InvalidMethod`. A descriptor gives the type and name of a factory method, as `MemberInfo` does.
+The implemented `InstanceDescriptor` has the name only, and `descriptor_constructor` widens numbers and has
+one error for all failures; task 8.5 changes both. A constructor is selected by its arguments, because
+MoonBit has no `ConstructorInfo`. Markup extension objects use the same rules with `x:_PositionalParameters`
 (`TryAddPositionalParameters`). The text writer expands positional parameters in element syntax
 (`ExpandPositionalParameters`, `XamlXmlWriter`) only when the type has a zero-argument constructor, as
 many members with a constructor argument as there are parameters (`XamlXmlWriter.cs:1915-1955`), and
@@ -1317,15 +1328,20 @@ Owner, 2026-12-01, following `ObjectMarkupInfo.ForObject` and `ReferenceTable`:
   reference targets and for name requests made through the save context; other objects, the root
   included, get none.
 - Identity is the object key's identity comparison (D8); keys with a value equality make values,
-  which are never shared, as .NET value types and text values are not. Owner, 2026-12-01 (F5): the
+  which are never shared, as .NET value types and text values are not. Objects written with
+  `x:_Initialization` and arrays are not recorded either (`ForTypeConverted`, `ForArray`); markup extension
+  objects are (checked with .NET 10). Owner, 2026-12-01 (F5): the
   identity table indexes by (key, hash) when the key registers a hash, and falls back to a linear
   search per key; task 8.6 measures both paths at 100 000 objects on all four targets.
 - Scopes (F3, `ReferenceTable(parent)`, whose `Find` searches the current scope and its parents): each
   name scope has its own reference table chained to the enclosing one. A second encounter becomes
   `x:Reference` only when the first definition is in the current table or an enclosing one;
   otherwise the object is written again in that sibling scope. Scope bodies are deferred as in
-  System.Xaml. A non-root scope object's own name registers in the enclosing scope, matching
-  `XamlObjectWriter`. A duplicate existing name in one scope is
+  System.Xaml, but the alias of the scope object is read before, so that a reference to it uses that name;
+  `XamlObjectReader` generates one and then writes both, which fails to load (checked with .NET 10).
+  A non-root scope object's own name registers in the enclosing scope, matching `XamlObjectWriter`, where
+  `EnsureNoDuplicateNames` checks it among the names inside. Scopes are types with scope operations only
+  (D15). A duplicate existing name in one scope is
   `ObjectReaderXamlNamedElementAlreadyRegistered`.
 - Shadowing (2F58; Owner, 2026-12-01): a reference is representable when its emitted name resolves
   to the intended object at the reference site, following the object writer's scopes; `save` checks
@@ -1543,7 +1559,8 @@ references stay valid, are forced by MoonBit:
     default, the platform's line break (`XamlServices.cs:131`) (D18, Owner, 2026-12-01, 2F49).
 19. `save` checks that each written `x:Reference` resolves to the intended object at the reference
     site and fails on shadowing with an error that names the reference, the intended object's path
-    and the shadowing name scope; System.Xaml checks only duplicate names within one scope
+    and the shadowing name scope, and it checks the name of a scope object in the enclosing scope;
+    System.Xaml checks only duplicate names within one scope, that of a scope object included
     (`XamlObjectReader.cs:1776-1782, 2424-2458`) (D24, Owner, 2026-12-01, 2F58).
 20. The text writer's `close()` commits a buffered member value before completing open frames, so a
     stream that ends after start object `Button`, start member `Tag` and value `"a"` writes
@@ -1562,7 +1579,7 @@ references stay valid, are forced by MoonBit:
     as the Arabic-Indic digit U+0660, count as letters: `http://` followed by 70 U+0660 and `/` is
     rejected by .NET and accepted here.
 22. Namespace declarations are sorted by ordinal prefix comparison: ascending on each element in the
-    text writer, descending on the root in the object reader, so `B` sorts before `a`. System.Xaml
+    text writer and on the root in the object reader, so `B` sorts before `a`. System.Xaml
     sorts the same ways but compares prefixes with `TypeConverterHelper.InvariantEnglishUS`, which is
     `CultureInfo.InvariantCulture` (`XamlXmlWriter.cs:773-776`, `XamlObjectReader.cs:2569-2573`,
     `TypeConverterHelper.cs:32`), so prefixes that differ in case or punctuation can sort
@@ -1713,7 +1730,7 @@ the load error), that the text writer's `close()` commits a pending value (3F-OD
 that directive elements in disallowed locations are read diagnostics decided in task 3.2 (3F-OD3),
 that the text writer sorts each element's declarations ascending (3F-OD4), and that a known ordinary
 type in braces is read as a start object (3F-OD5, replacing 2F39). After the fourth review
-(2026-12-01) the owner decided that the object reader's descending prefix order uses ordinal
+(2026-12-01) the owner decided that the object reader's prefix order uses ordinal
 comparison, recorded with the text writer's as difference 22, forced by MoonBit.
 
 The reverse lookup from a dependency owner type to its XAML type (`XamlType::declared_dependency_owner`,
