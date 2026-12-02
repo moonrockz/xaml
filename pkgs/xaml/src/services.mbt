@@ -5,6 +5,9 @@ pub using @writer {type LoadSettings, type WriterMode}
 
 ///|
 /// What `parse` and `load` give.
+///
+/// On native and wasm, which count references, objects that refer to each other in a circle are freed only when the caller
+/// breaks the circle.
 pub struct LoadResult {
   /// The root object. It is `Null` when the document stands for null.
   root : @nodes.XamlValue

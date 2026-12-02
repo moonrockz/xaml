@@ -77,6 +77,12 @@ reports a missing view. A key may register an equality, which makes its handles 
 consistent with it, which saving uses to find shared objects. Saving many objects of a key without a hash is
 slow.
 
+**Memory.** js and wasm-gc free a graph of objects when nothing uses it. native and wasm count references, so they
+never free objects that refer to each other in a circle: a child with a reference to its parent, or a named root that
+is its own name scope. A program that loads many such documents on native or wasm has to break each circle before it
+drops the graph, by setting one of the members in it to null or by giving the root a new name scope. Graphs without
+circles need nothing, and the readers and writers keep no objects after they are dropped.
+
 ## Deliberate differences from System.Xaml
 
 Forced by MoonBit:

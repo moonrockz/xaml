@@ -1138,6 +1138,23 @@ object that a later member defines. `XamlServices.Save` writes that document and
 `XamlXmlWriter` writes in a form that does not reread: empty texts in elements, texts and characters with white space
 in elements, behind `x:Arguments` and in keys, and references to objects with `x:Arguments`, whose `x:Name` is an element.
 
+Memory (2F64; measured with MoonBit 0.10.20 in release builds on Windows). A program parsed and dropped a chain of 60
+objects in which each one also refers to the one before it. Peak working set after 100, 1000 and 4000 rounds:
+
+| Target | Cyclic graph | The same graph without its cycles, or with the cycles removed before the drop |
+| --- | --- | --- |
+| native | 20, 47 and 135 MB, about 0.5 KB for each object | 17 MB each time |
+| wasm | 59, 66 and 125 MB | 59 MB each time |
+| wasm-gc | 66, 82 and 82 MB, and 84 MB after 20 000 rounds | 63, 79 and 79 MB |
+| js | 91, 121 and 181 MB, and 181 MB after 20 000 rounds | 71, 119 and 179 MB |
+
+native and wasm count references and have no cycle collector, so a caller there must break the cycles of a graph, as the
+README says. A named root that is its own name scope is such a cycle too (161 and 142 MB after 4000 rounds), because its
+scope has its name. `NameScope` has no removal of names, so the type has to let its scope go. Loads that fail with
+references that still wait, and saves of cyclic graphs and those that fail, leave nothing behind on native and wasm. The
+readers and writers therefore hold no cycles of their own. The tests parse and drop such graphs on all targets without
+measuring memory, because a limit would depend on the machine.
+
 Alternative: put `parse` in `writer`, which would then import `reader`; rejected to keep the writers
 free of XML parsing.
 

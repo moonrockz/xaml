@@ -501,6 +501,49 @@ test "shared reference and cycle" {
 }
 
 ///|
+/// 20 `Node` elements in a chain of `Next`, each with a `Peer` that refers to the one before it, and the first one to the
+/// last.
+fn ring_text() -> String {
+  let text = StringBuilder()
+  let count = 20
+  for index in 0..<count {
+    if index == 0 {
+      text.write_string(
+        "<Node xmlns='urn:ui' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'",
+      )
+    } else {
+      text.write_string("<Node.Next><Node")
+    }
+    let peer = (index + count - 1) % count
+    text.write_string(" Name='n\{index}' Peer='{x:Reference n\{peer}}'>")
+  }
+  text.write_string("</Node></Node.Next>".repeat(count - 1))
+  text.write_string("</Node>")
+  text.to_string()
+}
+
+///|
+test "strongly cyclic graphs parsed and dropped" {
+  let context = service_context()
+  let text = ring_text()
+  let first = @xaml.parse(text, context).root
+  for round in 0..<300 {
+    let { root, .. } = @xaml.parse(text, context)
+    expect_same_graph(first, root, text)
+    // Half of the graphs are dropped as they are, and half after the caller took the cycles apart.
+    if round % 2 == 0 {
+      let mut node = root
+      while node is Object(_) {
+        let values = element(node).values
+        guard values.get("Peer") is Some(Object(_)) else { fail("no peer") }
+        values.remove("Peer")
+        node = values.get("Next").unwrap_or(Null)
+      }
+    }
+  }
+}
+
+///|
 test "defaults and immutable types" {
   let members = [
     ("Width", @schema.double_type),
