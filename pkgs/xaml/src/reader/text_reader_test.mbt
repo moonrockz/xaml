@@ -441,6 +441,14 @@ test "content without a target" {
       #|    "hello"
     ),
   )
+  assert_eq(
+    tree("<local:Shape>circle</local:Shape>"),
+    (
+      #|local:Shape
+      #|  directive x:_UnknownContent:
+      #|    "circle"
+    ),
+  )
   // Contiguous content shares one member.
   assert_eq(
     tree(

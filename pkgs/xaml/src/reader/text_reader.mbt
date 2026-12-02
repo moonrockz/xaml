@@ -10,9 +10,9 @@ pub struct XamlTextReader {
   /// The object elements that are open, the innermost last.
   priv frames : Array[ObjectFrame]
   priv text : PendingText
-  /// The nodes that the last XML event gave, of which the first `taken` are read.
-  priv ready : Array[(@nodes.XamlNode, @nodes.SourceSpan)]
-  priv mut taken : Int32
+  priv pool : NodePool
+  /// The nodes to read next.
+  priv ready : NodeQueue
   priv mut current : (@nodes.XamlNode, @nodes.SourceSpan)?
   priv mut finished : Bool
   priv mut diagnostics : ReadOnlyArray[@nodes.Diagnostic]
@@ -27,6 +27,15 @@ priv struct ObjectFrame {
   mut has_content : Bool
   /// Whether a member is set that text cannot replace, so that the object needs its constructor.
   mut forced_constructor : Bool
+  /// The queue that the nodes of the element go to.
+  sink : NodeQueue
+  /// The instancing attributes, held back while a construction directive element can come before
+  /// them, with the `x:Key` elements that stay behind them.
+  held : NodeQueue
+  /// Where nodes go now: `sink` or `held`.
+  mut route : NodeQueue
+  /// Whether a construction directive element moved ahead of the attributes.
+  mut moved : Bool
 }
 
 ///|
@@ -73,8 +82,8 @@ pub fn XamlTextReader::new(
     names: { context: schema_context, xml, },
     frames: [],
     text: { content: StringBuilder(), span: None, },
-    ready: [],
-    taken: 0,
+    pool: NodePool::new(),
+    ready: NodeQueue::new(),
     current: None,
     finished: false,
     diagnostics: [],
@@ -83,25 +92,16 @@ pub fn XamlTextReader::new(
 
 ///|
 pub impl @nodes.XamlReader for XamlTextReader with fn read(self) {
-  while self.taken == self.ready.length() && !self.finished {
-    self.ready.clear()
-    self.taken = 0
+  while self.ready.is_empty() && !self.finished {
     self.read_event() catch {
       ReadError(diagnostic) => {
         self.diagnostics = [diagnostic]
-        self.ready.clear()
         self.finished = true
       }
     }
   }
-  if self.taken < self.ready.length() {
-    self.current = Some(self.ready[self.taken])
-    self.taken += 1
-    true
-  } else {
-    self.current = None
-    false
-  }
+  self.current = self.pool.pop(self.ready)
+  self.current is Some(_)
 }
 
 ///|
@@ -120,12 +120,52 @@ pub impl @nodes.XamlReader for XamlTextReader with fn source_span(self) {
 }
 
 ///|
+/// The queue that nodes go to now.
+fn XamlTextReader::route(self : XamlTextReader) -> NodeQueue {
+  match self.frames.last() {
+    Some(frame) => frame.route
+    None => self.ready
+  }
+}
+
+///|
 fn XamlTextReader::emit(
   self : XamlTextReader,
   node : @nodes.XamlNode,
   span : @nodes.SourceSpan,
 ) -> Unit {
-  self.ready.push((node, span))
+  self.pool.push(self.route(), (node, span))
+}
+
+///|
+/// Start a member in the body of `frame`. The first instancing member releases the attributes that are
+/// held back. Before it, construction directives move ahead of them, and so does an `x:Key` that
+/// follows a construction directive (System.Xaml `NodeStreamSorter`).
+fn XamlTextReader::start_member(
+  self : XamlTextReader,
+  frame : ObjectFrame,
+  name : @nodes.XamlMemberName,
+  span : @nodes.SourceSpan,
+) -> Unit {
+  if is_construction_directive(name) {
+    frame.route = frame.sink
+    frame.moved = true
+  } else if name != key_directive {
+    self.release_attributes(frame)
+  } else if !frame.moved && !frame.held.is_empty() {
+    frame.route = frame.held
+  }
+  self.emit(StartMember(name), span)
+}
+
+///|
+/// Put the attributes of `frame` that are held back behind the nodes that moved ahead of them.
+fn XamlTextReader::release_attributes(
+  self : XamlTextReader,
+  frame : ObjectFrame,
+) -> Unit {
+  self.pool.append(frame.sink, frame.held)
+  frame.route = frame.sink
 }
 
 ///|
@@ -146,11 +186,47 @@ fn XamlTextReader::start_element(
   start : XmlStart,
   is_empty : Bool,
 ) -> Unit raise ReadError {
-  if is_dotted(start.name) {
+  let name = start.name
+  if is_dotted(name) {
     self.start_property_element(start, is_empty)
+  } else if self.names.directive(name.namespace_uri, name.local_name)
+    is Some(directive) {
+    self.start_directive_element(directive, start, is_empty)
+  } else if self.names.normalized(name.namespace_uri) ==
+    @nodes.xaml_language_namespace &&
+    name.local_name == "XData" {
+    raise read_error(
+      "unsupported-xdata",
+      "the data island \{name.qualified()} is not supported",
+      name.span,
+    )
   } else {
     self.start_object(start, is_empty)
   }
+}
+
+///|
+/// Read the start tag of a directive in element form, such as `<x:Arguments>`.
+fn XamlTextReader::start_directive_element(
+  self : XamlTextReader,
+  directive : @schema.XamlMember,
+  start : XmlStart,
+  is_empty : Bool,
+) -> Unit raise ReadError {
+  if !directive.allowed_locations.element {
+    raise read_error(
+      "misplaced-directive",
+      "the directive \{start.name.qualified()} cannot be an element",
+      start.span,
+    )
+  }
+  let frame = self.parent_of_member(start)
+  self.start_member_element(
+    frame,
+    known_member(directive),
+    start.span,
+    is_empty,
+  )
 }
 
 ///|
@@ -216,7 +292,7 @@ fn XamlTextReader::start_member_element(
   self.flush_text(frame, None)
   self.close_implicit_member(frame)
   frame.has_content = true
-  self.emit(StartMember(target.name), span)
+  self.start_member(frame, target.name, span)
   if is_empty {
     self.emit(EndMember, span)
   } else {
@@ -236,21 +312,13 @@ fn XamlTextReader::start_object(
     start.name.local_name,
     start.name.span,
   )
-  let attributes = []
-  let mut has_key = false
-  for attribute in start.attributes {
-    let target = self.names.attribute(type_, attribute.name)
-    if target.name == key_directive {
-      has_key = true
-    }
-    attributes.push((target, attribute))
-  }
+  let attributes = self.attributes_in_order(type_, start)
   if self.frames.last() is Some(parent) {
     let value = {
       type_name: type_.name,
       is_markup_extension: type_.definition is Some(t) &&
       t.is_markup_extension(),
-      has_key,
+      has_key: attributes.iter().any(entry => entry.0.name == key_directive),
     }
     self.flush_text(
       parent,
@@ -273,17 +341,25 @@ fn XamlTextReader::start_object(
     )
   }
   self.emit(StartObject(type_.name), start.span)
+  let sink = self.route()
   let frame = {
     type_,
     open: Nothing,
     has_content: false,
     forced_constructor: false,
+    sink,
+    held: NodeQueue::new(),
+    route: sink,
+    moved: false,
   }
   self.frames.push(frame)
   for entry in attributes {
     let (target, attribute) = entry
-    if forces_constructor(target) {
+    if forces_constructor(target) && !is_name_alias(type_, target) {
       frame.forced_constructor = true
+    }
+    if target.name != key_directive && !is_construction_directive(target.name) {
+      frame.route = frame.held
     }
     self.emit(StartMember(target.name), attribute.span)
     self.emit_attribute_value(attribute)
@@ -292,6 +368,43 @@ fn XamlTextReader::start_object(
   if is_empty {
     self.end_object(start.span)
   }
+}
+
+///|
+/// The attributes of `start`, an element of type `type_`, with the members they set: construction
+/// directives first, then other directives, the `x:Name` alias and the rest, each in document order
+/// (System.Xaml `XamlScanner.PostprocessAttributes`).
+fn XamlTextReader::attributes_in_order(
+  self : XamlTextReader,
+  type_ : NamedType,
+  start : XmlStart,
+) -> Array[(NamedMember, XmlAttribute)] raise ReadError {
+  let construction = []
+  let directives = []
+  let names = []
+  let others = []
+  for attribute in start.attributes {
+    let target = self.names.attribute(type_, attribute.name)
+    let group = if is_construction_directive(target.name) {
+      construction
+    } else if target.definition is Some(definition) && definition.is_directive() {
+      directives
+    } else if is_name_alias(type_, target) {
+      names
+    } else {
+      others
+    }
+    group.push((target, attribute))
+  }
+  construction + directives + names + others
+}
+
+///|
+/// Whether `target` is the member of `type_` that stands for `x:Name`.
+fn is_name_alias(type_ : NamedType, target : NamedMember) -> Bool {
+  type_.definition is Some(definition) &&
+  definition.aliased_member(Name) is Some(found) &&
+  found.member_name() == target.name
 }
 
 ///|
@@ -341,7 +454,7 @@ fn XamlTextReader::end_element(
         converts_from_text(definition) &&
         (definition.is_abstract() || definition.default_constructor() is None) {
         // Only text can create the object, so the empty content is its text.
-        self.emit_initialization("", { ..span, end: span.start, })
+        self.add_initialization(frame, "", { ..span, end: span.start, })
       }
       self.end_object(span)
     }
@@ -354,6 +467,9 @@ fn XamlTextReader::end_object(
   self : XamlTextReader,
   span : @nodes.SourceSpan,
 ) -> Unit {
+  if self.frames.last() is Some(frame) {
+    self.release_attributes(frame)
+  }
   self.emit(EndObject, span)
   ignore(self.frames.pop())
   if self.frames.last() is Some(parent) && parent.open is Content(opened) {
@@ -411,7 +527,7 @@ fn XamlTextReader::flush_text(
       } else if !frame.forced_constructor &&
         definition is Some(t) &&
         converts_from_text(t) {
-        self.emit_initialization(content, span)
+        self.add_initialization(frame, content, span)
         return
       } else {
         self.open_content(frame, value, true, span)
@@ -452,7 +568,7 @@ fn XamlTextReader::open_content(
 ) -> Unit {
   if frame.type_.definition is Some(definition) {
     if definition.is_collection() || definition.is_dictionary() {
-      self.emit(StartMember(items_directive), span)
+      self.start_member(frame, items_directive, span)
       frame.open = Contiguous(span)
       return
     }
@@ -461,7 +577,7 @@ fn XamlTextReader::open_content(
       return
     }
   }
-  self.emit(StartMember(unknown_content_directive), span)
+  self.start_member(frame, unknown_content_directive, span)
   frame.open = Contiguous(span)
 }
 
@@ -474,7 +590,7 @@ fn XamlTextReader::open_content_member(
   is_text : Bool,
   span : @nodes.SourceSpan,
 ) -> Unit {
-  self.emit(StartMember(target.member_name()), span)
+  self.start_member(frame, target.member_name(), span)
   if self.needs_get_object(known_member(target), Some(value), is_text) {
     self.open_items_of_member(span)
     frame.open = ContentItems(span)
@@ -512,12 +628,13 @@ fn XamlTextReader::close_implicit_member(
 }
 
 ///|
-fn XamlTextReader::emit_initialization(
+fn XamlTextReader::add_initialization(
   self : XamlTextReader,
+  frame : ObjectFrame,
   text : String,
   span : @nodes.SourceSpan,
 ) -> Unit {
-  self.emit(StartMember(initialization_directive), span)
+  self.start_member(frame, initialization_directive, span)
   self.emit(Value(String(text)), span)
   self.emit(EndMember, span)
 }
@@ -603,6 +720,21 @@ let unknown_content_directive : @nodes.XamlMemberName = language_directive(
 let key_directive : @nodes.XamlMemberName = language_directive(
   @schema.directive_key,
 )
+
+///|
+/// Whether `name` is a directive that says how to construct its object.
+fn is_construction_directive(name : @nodes.XamlMemberName) -> Bool {
+  guard name is Directive(namespace_uri~, name~) else { return false }
+  if namespace_uri == @nodes.xaml_language_namespace {
+    name == @schema.directive_initialization ||
+    name == @schema.directive_positional_parameters ||
+    name == @schema.directive_arguments ||
+    name == "FactoryMethod" ||
+    name == "TypeArguments"
+  } else {
+    namespace_uri == @schema.xml_namespace && name == "base"
+  }
+}
 
 ///|
 fn PendingText::add(
