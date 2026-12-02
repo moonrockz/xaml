@@ -27,6 +27,7 @@ system exists yet.
 
 | Module | Path | Status |
 | --- | --- | --- |
+| `moonrockz/dependency-object` | [`pkgs/dependency-object`](pkgs/dependency-object/README.mbt.md) | Scaffold, unpublished (0.0.0) |
 | `moonrockz/xaml` | [`pkgs/xaml`](pkgs/xaml/README.mbt.md) | In development, unpublished (0.0.0) |
 
 The library targets wasm, wasm-gc, js and native.

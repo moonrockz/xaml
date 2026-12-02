@@ -9,10 +9,10 @@ and writes (review D18).
 
 Bead: `xaml-agg.1` (epic `xaml-agg`)
 
-- [ ] 1.1 Add the module `moonrockz/dependency-object` at `pkgs/dependency-object` with `moon.mod` (version from the root `moon.mod`), `src/moon.pkg`, `version()` and its test, `LICENSE` and a `README.mbt.md` that states the scaffold status; verify `moon check` passes for the new member
-- [ ] 1.2 Add the module to `moon.work`, to the version setter in `scripts/versions.mbtx` and to the `validate:versions` check; verify `mise run validate` fails when the new module's version differs from the root and passes when it matches
-- [ ] 1.3 Add `("pkgs/dependency-object", "moonrockz/dependency-object")` to `scripts/publish.mbtx` before `moonrockz/xaml`, add it to `public_modules` in `scripts/release.mbtx`, and add its row to the root README module table; verify `mise run test:scripts`, `mise run validate:versions` and `mise run release:status` pass (not `release:validate`, which fails while the root version is `0.0.0`; 2D19)
-- [ ] 1.4 Run `mise run format`, `mise run lint`, `mise run validate` and `mise run test`
+- [x] 1.1 Add the module `moonrockz/dependency-object` at `pkgs/dependency-object` with `moon.mod` (version from the root `moon.mod`), `src/moon.pkg`, `version()` and its test, `LICENSE` and a `README.mbt.md` that states the scaffold status; verify `moon check` passes for the new member
+- [x] 1.2 Add the module to `moon.work`, to the version setter in `scripts/versions.mbtx` and to the `validate:versions` check; verify `mise run validate` fails when the new module's version differs from the root and passes when it matches
+- [x] 1.3 Add `("pkgs/dependency-object", "moonrockz/dependency-object")` to `scripts/publish.mbtx` before `moonrockz/xaml`, add it to `public_modules` in `scripts/release.mbtx`, and add its row to the root README module table; verify `mise run test:scripts`, `mise run validate:versions` and `mise run release:status` pass (not `release:validate`, which fails while the root version is `0.0.0`; 2D19)
+- [x] 1.4 Run `mise run format`, `mise run lint`, `mise run validate` and `mise run test`
 
 ## 2. Registry and registration
 

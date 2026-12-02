@@ -32,8 +32,13 @@ let usage : String = "Usage: versions.mbtx check [X.Y.Z] | set X.Y.Z"
 /// The text ends with the opening quote. Only a string with this text before it counts, so another
 /// version-like string in the same file (for example a specification version) is not touched.
 let version_files : Array[(String, String)] = [
-  ("pkgs/xaml/src/lib.mbt", "pub fn version() -> String {\n  \""),
+  ("pkgs/dependency-object/src/lib.mbt", version_head),
+  ("pkgs/xaml/src/lib.mbt", version_head),
 ]
+
+///|
+/// The text before the version in `fn version`.
+let version_head : String = "pub fn version() -> String {\n  \""
 
 ///|
 fn fail_with(message : String) -> Unit {
