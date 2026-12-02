@@ -130,7 +130,8 @@ fn XamlObjectWriter::add(
         match target.role {
           Event(_, nodes) => nodes.push((node, site.span))
           Items => self.add_item(object, None, value, site)
-          _ => target.values.push({ value, site, is_raw: true, })
+          Ignored => ()
+          _ => target.values.push(self.node_value(object, target, value, site))
         }
       }
     EndMember =>
@@ -245,8 +246,12 @@ fn XamlObjectWriter::end_member(
 ) -> Unit raise @nodes.XamlWriteError {
   match target.role {
     Property(definition) =>
-      if target.values is [{ value, site, .. }] {
-        let converted = self.convert(object, definition, value, site)
+      if target.values is [{ value, site, is_raw, }] {
+        let converted = if is_raw {
+          self.convert(object, definition, value, site)
+        } else {
+          value
+        }
         self.set_member(object, definition, target.site, converted, site)
       }
     Event(definition, nodes) => object.add_event(definition, nodes, target.site)
@@ -293,8 +298,18 @@ fn XamlObjectWriter::end_object(
   if object.instance is None {
     self.create(object)
   }
-  if object.instance is Some(value) {
-    self.deliver(object, value)
+  match object.instance {
+    Some(Object(extension)) if object.type_.is_markup_extension() => {
+      let value = self.provide_value(
+        object,
+        extension,
+        object.runtime,
+        object.start,
+      )
+      self.deliver(object, value)
+    }
+    Some(value) => self.deliver(object, value)
+    None => ()
   }
 }
 

@@ -46,7 +46,9 @@ fn XamlObjectWriter::start_get_object(
 }
 
 ///|
-/// Add `value` to the open items of `container`. `item` is the object that gives it, if one does.
+/// Add `value` to the open items of `container`. `item` is the object that gives it, if one does. A collection
+/// evaluates a markup extension unless its item type takes it and is not `x:Object` (System.Xaml
+/// `XamlObjectWriter.Logic_DoAssignmentToParentCollection`).
 fn XamlObjectWriter::add_item(
   self : XamlObjectWriter,
   container : ObjectFrame,
@@ -57,6 +59,19 @@ fn XamlObjectWriter::add_item(
   let type_ = container.type_
   guard container.instance is Some(Object(instance)) else {
     raise site.error("cannot add an item to a value of \{type_.name}")
+  }
+  let value = match self.extension_of(value) {
+    Some((extension, extension_type)) if !type_.is_dictionary() &&
+      !(type_.item_type is Some(item_type) &&
+      item_type != @schema.object_type &&
+      self.types.context.accepts(item_type, value)) =>
+      self.provide_value(
+        item.unwrap_or(container),
+        extension,
+        extension_type,
+        site,
+      )
+    _ => value
   }
   self.check_item(type_, type_.item_type, value, "an item", site)
   let add : () -> Unit raise = if type_.is_dictionary() {

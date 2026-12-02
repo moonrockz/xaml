@@ -38,11 +38,11 @@ prefix and no dot, and two names of one member SHALL both be emitted; loading re
 
 #### Scenario: Duplicate resolved member
 - **WHEN** `<Probe Tag="{local:Echo Count=1, local:EchoExtension.Count=2}"/>` is read and loaded
-- **THEN** the extension holds two start members `Count` without a reader diagnostic, and loading fails with a duplicate-member error that names `Count` and covers the `Tag` value
+- **THEN** the extension holds two start members `Count` without a reader diagnostic, and loading fails with a duplicate-member error that names `Count` and covers `local:EchoExtension.Count`
 
 #### Scenario: Unknown named argument
 - **WHEN** `<Probe Tag="{local:Echo Colour=1}"/>` is read and loaded, and `EchoExtension` has no member `Colour`
-- **THEN** the extension holds `Member(EchoExtension, Colour)` with the value `"1"` without a reader diagnostic, and loading fails with an unknown-member error that names `Colour` and covers the `Tag` value
+- **THEN** the extension holds `Member(EchoExtension, Colour)` with the value `"1"` without a reader diagnostic, and loading fails with an unknown-member error that names `Colour` and covers `Colour`
 
 #### Scenario: Unknown named argument with a prefix
 - **WHEN** `<Probe Tag="{local:Echo local:Colour=1}"/>` is read and `EchoExtension` has no member `Colour`
@@ -186,7 +186,7 @@ No type SHALL be an unknown type node, which loading reports. An element name SH
 
 #### Scenario: Unknown extension
 - **WHEN** `<Probe Tag="{local:Missing}"/>` is read and loaded, and neither `MissingExtension` nor `Missing` is a registered markup extension
-- **THEN** the `Tag` member holds start object `Missing` in `urn:local` without a reader diagnostic, and loading fails with an unknown-type error that names `Missing` and covers the `Tag` value
+- **THEN** the `Tag` member holds start object `Missing` in `urn:local` without a reader diagnostic, and loading fails with an unknown-type error that names `Missing` and covers `{local:Missing`
 
 #### Scenario: Ordinary type with the extension name
 - **WHEN** `EchoExtension` is a registered type that is not a markup extension, `Echo` is a registered markup extension, both in `urn:local`, and `<Probe Tag="{local:Echo}"/>` is read
@@ -225,7 +225,7 @@ MAUI's content-property fallback is not adopted (Owner, 2026-12-01).
 
 #### Scenario: Nested result not assignable
 - **WHEN** `{local:Pad {x:Type local:Gauge}, 8}` is loaded and the first parameter of the arity-2 constructor is `x:Double`
-- **THEN** loading fails with an error that names `local:Pad`, the type of the nested result and the source range of the value
+- **THEN** loading fails with an error that names `local:Pad` and the type of the nested result and covers `{x:Type`
 
 #### Scenario: Two positional arguments
 - **WHEN** `{local:Pad 4, 8}` is loaded and `PadExtension` has a constructor of arity 2 with `x:Double` parameters
@@ -233,15 +233,15 @@ MAUI's content-property fallback is not adopted (Owner, 2026-12-01).
 
 #### Scenario: No constructor of arity 1
 - **WHEN** `{local:Echo hello}` is loaded, `EchoExtension` has only a constructor of arity 0 and the content property `Text`
-- **THEN** loading fails with an error that names `local:Echo`, the count 1 and the source range of the value, and `Text` is not set
+- **THEN** loading fails with an error that names `local:Echo` and the count 1 and covers `hello`, and `Text` is not set
 
 #### Scenario: No matching constructor
 - **WHEN** `{local:Pad 1, 2, 3}` is loaded and `PadExtension` has no constructor of arity 3
-- **THEN** loading fails with an error that names `local:Pad`, the count 3 and the source range of the value
+- **THEN** loading fails with an error that names `local:Pad` and the count 3 and covers `1`, the first parameter
 
 #### Scenario: Argument that does not convert
 - **WHEN** `{local:Pad 4, wide}` is loaded and the second parameter is `x:Double`
-- **THEN** loading fails with an error that names `local:Pad`, `"wide"` and the source range of the value
+- **THEN** loading fails with an error that names `local:Pad` and `"wide"` and covers `wide`
 
 ### Requirement: Markup extension evaluation
 
@@ -265,7 +265,7 @@ there is no destination.
 
 #### Scenario: Provider error
 - **WHEN** `<Probe Tag="{local:Fail}"/>` is loaded and the provide-value callback of `FailExtension` raises `"no value"`
-- **THEN** loading fails with an error that names `local:FailExtension`, `"no value"` and the source range of the `Tag` value
+- **THEN** loading fails with an error that names `local:FailExtension` and `"no value"` and covers `{local:Fail`
 
 #### Scenario: Extension waiting for a forward reference
 - **WHEN** `<Panel><Probe Tag="{local:Find ok}"/><Button x:Name="ok"/></Panel>` is loaded, `Button` is registered in `urn:ui`, and `FindExtension` returns a re-evaluation (not direct) fix-up token for `ok`
@@ -332,7 +332,7 @@ arguments, the last one set, as System.Xaml `TypeExtension` does. Its result SHA
 
 #### Scenario: Unresolved type
 - **WHEN** `<Probe Tag="{x:Type local:Missing}"/>` is loaded
-- **THEN** loading fails with an error that names `local:Missing` and the source range of the value
+- **THEN** loading fails with an error that names `local:Missing` and covers `local:Missing`
 
 #### Scenario: Type and type name
 - **WHEN** an `x:TypeExtension` gets `Type` and then `TypeName`, and another one gets them in the other order
@@ -372,14 +372,14 @@ accepted. An unknown type or member SHALL be an error that names it.
 
 #### Scenario: Unknown static member
 - **WHEN** `<Probe Tag="{x:Static local:Colors.Teal}"/>` is loaded and `Colors` has no static member `Teal`
-- **THEN** loading fails with an error that names `local:Colors.Teal` and the source range of the value
+- **THEN** loading fails with an error that names `local:Colors.Teal` and covers `{x:Static`
 
 ### Requirement: Array extension
 
 `x:Array` SHALL require a resolved item type in its `Type` member and give a list of its items in
-document order. An item whose type is not assignable to it SHALL be an error. A loaded array SHALL
-retain its declared item type as a `XamlTypeName`, so saving writes it unchanged, even when the array
-is empty or holds derived items.
+document order. An item whose type is not assignable to it, and null for a value type, SHALL be an
+error. A loaded array SHALL retain its declared item type as a `XamlTypeName`, so saving writes it
+unchanged, even when the array is empty or holds derived items.
 
 #### Scenario: Array of strings
 - **WHEN** `<x:Array Type="x:String"><x:String>a</x:String><x:String>b</x:String></x:Array>` is the value of `Tag`
@@ -388,6 +388,10 @@ is empty or holds derived items.
 #### Scenario: Wrong item type
 - **WHEN** an `x:Array` with `Type="x:String"` contains `<x:Int32>1</x:Int32>`
 - **THEN** loading fails with an error that names `x:Int32`, `x:String` and the source range of the `x:Array`, because `ArrayExtension.ProvideValue` checks the items
+
+#### Scenario: Null item
+- **WHEN** `x:Array` elements with `Type="x:Object"` and `Type="x:Int32"` contain `<x:Null/>`
+- **THEN** the first gives a list with one null item, and the second fails with an error that names `x:Array` and `x:Int32`, as .NET `ArrayExtension` does
 
 #### Scenario: Missing item type
 - **WHEN** an `x:Array` without `Type` is loaded

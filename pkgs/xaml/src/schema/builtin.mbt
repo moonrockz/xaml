@@ -294,7 +294,7 @@ fn provide_static(
 
 ///|
 /// `x:Array`: an `XamlArray` with the item type in `Type` and the items in document order, each an
-/// instance of the item type (design D13, F7).
+/// instance of the item type or null when the type takes null (design D13, F7).
 fn provide_array(
   target : @nodes.XamlObject,
   context : ServiceContext,
@@ -304,14 +304,13 @@ fn provide_array(
     raise ValueError("x:Array needs Type")
   }
   for item in state.items {
-    if !context.schema_context.is_instance_of(item, item_type) {
-      let shown = match value_type_name(item) {
-        Some(t) => t.to_string()
-        None => "a list"
+    if !context.schema_context.accepts(item_type, item) {
+      let shown = match (item, value_type_name(item)) {
+        (Null, _) => "null"
+        (_, Some(t)) => "an item of type \{t}"
+        (_, None) => "a list"
       }
-      raise ValueError(
-        "x:Array of \{item_type} cannot hold an item of type \{shown}",
-      )
+      raise ValueError("x:Array of \{item_type} cannot hold \{shown}")
     }
   }
   array_value(XamlArray::new(item_type, state.items[:]))
