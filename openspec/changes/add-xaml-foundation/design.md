@@ -1022,7 +1022,10 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   and `Fallback` elements are still checked for structure and attributes, but their prefix lists and
   bodies are skipped. Extra visible attributes on `Choice` and `Fallback`, local `xmlns` included, are
   rejected. `Choice` and `Fallback` placement and order apply to the effective children after
-  ignorable-content filtering and `ProcessContent` promotion (2F54).
+  ignorable-content filtering and `ProcessContent` promotion (2F54). Any other element is an error, but an element
+  with `mc:Ignorable`, `mc:ProcessContent` or a preserve list gets a scope before WPF asks whether the scope is that
+  of an `mc:AlternateContent`, so it stays (.NET 10). An element with `mc:MustUnderstand` alone gets none. The reader
+  does the same.
 - Understood namespaces: the always-known xmlns, xml, XML Schema instance and markup compatibility
   namespaces (`_predefinedNamespaces`), and every namespace the schema context resolves, as
   `IsXmlNamespaceSupported` asks `XamlSchemaContext.TryGetCompatibleXamlNamespace`. Call: both XAML

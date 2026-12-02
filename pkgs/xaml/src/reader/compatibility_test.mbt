@@ -185,14 +185,14 @@ test "malformed XML in a discarded subtree" {
 
 ///|
 test "nodes before a compatibility error" {
-  let text = marked("<Panel><Button/><mc:Bogus/></Panel>")
+  let text = marked("<Panel><Button/><mc:Fallback/></Panel>")
   let (nodes, diagnostics) = drain(
     @reader.XamlTextReader::new(text, fixture_context()),
   )
   assert_true(
     nodes.iter().any(entry => entry.0 == StartObject(ui_type("Button"))),
   )
-  assert_eq(diagnostics.map(d => d.code), ["unknown-compatibility-name"])
+  assert_eq(diagnostics.map(d => d.code), ["malformed-alternate-content"])
 }
 
 ///|

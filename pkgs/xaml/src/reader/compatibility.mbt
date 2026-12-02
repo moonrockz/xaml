@@ -1,5 +1,5 @@
 // Markup compatibility (design D17): a layer between the XML events and the rules of XAML, as WPF `XmlCompatibilityReader`
-// is. It leaves out what a document marks as ignorable.
+// is. It leaves out what a document marks as ignorable and picks one branch of alternate content.
 
 ///|
 const CompatibilityNamespace = "http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -18,13 +18,26 @@ let predefined_namespaces : ReadOnlyArray[String] = [
 type ListedNames = Map[String, Unit]
 
 ///|
-/// An open element that has lists in compatibility attributes.
+/// An open element that has lists in compatibility attributes, or that is alternate content or one of its branches.
 priv struct CompatibilityScope {
   depth : Int32
   /// The namespaces that the element lists as ignorable.
   ignorable : Map[String, Unit]
   /// The namespaces for which the element lists wrappers.
   wrapping : Array[String]
+  /// The alternate content that the children of the element are in, if any.
+  mut alternate : AlternateContent?
+}
+
+///|
+/// An open `mc:AlternateContent` element.
+priv struct AlternateContent {
+  depth : Int32
+  span : @nodes.SourceSpan
+  mut has_choice : Bool
+  /// Whether a choice has won.
+  mut is_decided : Bool
+  mut has_fallback : Bool
 }
 
 ///|
@@ -172,7 +185,7 @@ fn CompatibleXml::skip_content(self : CompatibleXml) -> Unit raise ReadError {
 
 ///|
 /// End the innermost element. The result tells whether it is unwrapped.
-fn CompatibleXml::leave(self : CompatibleXml) -> Bool {
+fn CompatibleXml::leave(self : CompatibleXml) -> Bool raise ReadError {
   let is_unwrapped = self.wrappers.last() == Some(self.depth)
   if is_unwrapped {
     ignore(self.wrappers.pop())
@@ -189,6 +202,11 @@ fn CompatibleXml::leave(self : CompatibleXml) -> Bool {
       if self.processed.get(uri) is Some(lists) {
         ignore(lists.pop())
       }
+    }
+    if scope.alternate is Some(alternate) &&
+      alternate.depth == self.depth &&
+      !alternate.has_choice {
+      raise missing_choice(alternate.span)
     }
   }
   self.depth -= 1
@@ -207,9 +225,20 @@ fn CompatibleXml::open_scope(self : CompatibleXml) -> CompatibilityScope {
   if self.own_scope() is Some(scope) {
     return scope
   }
-  let scope = { depth: self.depth, ignorable: Map([]), wrapping: [], }
+  let scope = {
+    depth: self.depth,
+    ignorable: Map([]),
+    wrapping: [],
+    alternate: None,
+  }
   self.scopes.push(scope)
   scope
+}
+
+///|
+/// The alternate content that the next child is in, if any.
+fn CompatibleXml::alternate(self : CompatibleXml) -> AlternateContent? {
+  self.scopes.last().bind(scope => scope.alternate)
 }
 
 ///|
@@ -221,17 +250,30 @@ fn CompatibleXml::enter(
 ) -> Fate raise ReadError {
   let name = start.name
   if name.namespace_uri == CompatibilityNamespace {
-    raise unknown_name(name, "an element", start.span)
+    return match name.local_name {
+      "AlternateContent" => self.enter_alternate_content(start)
+      "Choice" => self.enter_choice(start)
+      "Fallback" => self.enter_fallback(start)
+      _ => raise unknown_name(name, "an element", start.span)
+    }
   }
+  let alternate = self.alternate()
   self.read_attributes(start)
-  if !self.ignored.contains(name.namespace_uri) {
-    Kept
-  } else if self.is_wrapper(name) {
+  if self.ignored.contains(name.namespace_uri) {
+    if !self.is_wrapper(name) {
+      return Dropped
+    }
     // The children of a wrapper take its place.
-    Unwrapped
-  } else {
-    Dropped
+    if self.own_scope() is Some(scope) {
+      scope.alternate = alternate
+    }
+    return Unwrapped
   }
+  // As in WPF, an element that has lists of its own is not checked: its scope is not that of the alternate content.
+  if self.alternate() is Some(_) {
+    raise invalid_child(start)
+  }
+  Kept
 }
 
 ///|
@@ -393,6 +435,152 @@ fn CompatibleXml::listed_names(
     names.set(name, ())
   }
   listed
+}
+
+///|
+/// Enter `mc:AlternateContent` (`XmlCompatibilityReader.HandleAlternateContent`). Its attributes have no effect, apart from
+/// those of markup compatibility.
+fn CompatibleXml::enter_alternate_content(
+  self : CompatibleXml,
+  start : XmlStart,
+) -> Fate raise ReadError {
+  if self.alternate() is Some(_) {
+    raise invalid_child(start)
+  }
+  self.read_attributes(start)
+  self.open_scope().alternate = Some({
+    depth: self.depth,
+    span: start.span,
+    has_choice: false,
+    is_decided: false,
+    has_fallback: false,
+  })
+  Unwrapped
+}
+
+///|
+/// Enter `mc:Choice` (`XmlCompatibilityReader.HandleChoice`).
+fn CompatibleXml::enter_choice(
+  self : CompatibleXml,
+  start : XmlStart,
+) -> Fate raise ReadError {
+  let name = start.name.qualified()
+  guard self.alternate() is Some(alternate) else {
+    raise alternate_error(
+      "\{name} is valid only in AlternateContent",
+      start.span,
+    )
+  }
+  if alternate.has_fallback {
+    raise alternate_error("\{name} cannot follow a Fallback", start.span)
+  }
+  let is_requires = (attribute : XmlAttribute) => {
+    attribute.name.prefix == "" && attribute.name.local_name == "Requires"
+  }
+  guard start.attributes.iter().find_first(is_requires) is Some(requires) else {
+    raise alternate_error(
+      "\{name} must contain a Requires attribute",
+      start.span,
+    )
+  }
+  let no_prefix = () => {
+    alternate_error(
+      "the Requires attribute of \{name} must contain a valid namespace prefix",
+      requires.span,
+    )
+  }
+  if requires.value == "" {
+    raise no_prefix()
+  }
+  self.read_attributes(start)
+  start.attributes.retain(attribute => !is_requires(attribute))
+  reject_attributes(start)
+  if alternate.is_decided {
+    return Dropped
+  }
+  alternate.has_choice = true
+  let prefixes = list_entries(requires.value).collect()
+  if prefixes.is_empty() {
+    raise no_prefix()
+  }
+  for prefix in prefixes {
+    let uri = self.listed_namespace(prefix, requires)
+    if !self.namespaces.is_understood(uri) {
+      return Dropped
+    }
+  }
+  alternate.is_decided = true
+  self.enter_branch()
+}
+
+///|
+/// Enter `mc:Fallback` (`XmlCompatibilityReader.HandleFallback`).
+fn CompatibleXml::enter_fallback(
+  self : CompatibleXml,
+  start : XmlStart,
+) -> Fate raise ReadError {
+  let name = start.name.qualified()
+  guard self.alternate() is Some(alternate) else {
+    raise alternate_error(
+      "\{name} is valid only in AlternateContent",
+      start.span,
+    )
+  }
+  if !alternate.has_choice {
+    raise missing_choice(start.span)
+  }
+  if alternate.has_fallback {
+    raise alternate_error(
+      "AlternateContent must contain only one Fallback",
+      start.span,
+    )
+  }
+  alternate.has_fallback = true
+  self.read_attributes(start)
+  reject_attributes(start)
+  if alternate.is_decided {
+    Dropped
+  } else {
+    self.enter_branch()
+  }
+}
+
+///|
+/// Enter the branch whose content stays. Its children are not those of the alternate content, so it has a scope.
+fn CompatibleXml::enter_branch(self : CompatibleXml) -> Fate {
+  ignore(self.open_scope())
+  Unwrapped
+}
+
+///|
+/// Check that the branch `start` of alternate content has no attribute left.
+fn reject_attributes(start : XmlStart) -> Unit raise ReadError {
+  if start.first_attribute() is Some((attribute, span)) {
+    raise alternate_error(
+      "the attribute \{attribute} is not valid for \{start.name.qualified()}",
+      span,
+    )
+  }
+}
+
+///|
+fn alternate_error(message : String, span : @nodes.SourceSpan) -> ReadError {
+  read_error("malformed-alternate-content", message, span)
+}
+
+///|
+fn missing_choice(span : @nodes.SourceSpan) -> ReadError {
+  alternate_error(
+    "AlternateContent must contain one or more Choice elements", span,
+  )
+}
+
+///|
+fn invalid_child(start : XmlStart) -> ReadError {
+  alternate_error(
+    "\{start.name.qualified()} is not a valid child of AlternateContent, which has only Choice and Fallback elements",
+    start.span,
+  )
 }
 
 ///|

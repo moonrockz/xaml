@@ -329,9 +329,9 @@ read where the `mc:AlternateContent` element stands.
 
 `mc:Choice` and `mc:Fallback` SHALL appear only as children of `mc:AlternateContent`, which SHALL hold
 one or more `mc:Choice` elements, then at most one `mc:Fallback`, and no other element that is not
-ignorable. Placement and order SHALL apply to the effective children after ignorable-content filtering
-and `ProcessContent` promotion. Each violation SHALL be an error diagnostic that names it and covers
-the element.
+ignorable, unless it has a compatibility list of its own. Placement and order SHALL apply to the
+effective children after filtering and `ProcessContent` promotion. Each violation SHALL be an error
+diagnostic that names it and covers the element.
 
 #### Scenario: Choice promoted from a processed wrapper
 - **WHEN** `<Panel mc:Ignorable="d" mc:ProcessContent="d:Group"><mc:AlternateContent><d:Note/><d:Group><mc:Choice Requires="u"><Label/></mc:Choice></d:Group></mc:AlternateContent></Panel>` is read with `xmlns:u="urn:ui"`
@@ -360,6 +360,10 @@ the element.
 #### Scenario: Other child element
 - **WHEN** an `mc:AlternateContent` holds `<Button/>` before its `mc:Choice`
 - **THEN** the reader reports an error diagnostic that names `Button` as not a valid child of AlternateContent
+
+#### Scenario: Child element with a list of its own
+- **WHEN** `<Panel><mc:AlternateContent><Button mc:Ignorable="d"/><mc:Choice Requires="u"><Label/></mc:Choice></mc:AlternateContent></Panel>` is read with `xmlns:u="urn:ui"`
+- **THEN** the `Children` items are the `Button` and the `Label`, as in WPF, where the scope of the `Button` hides that of the alternate content
 
 #### Scenario: Nested alternate content
 - **WHEN** an `mc:AlternateContent` holds another `mc:AlternateContent` directly
