@@ -418,6 +418,34 @@ a form that rereads as the same node, and SHALL return an error that names the n
 - **WHEN** `Grid` registers the member `Row` and the attached member `Row`, and start object `Grid` holds `Attached(Grid, Row)` with `"1"`
 - **THEN** the writer returns an error that names `Row`, because `Grid.Row` on a `Grid` rereads as the instance member
 
+### Requirement: Writer modes
+
+The writer SHALL take a mode, `RoundTrip` by default (Owner, 2026-12-02). In the mode `SystemXaml` it
+SHALL choose forms, prefixes and quoting and report errors as `XamlXmlWriter` does, even where the output
+rereads as other nodes or not at all, so the requirements that keep the round trip do not apply. The
+output SHALL still be well-formed XML, with each text written once, and the checks of payloads, names,
+cardinality and duplicates SHALL apply in both modes.
+
+#### Scenario: Name alias in both modes
+- **WHEN** start object `Box`, whose member `Name` is the alias of `x:Name`, holds `Tag` with `"a"` and then `Name` with `"b"`
+- **THEN** the mode `SystemXaml` writes `<Box Tag="a" Name="b"/>`, and the mode `RoundTrip` writes `Name` as a property element
+
+#### Scenario: Suffix in both modes
+- **WHEN** `EchoExtension` and a type `Echo` are registered in `urn:local` and an `EchoExtension` object is written in element syntax
+- **THEN** the mode `SystemXaml` writes `local:Echo`, and the mode `RoundTrip` writes `local:EchoExtension`
+
+#### Scenario: Empty text after an element in the SystemXaml mode
+- **WHEN** start object `Panel` holds a `Label` in `Child` and then `Tag` with `""`, and the mode is `SystemXaml`
+- **THEN** the output writes an empty property element `Panel.Tag` and the writer returns no error
+
+#### Scenario: Literal extension text in the SystemXaml mode
+- **WHEN** the positional parameter of an `EchoExtension` in `Tag` is the string `"{x:Null}"` and the mode is `SystemXaml`
+- **THEN** before XML escaping the attribute value is `{local:Echo "{x:Null}"}`, which rereads as a nested extension
+
+#### Scenario: Forbidden character in the SystemXaml mode
+- **WHEN** the member `Tag` has the string value `"a\u{0}b"` and the mode is `SystemXaml`
+- **THEN** the writer returns an error that names the value node and its index, and no document
+
 ### Requirement: Attached event spelling
 
 The writer SHALL spell an `Attached(Owner, Name)` event member `Owner.Name`. On an element whose type

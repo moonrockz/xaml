@@ -78,6 +78,10 @@ failures; a successful save MAY still produce text that fails to load under the 
 - **WHEN** a graph whose `Label` has the `Content` `"a\u{0}b"` is saved
 - **THEN** the result is the text writer's error that names the value and no text
 
+#### Scenario: Writer mode setting
+- **WHEN** an object graph with an `EchoExtension` item, in a schema that also registers `Echo` in `urn:local`, is saved with the writer mode `SystemXaml` in `SaveSettings` and with the default settings
+- **THEN** the first text holds `local:Echo` and the second `local:EchoExtension`
+
 #### Scenario: Content visibility setting
 - **WHEN** a `Panel` with items in its read-only `Children`, which registers no content visibility, is saved with `require_explicit_content_visibility`
 - **THEN** the result has no `Children` items

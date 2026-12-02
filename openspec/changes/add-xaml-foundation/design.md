@@ -1018,7 +1018,8 @@ The root package `moonrockz/xaml` imports `reader` and `writer` and provides, as
   native, where .NET's `NewLineChars` default is the platform's line break (deliberate difference 18,
   2F49). Writing uses explicit work stacks. `SaveSettings` holds
   `require_explicit_content_visibility`, the only setting of `XamlObjectReaderSettings` that applies
-  (the others concern assemblies, visibility and line information, which have no counterpart).
+  (the others concern assemblies, visibility and line information, which have no counterpart), and the
+  writer mode (D26).
 
 Save and reload contract (2F63; `XamlObjectWriter` direct and transitive fix-ups, generated names in
 `XamlObjectReader`): `save` reports serialization failures. A successful save can still produce XAML
@@ -1324,7 +1325,7 @@ Forms, as in `XamlXmlWriter` (`XamlXmlWriter.cs:1066-1207, 1589-1755`):
   attribute (`XamlMarkupExtensionWriter`). The nodes are then written in element syntax.
 - A get object has no tag of its own.
 
-Where that output would reread as other nodes, the round trip that `AGENTS.md` requires decides
+Where that output would reread as other nodes, the round trip that `AGENTS.md` requires decides by default
 (difference 27):
 
 - Member order: the reader gives construction directives, other directives, the `x:Name` alias and then
@@ -1341,6 +1342,23 @@ Where that output would reread as other nodes, the round trip that `AGENTS.md` r
 - The writer fails for a spelling that names another member, for a get object that would be assigned, for
   an empty text value that cannot be an attribute and for a second text value in a row. `XamlXmlWriter`
   fails only for the last.
+
+Owner, 2026-12-02: this is a setting. `XamlTextWriter` takes `mode : WriterMode`, and `SaveSettings`
+carries it for `save`:
+
+- `RoundTrip`, the default: the rules above. `AGENTS.md` requires the round trip, and a caller who saves a
+  document does not lose data without an error.
+- `SystemXaml`: the output and the errors of `XamlXmlWriter`, for callers who compare with .NET output or
+  prefer its result to an error. Differences 15 and 27 do not apply. It is one switch and not one for each
+  case, because the reference is one implementation. A missing prefix is declared where `XamlXmlWriter`
+  declares it, the `Extension` suffix is always dropped, curly arguments are quoted only for its fixed set
+  of characters, and white space follows `HasSignificantWhitespace` and
+  `isFirstElementOfWhitespaceSignificantCollection`. One defect is not copied: `InMember.WriteValue` writes
+  a first item with a leading and a trailing space twice (`XamlXmlWriter.cs:1293-1306`).
+
+The other differences, such as LF line breaks and ordinal prefix order, apply in both modes, and so do the
+checks of payloads, names, cardinality and duplicate members. `WriterMode` can get more cases later. The
+modes differ only in the choice of forms, so the writer keeps one traversal and one serializer.
 
 The lookups that decide what a spelling names are those of the text reader (`Names` in
 `pkgs/xaml/src/reader/names.mbt`), and so are white-space admission and normalization. The writer uses the
@@ -1458,17 +1476,17 @@ misreads or loses input:
     both emitted, and loading reports the duplicate, as for every member that is spelled twice (D17).
     `XamlScanner` keeps only the last one (`XamlScanner.cs:661-667`).
 
-Difference 26 comes from task group 4 and follows MS-XAML-2017 §8.6.7.2 (Call, the owner has not confirmed it):
+Difference 26 comes from task group 4 and follows MS-XAML-2017 §8.6.7.2 (Owner, 2026-12-02):
 
 26. A named argument with a prefix that is not declared, as in `{local:Echo q:Count=1}`, is an error.
     `MeScanner` finds no namespace for `q` and takes the argument as `Count`, because the tag namespace
     it compares with is null as well (`XamlContext.cs:167-171`); MAUI does the same.
 
 Difference 27 comes from the source check of task group 5 and follows the round-trip rule of `AGENTS.md`
-(Call, the owner has not confirmed it):
+(Owner, 2026-12-02):
 
 27. Where the output of `XamlXmlWriter` would reread as other nodes, the text writer uses another form or
-    fails (D26). Difference 15 is one case of it that the owner decided.
+    fails by default (D26). Difference 15 is one case of it. The writer mode `SystemXaml` turns both off.
 
 Decided by the tie-break rule, not differences: no East Asian line-break rule and kept carriage
 returns (MAUI and Avalonia, D17), text beside a trimming element that is trimmed also when the element
