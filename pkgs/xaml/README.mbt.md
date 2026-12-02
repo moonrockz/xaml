@@ -5,9 +5,9 @@ that load and save object graphs.
 
 **Status:** in development and unpublished. `nodes` and `schema` are implemented. `reader` has a XAML
 text reader, which does not handle markup compatibility yet. `writer` has a XAML text writer and an object
-writer, which has no names and references and takes no root object yet. The object reader and the `parse`,
-`load` and `save` entry points of the root package do not exist yet. The rest of the `add-xaml-foundation`
-change in `openspec/changes/` adds all of these.
+writer, which takes no root object yet. The object reader and the `parse`, `load` and `save` entry points of
+the root package do not exist yet. The rest of the `add-xaml-foundation` change in `openspec/changes/` adds
+all of these.
 
 The module depends on `Milky2018/xml`, which reads the XML. It does not depend on dependency objects:
 those are the separate module `moonrockz/dependency-object`, and the
@@ -51,6 +51,11 @@ property, both inherited, set or cleared, the white-space and `usable_during_ini
 name-scope access and initialization callbacks. Every context holds the directives and types of the
 XAML language namespace, the built-in markup extensions `x:Null`, `x:Type`, `x:Static`, `x:Array` and
 `x:Reference`, and `TypeValue`, the type of resolved type values, in `urn:moonrockz:xaml`.
+
+**Names.** A type with scope operations, or a root with a name-scope property, gives the scope in which
+`x:Name` registers objects and `x:Reference` finds them. `NameScope` in `urn:moonrockz:xaml` is the default
+scope. [Names and references](src/writer/README.mbt.md#names-and-references) describes loading, and what this
+release leaves out.
 
 **Type converters and value serializers.** A `TypeConverter` converts text or other values to a type
 and back, with capability checks in both directions; a `ValueSerializer` converts values to and from
@@ -127,5 +132,7 @@ About loading:
 29. The value of a directive that loading ignores is not converted, so `x:ConnectionId="a"` is no error.
 30. `x:Arguments` works on dictionary types, where System.Xaml asks for a key of each argument.
 31. Null for a member of a value type that is not nullable is an error, where System.Xaml sets zero.
+32. Items stay in document order behind a markup extension that waits for a reference, and when two members
+    give one collection, where System.Xaml fails or changes the order.
 
 The design of `add-xaml-foundation` gives the reasons for each.

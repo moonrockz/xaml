@@ -19,8 +19,7 @@ registered types, members, constructors and type converters. See [CONTEXT.md](CO
 In development. The node stream (`moonrockz/xaml/nodes`) and the schema context
 (`moonrockz/xaml/schema`) are implemented, and so are the XAML text writer (`moonrockz/xaml/writer`) and
 first parts of the XAML text reader (`moonrockz/xaml/reader`) and of the object writer
-(`moonrockz/xaml/writer`), which loads documents without names and references. No object reader or
-dependency property system exists yet.
+(`moonrockz/xaml/writer`), which loads documents into objects. No object reader or dependency property system exists yet.
 The proposed behavior is in the OpenSpec change
 [`add-xaml-foundation`](openspec/changes/add-xaml-foundation/proposal.md).
 

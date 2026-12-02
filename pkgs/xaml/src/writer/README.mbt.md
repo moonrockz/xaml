@@ -273,6 +273,80 @@ test "load an object" {
 
 The writer does not recurse, so deep streams do not risk a stack overflow.
 
+### Names and references
+
+`x:Name`, or the member that a type registers as its alias, gives an object a name. `x:Reference` gives the object
+with a name, which can come later in the document. `root_name_scope` finds the named objects after a successful
+`close`.
+
+```mbt check
+///|
+priv struct Place {
+  mut next : @nodes.XamlValue
+}
+
+///|
+let place_key : @nodes.ObjectKey[Place] = @nodes.ObjectKey::new()
+
+///|
+fn place_of(value : @nodes.XamlValue) -> Place raise {
+  guard value is Object(handle) && place_key.unwrap(handle) is Some(place) else {
+    raise @schema.ValueError("not a Place")
+  }
+  place
+}
+
+///|
+test "names and references" {
+  let name = @nodes.XamlTypeName::new("urn:ui", "Place")
+  let place = @schema.XamlTypeDefinition::new("urn:ui", "Place")
+    .object_key(place_key)
+    .add_constructor([], (_, _) => Object(place_key.wrap(name, { next: Null, })))
+    .add_member("Next", value_type=@schema.object_type, setter=(target, value) => {
+      place_of(Object(target)).next = value
+    })
+  let context = @schema.SchemaContextBuilder::new().add_type(place).build()
+  let text =
+    #|<Place xmlns='urn:ui' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' x:Name='first'>
+    #|  <Place.Next>
+    #|    <Place x:Name='second' Next='{x:Reference first}'/>
+    #|  </Place.Next>
+    #|</Place>
+  let writer = @writer.XamlObjectWriter::new(context)
+  @nodes.transfer(@reader.XamlTextReader::new(text, context), writer)
+  guard writer.result() is Some(root) &&
+    writer.root_name_scope() is Some(names) &&
+    names.find("second") is Some(second) else {
+    fail("no result")
+  }
+  assert_true(place_of(root).next == second)
+  assert_true(place_of(second).next == root)
+  assert_true(names.find("third") is None)
+}
+```
+
+- The root has a name scope: the object itself when its type registers scope operations (`name_scope`), else the
+  scope in its name-scope property, else a new one. Below the root, each object whose type registers scope
+  operations has its own scope. Its own name is in the scope around it.
+- A reference takes the object from the first scope outward that has the name. An object that is complete comes
+  at once. Any other one comes when it is complete, or at the end of the document when it waits for the reference
+  itself, as an ancestor does.
+- The object with the reference has its end callback after that. A collection adds the items in document order, so
+  later items wait too. A markup extension gives its value when its members and items are there.
+- A reference that waits works in members, items and `x:Key`. In other directives and in the positional parameters
+  of a markup extension the object must come earlier in the document.
+- Two objects with one name in a scope are an error, and so are names that no object has at the end of the
+  document, all in one error. A markup extension that waits for an object that needs its value is an error too.
+
+When `close` ends a document that is not complete, references that still wait are not set, as in System.Xaml.
+`transfer` reports such a document.
+
+Register a hash with the object key of a collection type when a document has thousands of collections that wait at
+one time. Without a hash the writer searches all of them.
+
+This release gives a load no names from outside, and has no list of all names in a scope and no event when a scope
+is complete (`IXamlNameResolver.GetAllNamesAndValuesInScope`, `OnNameScopeInitializationComplete`).
+
 ### Settings
 
 `XamlObjectWriter::new` takes the schema context and `LoadSettings`:
@@ -318,6 +392,8 @@ test "an error with its place" {
 - A second object in a member that holds one is an error before it is created, not after.
 - The value of an ignored directive is not converted. System.Xaml rejects `x:ConnectionId="a"`.
 - `x:Arguments` works on dictionary types, where System.Xaml asks for a key of each argument.
+- Items stay in document order when a markup extension among them waits, and when two members give one
+  collection that waits. System.Xaml fails or changes the order.
 
 ### Not implemented yet
 

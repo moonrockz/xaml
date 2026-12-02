@@ -1606,6 +1606,12 @@ Differences 28 to 31 come from task group 6 (Call, the owner has not confirmed t
 31. Null for a member of a built-in value type or an enumeration that is not nullable is an error, as in
     Avalonia. System.Xaml and MAUI set the zero value, because reflection does (D16).
 
+Difference 32 comes from task group 7 (Call, the owner has not confirmed it):
+
+32. A collection gets its items in document order also when a markup extension among them waits for a
+    reference, and when two members give the same collection and it waits. System.Xaml fails in most of these
+    cases and adds later items first in the others (D15, checked with .NET 10).
+
 Decided by the tie-break rule, not differences: the name of a root that is a name scope in its own scope
 (MAUI and Avalonia, D15), no East Asian line-break rule and kept carriage
 returns (MAUI and Avalonia, D17), no widening when a member is set (MAUI and Avalonia, D16), text beside a trimming element that is trimmed also when the element
