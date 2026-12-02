@@ -51,6 +51,8 @@ priv struct ObjectFrame {
   mut runtime : @schema.XamlType
   /// What the initialization text waits for. Then there is no instance.
   mut late : Fixup?
+  /// The name of the object that the text gives later, and where it is.
+  mut late_name : (@nodes.XamlValue, Site)?
   /// Whether initialization text gave the instance.
   mut is_from_text : Bool
   /// Whether the parent has had the instance since its creation.
@@ -111,6 +113,7 @@ fn ObjectFrame::new(
     instance: None,
     runtime: type_,
     late: None,
+    late_name: None,
     is_from_text: false,
     is_assigned: false,
     retrieved_from: None,

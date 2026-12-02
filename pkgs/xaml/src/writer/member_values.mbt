@@ -19,15 +19,18 @@ fn XamlObjectWriter::convert(
   if !context.can_convert_member_value(target, value, context=services) {
     return value
   }
-  context.convert_member_value(target, value, context=services) catch {
-    error => raise site.error(error.message())
-  }
+  produced(object.scope, () => {
+    context.convert_member_value(target, value, context=services) catch {
+      error => raise site.error(error.message())
+    }
+  })
 }
 
 ///|
-/// `value` as the converter of `type_` converts it, or as it is when the converter does not take it. `what`
-/// names the place of the value in an error.
+/// `value` as the converter of `type_` converts it, or as it is when the converter does not take it. `scope` is the index
+/// of its name scope, and `what` names its place in an error.
 fn convert_to(
+  scope : Int32,
   type_ : @schema.XamlType,
   value : @nodes.XamlValue,
   services : @schema.ServiceContext,
@@ -37,9 +40,11 @@ fn convert_to(
   if !type_.can_convert_from(value, context=services) {
     return value
   }
-  type_.convert_from(value, context=services) catch {
-    error => raise site.error("\{what}: \{error.message()}")
-  }
+  produced(scope, () => {
+    type_.convert_from(value, context=services) catch {
+      error => raise site.error("\{what}: \{error.message()}")
+    }
+  })
 }
 
 ///|

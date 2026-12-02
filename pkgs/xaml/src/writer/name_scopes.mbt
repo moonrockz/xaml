@@ -75,12 +75,15 @@ priv struct NameTable {
   mut root : ObjectFrame?
   /// Whether the root has ended, so that no name comes any more.
   mut is_ending : Bool
+  /// The objects that name resolvers found since then.
+  found : Array[ObjectFrame]
 }
 
 ///|
 fn NameTable::clear(self : NameTable) -> Unit {
   self.objects.clear()
   self.scopes.clear()
+  self.found.clear()
   self.root = None
   self.is_ending = true
 }
@@ -239,8 +242,11 @@ fn XamlObjectWriter::register_name(
   if !@nodes.is_object_name(name) {
     raise site.error("\{@syntax.quoted(name)} is not a valid x:Name")
   }
-  if object.late is Some(_) {
-    // The fix-up stands for an object that has its own name.
+  if object.late is Some({ producer, .. }) {
+    // An object that a direct reference gives has its own name.
+    if producer is Some(_) {
+      object.late_name = Some((value, site))
+    }
     return
   }
   guard object.instance is Some(instance) else {

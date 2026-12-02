@@ -5,24 +5,44 @@
 // those that wait for them and never back, so there is no cycle of references among the frames.
 
 ///|
-/// What a markup extension or converter gives for a name that has no complete object yet.
+/// What a markup extension or converter gives for names that have no complete object yet. It says nothing about the
+/// place, so that one that is kept does no harm in another place.
+priv struct Token {
+  names : ReadOnlyArray[String]
+  /// Whether the object with the only name is the value. Else the extension or converter runs again.
+  is_direct : Bool
+}
+
+///|
+let token_key : @nodes.ObjectKey[Token] = @nodes.ObjectKey::new()
+
+///|
+let token_type : @nodes.XamlTypeName = @nodes.XamlTypeName::new(
+  "urn:moonrockz:xaml", "Token",
+)
+
+///|
+/// An extension or a converter with everything that it needs to run again.
+type Producer = () -> @nodes.XamlValue raise @nodes.XamlWriteError
+
+///|
+/// What stands in the writer for a value that waits for names.
 priv struct Fixup {
-  name : String
+  names : ReadOnlyArray[String]
   /// The index of the scope where the search starts.
   scope : Int32
+  /// What gives the value then. Without it the object with the only name is the value.
+  producer : Producer?
+  /// The object that is the value, when it comes from its initialization text.
+  object : ObjectFrame?
 }
 
 ///|
 let fixup_key : @nodes.ObjectKey[Fixup] = @nodes.ObjectKey::new()
 
 ///|
-let fixup_type : @nodes.XamlTypeName = @nodes.XamlTypeName::new(
-  "urn:moonrockz:xaml", "Fixup",
-)
-
-///|
 fn Fixup::value(self : Fixup) -> @nodes.XamlValue {
-  Object(fixup_key.wrap(fixup_type, self))
+  Object(fixup_key.wrap(token_type, self))
 }
 
 ///|
@@ -34,19 +54,36 @@ fn fixup_of(value : @nodes.XamlValue) -> Fixup? {
 }
 
 ///|
+/// The value that `producer` gives in the scope with the index `scope`, or a fix-up when it gives a token.
+fn produced(
+  scope : Int32,
+  producer : Producer,
+) -> @nodes.XamlValue raise @nodes.XamlWriteError {
+  let value = producer()
+  guard value is Object(handle) &&
+    token_key.unwrap(handle) is Some({ names, is_direct, }) else {
+    return value
+  }
+  let producer = if is_direct { None } else { Some(producer) }
+  Fixup::{ names, scope, producer, object: None, }.value()
+}
+
+///|
 /// Where a value goes that can come late.
 priv enum Place {
-  /// A member, with the site of its start.
-  Member(@schema.XamlMember, Site)
+  /// A member, with the site of its start and whether its value names the object.
+  Member(@schema.XamlMember, Site, Naming)
   Item(PendingAdd)
   Key(ItemKey)
   Result
 }
 
 ///|
-/// A name that waits for its object, in the place of the value.
+/// A fix-up in the place of its value.
 priv struct Reference {
-  fixup : Fixup
+  mut fixup : Fixup
+  /// How many of its names have no complete object yet.
+  mut missing : Int32
   site : Site
   /// The object that has the place, and that waits for the value.
   holder : ObjectFrame
@@ -60,8 +97,8 @@ priv struct Reference {
 priv enum Work {
   /// An object has ended: its value goes to its place, and the objects that wait for it go on.
   Ended(ObjectFrame)
-  /// The object that the reference can wait for is complete.
-  Resolve(Reference, ObjectFrame)
+  /// The object that the reference can wait for, by this name, is complete.
+  Resolve(Reference, String, ObjectFrame)
 }
 
 ///|
@@ -86,7 +123,12 @@ fn NameTable::find_name(
     if self.operations(index).find(name) is Some(value) {
       let owner = scope.names.get(name)
       let is_complete = match owner {
-        Some(owner) => owner.is_complete
+        Some(owner) =>
+          if self.is_ending {
+            owner.is_complete
+          } else {
+            !owner.is_open && owner.pending == 0
+          }
         None => !self.is_under_construction(value)
       }
       return Some({ value, owner, is_complete, })
@@ -110,13 +152,18 @@ fn NameTable::is_under_construction(
 
 ///|
 /// The names of the scope with the index `scope`, as an extension or converter sees them. Until the document
-/// ends only complete objects are found (System.Xaml `ObjectWriterContext.ResolveName`).
+/// ends only complete objects are found (System.Xaml `ObjectWriterContext.ResolveName`). An object whose only missing
+/// value is the one that the producer gives is complete (`XamlObjectWriter.IsFullyInitialized`).
 fn NameTable::resolver(self : NameTable, scope : Int32) -> @schema.NameResolver {
   @schema.NameResolver::new(
     resolve=name => {
       match self.find_name(scope, name) {
-        Some({ value, is_complete, .. }) if is_complete || self.is_ending =>
+        Some({ value, is_complete, owner, }) if is_complete || self.is_ending => {
+          if self.is_ending && owner is Some(owner) {
+            self.found.push(owner)
+          }
           Some({ value, fully_initialized: is_complete, })
+        }
         _ => None
       }
     },
@@ -124,20 +171,14 @@ fn NameTable::resolver(self : NameTable, scope : Int32) -> @schema.NameResolver 
       if self.is_ending {
         return None
       }
-      guard can_assign_directly else {
-        raise @schema.ValueError(
-          "only tokens that are assigned directly are supported yet",
-        )
-      }
-      guard names.length() == 1 else {
+      guard !can_assign_directly || names.length() == 1 else {
         raise @schema.ValueError(
           "a token that is assigned directly takes one name, not \{names.length()}",
         )
       }
-      guard Fixup::{ name: names[0], scope, }.value() is Object(token) else {
-        None
-      }
-      Some(token)
+      Some(
+        token_key.wrap(token_type, { names, is_direct: can_assign_directly, }),
+      )
     },
   )
 }
@@ -153,18 +194,32 @@ fn XamlObjectWriter::put(
 ) -> Unit raise @nodes.XamlWriteError {
   if fixup_of(value) is Some(fixup) {
     if self.table.is_ending {
-      raise site.error("the name \{fixup.name} is not resolved")
+      raise site.error("names are not resolved: \{fixup.names.join(", ")}")
     }
     // The result has no object that waits for it.
     if !(place is Result) {
       holder.pending += 1
     }
-    self.wait_for({ fixup, site, holder, place, is_done: false, target: None, })
+    let reference = {
+      fixup,
+      missing: fixup.names.length(),
+      site,
+      holder,
+      place,
+      is_done: false,
+      target: None,
+    }
+    self.references.push(reference)
+    self.wait_for(reference)
     return
   }
   match place {
-    Member(definition, member_site) =>
+    Member(definition, member_site, naming) => {
       self.set_member(holder, definition, member_site, value, site)
+      if naming is Converted {
+        self.register_name(holder, value, site)
+      }
+    }
     Item(add) => add.value = value
     Key(key) => {
       key.value = Some(value)
@@ -175,20 +230,62 @@ fn XamlObjectWriter::put(
 }
 
 ///|
-/// Keep `reference` with the names of the innermost scope that can still get its name.
+/// Keep `reference` with each of its names, in the innermost scope that can still get the name. An object that is
+/// complete completes no second time, so such a name waits for the end of the load, as in System.Xaml. So does the result,
+/// because a token is no result.
 fn XamlObjectWriter::wait_for(
   self : XamlObjectWriter,
   reference : Reference,
 ) -> Unit {
-  let name = reference.fixup.name
-  let mut scope = self.table.scopes[reference.fixup.scope]
-  while scope.is_closed &&
-        !scope.names.contains(name) &&
-        scope.parent is Some(parent) {
-    scope = self.table.scopes[parent]
+  if reference.place is Result {
+    return
   }
-  scope.waiting.get_or_init(name, () => []).push(reference)
-  self.references.push(reference)
+  for name in reference.fixup.names {
+    let mut scope = self.table.scopes[reference.fixup.scope]
+    while scope.is_closed &&
+          !scope.names.contains(name) &&
+          scope.parent is Some(parent) {
+      scope = self.table.scopes[parent]
+    }
+    scope.waiting.get_or_init(name, () => []).push(reference)
+  }
+}
+
+///|
+/// Give `reference`, which waits no more, its value: `named`, the object with its only name, or what its producer gives
+/// now. Another token of the producer waits in the same place.
+fn XamlObjectWriter::settle(
+  self : XamlObjectWriter,
+  reference : Reference,
+  named : @nodes.XamlValue,
+) -> @nodes.XamlValue raise @nodes.XamlWriteError {
+  let { holder, place, site, fixup: { scope, producer, object, .. }, .. } = reference
+  let (value, place) = match (producer, place) {
+    (Some(producer), _) => (produced(scope, producer), place)
+    // System.Xaml `ProcessNameFixup_Simple` sets the member only.
+    (None, Member(definition, member_site, _)) =>
+      (named, Member(definition, member_site, No))
+    (None, _) => (named, place)
+  }
+  if !self.table.is_ending {
+    if fixup_of(value) is Some(again) {
+      reference.fixup = { ..again, object, }
+      reference.missing = again.names.length()
+      holder.pending += 1
+      self.wait_for(reference)
+      return value
+    }
+    reference.is_done = true
+  }
+  let made = if producer is Some(_) { object } else { None }
+  if made is Some(object) {
+    self.create_late(object, value)
+  }
+  self.put(holder, place, value, site)
+  if made is Some(object) {
+    self.complete(object)
+  }
+  value
 }
 
 ///|
@@ -223,7 +320,7 @@ fn XamlObjectWriter::check_is_complete(
     let is_directive = target.role is Property(_) &&
       target.site.node is StartMember(Directive(_))
     if is_used_at_once || is_directive {
-      raise target.incomplete(parent, [fixup.name], site)
+      raise target.incomplete(parent, fixup.names[:], site)
     }
   } else if is_used_at_once && object is Some(object) && object.pending > 0 {
     raise self.incomplete_content(parent, target, object)
@@ -238,13 +335,24 @@ fn XamlObjectWriter::incomplete_content(
   target : MemberFrame,
   object : ObjectFrame,
 ) -> @nodes.XamlWriteError {
+  // A reference of an object before this one can have come since its start.
   let open = self.references[object.first_reference:]
     .iter()
-    .filter(reference => !reference.is_done)
+    .filter(reference => {
+      !reference.is_done && reference.site.index > object.start.index
+    })
     .collect()
+  let names = []
+  for reference in open {
+    for name in reference.fixup.names {
+      if !names.contains(name) {
+        names.push(name)
+      }
+    }
+  }
   target.incomplete(
     parent,
-    open.map(reference => reference.fixup.name),
+    names,
     open.get(0).map(reference => reference.site).unwrap_or(object.start),
   )
 }
@@ -253,7 +361,7 @@ fn XamlObjectWriter::incomplete_content(
 fn MemberFrame::incomplete(
   self : MemberFrame,
   parent : ObjectFrame,
-  names : Array[String],
+  names : ArrayView[String],
   site : Site,
 ) -> @nodes.XamlWriteError {
   let what = match (self.role, self.site.node) {
@@ -280,7 +388,7 @@ fn XamlObjectWriter::place_of(
     return Result
   }
   match target.role {
-    Property(definition) => Member(definition, target.site)
+    Property(definition) => Member(definition, target.site, target.naming)
     Items =>
       Item(
         self.queue_add(
@@ -340,7 +448,9 @@ fn XamlObjectWriter::provide_late(
   services : @schema.ServiceContext,
 ) -> Unit raise @nodes.XamlWriteError {
   if object.instance is Some(Object(extension)) {
-    let value = provide_value(extension, object.runtime, services, object.start)
+    let value = produced(object.scope, () => {
+      provide_value(extension, object.runtime, services, object.start)
+    })
     self.put(
       object.waiters.get(0).unwrap_or(object),
       place,
@@ -370,21 +480,25 @@ fn XamlObjectWriter::leave_stack(
   for next = 0; next < self.work.length(); next = next + 1 {
     match self.work[next] {
       Ended(object) => {
+        for waiter in object.waiters {
+          waiter.pending -= 1
+        }
         if object.place is Some((place, services)) {
           self.provide_late(object, place, services)
         }
         for waiter in object.waiters {
-          self.release(waiter)
+          self.end_if_ready(waiter)
         }
       }
-      Resolve(reference, object) =>
-        if self.look_up(reference) is Some({ value, owner: Some(owner), .. }) &&
+      Resolve(reference, name, object) =>
+        if self.look_up(reference, name)
+          is Some({ value, owner: Some(owner), .. }) &&
           physical_equal(owner, object) {
-          reference.is_done = true
-          let { holder, place, site, .. } = reference
-          self.put(holder, place, value, site)
-          if !(place is Result) {
-            self.release(holder)
+          reference.missing -= 1
+          if reference.missing == 0 {
+            reference.holder.pending -= 1
+            ignore(self.settle(reference, value))
+            self.end_if_ready(reference.holder)
           }
         }
     }
@@ -393,13 +507,13 @@ fn XamlObjectWriter::leave_stack(
 }
 
 ///|
-/// What the name of `reference` stands for now.
+/// What `name`, a name of `reference`, stands for now.
 fn XamlObjectWriter::look_up(
   self : XamlObjectWriter,
   reference : Reference,
+  name : String,
 ) -> Named? raise @nodes.XamlWriteError {
-  let { name, scope, } = reference.fixup
-  self.table.find_name(scope, name) catch {
+  self.table.find_name(reference.fixup.scope, name) catch {
     error =>
       raise reference.site.error(
         "cannot look up the name \{name}: \{@schema.error_message(error)}",
@@ -420,16 +534,9 @@ fn XamlObjectWriter::close_scope(
     if scope.names.contains(name) {
       continue
     }
-    match parent.names.get(name) {
-      Some(owner) if owner.is_complete =>
-        for reference in references {
-          self.work.push(Resolve(reference, owner))
-        }
-      _ =>
-        match parent.waiting.get(name) {
-          Some(waiting) => waiting.append(references)
-          None => parent.waiting[name] = references
-        }
+    match parent.waiting.get(name) {
+      Some(waiting) => waiting.append(references)
+      None => parent.waiting[name] = references
     }
   }
 }
@@ -449,20 +556,19 @@ fn XamlObjectWriter::complete(
     if waiting.get(name) is Some(references) {
       waiting.remove(name)
       for reference in references {
-        self.work.push(Resolve(reference, object))
+        self.work.push(Resolve(reference, name, object))
       }
     }
   }
 }
 
 ///|
-/// One of the things that `object` waits for is there.
-fn XamlObjectWriter::release(
+/// End `object` when nothing that it waits for is missing any more.
+fn XamlObjectWriter::end_if_ready(
   self : XamlObjectWriter,
   object : ObjectFrame,
 ) -> Unit raise @nodes.XamlWriteError {
-  object.pending -= 1
-  if object.pending == 0 && !object.is_open {
+  if object.pending == 0 && !object.is_open && !object.is_complete {
     self.finish(object)
     self.complete(object)
   }
@@ -470,22 +576,23 @@ fn XamlObjectWriter::release(
 
 ///|
 /// Finish the load after the end of the root, as System.Xaml `XamlObjectWriter.CompleteNameReferences`: assign the
-/// references that are left, then end the objects that still wait for each other.
+/// direct references that are left, run the producers that still wait, each once, and then end the objects that still
+/// wait for each other.
 fn XamlObjectWriter::complete_references(
   self : XamlObjectWriter,
 ) -> Unit raise @nodes.XamlWriteError {
   self.table.is_ending = true
   let missing = []
-  for reference in self.references {
-    if reference.is_done {
+  let waiting = self.references.filter(reference => !reference.is_done)
+  for reference in waiting {
+    guard reference.fixup is { producer: None, names: [name], .. } else {
       continue
     }
-    match self.look_up(reference) {
+    match self.look_up(reference, name) {
       None => missing.push(reference)
       Some({ value, owner, .. }) if missing.is_empty() => {
-        let { holder, place, site, .. } = reference
         reference.target = owner
-        self.put(holder, place, value, site)
+        ignore(self.settle(reference, value))
       }
       // The load fails, so nothing more is assigned.
       Some(_) => ()
@@ -493,9 +600,22 @@ fn XamlObjectWriter::complete_references(
   }
   if missing is [first, ..] {
     let names = missing.map(reference => {
-      "\{reference.fixup.name} at \{reference.site.position()}"
+      "\{reference.fixup.names.join(", ")} at \{reference.site.position()}"
     })
     raise first.site.error("unresolved names: \{names.join(", ")}")
+  }
+  for reference in waiting {
+    if reference.fixup.producer is Some(_) {
+      self.table.found.clear()
+      let value = self.settle(reference, Null)
+      // The holder needs the object that the producer found, as for a direct reference.
+      reference.target = self.table.found
+        .iter()
+        .find_first(owner => owner.instance == Some(value))
+    }
+  }
+  if self.root_names is None {
+    self.set_root_names()
   }
   self.finish_in_order()
 }

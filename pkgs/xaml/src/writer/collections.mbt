@@ -196,16 +196,15 @@ fn XamlObjectWriter::add_item(
       !type_.is_dictionary() &&
       !(type_.item_type is Some(item_type) &&
       item_type != @schema.object_type &&
-      self.types.context.accepts(item_type, value)) =>
-      provide_value(
-        extension,
-        extension_type,
-        match item {
-          Some(item) => self.own_services(item)
-          None => self.value_services(container)
-        },
-        site,
-      )
+      self.types.context.accepts(item_type, value)) => {
+      let (scope, services) = match item {
+        Some(item) => (item.scope, self.own_services(item))
+        None => (container.scope, self.value_services(container))
+      }
+      produced(scope, () => {
+        provide_value(extension, extension_type, services, site)
+      })
+    }
     _ => value
   }
   if is_queued || fixup_of(value) is Some(_) {
@@ -324,7 +323,14 @@ fn XamlObjectWriter::convert_key(
     self.types.get_type(key_type) is Some(key_type) else {
     return value
   }
-  convert_to(key_type, value, self.value_services(object), site, "x:Key")
+  convert_to(
+    object.scope,
+    key_type,
+    value,
+    self.value_services(object),
+    site,
+    "x:Key",
+  )
 }
 
 ///|

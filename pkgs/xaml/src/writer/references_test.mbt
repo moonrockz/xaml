@@ -856,35 +856,6 @@ test "initialization text that refers to an object" {
 }
 
 ///|
-test "tokens that this release does not give" {
-  // Reruns come with the rest of the service context.
-  let ask = (names : Array[String], direct : Bool) => {
-    recorded_type([], local_type("AskExtension")).markup_extension((_, context) => {
-      guard context.name_resolver is Some(resolver) else { fail("no resolver") }
-      assert_true(resolver.resolve("z") is None)
-      match resolver.fixup_token(names, can_assign_directly=direct) {
-        Some(token) => Object(token)
-        None => Null
-      }
-    })
-  }
-  for entry in [(["z"], false, "directly"), (["z", "y"], true, "one name")] {
-    expect_load_error(
-      names_context([], more=[ask(entry.0, entry.1)]),
-      "<Panel><Label Tag=\"{local:Ask}\"/><Label x:Name=\"z\"/></Panel>",
-      ["AskExtension", entry.2],
-      "{local:Ask",
-    )
-  }
-  let (root, _) = load_names(
-    names_context([], more=[ask(["z"], true)]),
-    "<Panel><Label Tag=\"{local:Ask}\"/><Label x:Name=\"z\"/></Panel>",
-  )
-  let children = items_of(root, "Children")
-  assert_true(value_in(children[0], "Tag") == children[1])
-}
-
-///|
 /// Load a document with many references and check how many objects end, also with the stack of a deep document.
 fn expect_many_ends(text : String, count : Int32) -> Unit raise {
   let trace = []

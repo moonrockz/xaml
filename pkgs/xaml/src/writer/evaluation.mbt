@@ -59,6 +59,9 @@ fn XamlObjectWriter::node_value(
   if takes_extension {
     return { value, site, is_raw: false, }
   }
-  let value = provide_value(extension, type_, self.value_services(object), site)
+  let services = self.value_services(object)
+  let value = produced(object.scope, () => {
+    provide_value(extension, type_, services, site)
+  })
   { value, site, is_raw: false, }
 }

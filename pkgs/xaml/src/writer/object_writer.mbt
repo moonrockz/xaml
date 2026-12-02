@@ -54,7 +54,14 @@ pub fn XamlObjectWriter::new(
       types.member_rule(name)
     }),
     objects,
-    table: { types, objects, scopes: [], root: None, is_ending: false, },
+    table: {
+      types,
+      objects,
+      scopes: [],
+      root: None,
+      is_ending: false,
+      found: [],
+    },
     references: [],
     unfinished: [],
     queues: { hashed: Map([]), unhashed: [], },
@@ -200,9 +207,7 @@ fn XamlObjectWriter::add(
       if self.objects.last() is Some(object) {
         self.end_object(object)
         if self.objects.length() == 1 && object.late is None {
-          self.root_names = Some(self.table.operations(0)) catch {
-            error => raise object.start.error(@schema.error_message(error))
-          }
+          self.set_root_names()
         }
         ignore(self.objects.pop())
         self.leave_stack(object)
@@ -212,6 +217,20 @@ fn XamlObjectWriter::add(
           }
           self.forget()
         }
+      }
+  }
+}
+
+///|
+/// Keep the name scope of the document, which the root has now.
+fn XamlObjectWriter::set_root_names(
+  self : XamlObjectWriter,
+) -> Unit raise @nodes.XamlWriteError {
+  self.root_names = Some(self.table.operations(0)) catch {
+    error =>
+      match self.table.root {
+        Some(root) => raise root.start.error(@schema.error_message(error))
+        None => None
       }
   }
 }
@@ -340,7 +359,7 @@ fn XamlObjectWriter::start_member(
     values: [],
   }
   if object.late is Some(fixup) && !(role is (Name | Key | Base | Ignored)) {
-    raise opened.incomplete(object, [fixup.name], site)
+    raise opened.incomplete(object, fixup.names[:], site)
   }
   object.open_member = Some(opened)
 }
@@ -442,12 +461,10 @@ fn XamlObjectWriter::end_object(
   } else if is_extension {
     self.finish(object)
     if object.instance is Some(Object(extension)) {
-      let value = provide_value(
-        extension,
-        object.runtime,
-        self.own_services(object),
-        object.start,
-      )
+      let services = self.own_services(object)
+      let value = produced(object.scope, () => {
+        provide_value(extension, object.runtime, services, object.start)
+      })
       self.deliver(object, value)
     }
   } else {
@@ -507,12 +524,8 @@ fn XamlObjectWriter::set_property(
   text~ : @nodes.XamlValue,
 ) -> Unit raise @nodes.XamlWriteError {
   self.check_is_complete(object, target, value, site)
-  self.put(object, Member(definition, target.site), value, site)
-  match target.naming {
-    Text => self.register_name(object, text, site)
-    // A member that waits for its value does not name the object later, as in System.Xaml.
-    Converted if fixup_of(value) is None =>
-      self.register_name(object, value, site)
-    _ => ()
+  self.put(object, Member(definition, target.site, target.naming), value, site)
+  if target.naming is Text {
+    self.register_name(object, text, site)
   }
 }

@@ -150,6 +150,10 @@ object's type and the member.
 - **WHEN** `<Button x:Name="ok"/>` is loaded
 - **THEN** the `Name` setter of the `Button` receives `"ok"`, and then the `Button` is registered as `ok`
 
+#### Scenario: Name that comes late
+- **WHEN** the converter of the alias member returns a token for `ok`, which follows in the document, and gives `"b"` in its second run
+- **THEN** the member is set to `"b"`, and then the object is registered as `b`
+
 #### Scenario: Both set
 - **WHEN** `<Button Name="a" x:Name="b"/>` is loaded
 - **THEN** loading fails with an error that names `Button` and `Name`
@@ -255,7 +259,7 @@ initialization completes. The error SHALL cover the first of these references.
 
 The service context SHALL give extensions and converters a name resolver that returns the object or
 value for a name once it is fully initialized, and until then nothing, and a re-evaluation token, which
-waits for all its names. After direct fix-ups at end of load, remaining producers SHALL rerun in their
+waits until each of its names completes after it. After direct fix-ups at end of load, remaining producers SHALL rerun in their
 saved context with token creation disabled; lookup then also returns objects that are not fully
 initialized and reports that, as `ObjectWriterContext.ResolveName` does.
 
@@ -266,6 +270,10 @@ initialized and reports that, as `ObjectWriterContext.ResolveName` does.
 #### Scenario: Token for several names
 - **WHEN** a registered extension asks for `a` and `b`, neither registered yet, and returns one fix-up token for both, and `a` is registered before `b`
 - **THEN** the object writer evaluates the extension again only after both `a` and `b` are complete
+
+#### Scenario: Token for a complete object
+- **WHEN** an extension returns a token for `ok`, and the object named `ok` is complete already
+- **THEN** the extension runs again only at the end of the load, because `ok` does not complete a second time
 
 #### Scenario: Token request after the document ends
 - **WHEN** the extension waits for `nobody`, which is never registered

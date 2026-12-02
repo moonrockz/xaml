@@ -1,5 +1,5 @@
-// Random trees with names and references, checked against a model that knows only the static tree: which name
-// is where, what each object holds, and what it needs before its end.
+// Random trees with names, references, and extensions and converters that wait for several names, checked against a
+// model that knows only the static tree: which name is where, what each object holds, and what it needs before its end.
 
 ///|
 /// What a document has in one place.
@@ -10,6 +10,8 @@ priv enum Model {
   /// The reference with this index.
   Reference(Int32)
   Array(Array[Model])
+  /// What `ask_names` gives for the references with these indexes.
+  Asked(Array[Int32])
 }
 
 ///|
@@ -31,6 +33,10 @@ priv struct ModelScope {
 /// has it in the part `part`.
 priv struct ModelReference {
   before : Int32
+  /// How many names the extension or converter asks for, or 0 for `x:Reference`.
+  asked : Int32
+  /// The step that comes before the extension asks for the first time.
+  extension : Int32?
   scope : Int32
   part : Int32
   mut name : String
@@ -46,6 +52,10 @@ priv struct Tree {
   /// The text of the document.
   parts : Array[String]
   mut budget : Int32
+  /// Whether extensions and converters ask for names. Each name is then in one scope only, because the model does not
+  /// know when they run.
+  has_asks : Bool
+  mut asks : Int32
   nodes : Array[ModelNode]
   scopes : Array[ModelScope]
   /// The steps that come before each step.
@@ -69,6 +79,8 @@ fn Tree::new(state : Ref[UInt32]) -> Tree {
     state,
     parts: [],
     budget: 1 + next_random(state, 16),
+    has_asks: chance(state, 60),
+    asks: 0,
     nodes: [],
     scopes: [{ parent: None, names: Map([]), }],
     needs: [],
@@ -138,16 +150,51 @@ fn Tree::reference(
   close : String,
 ) -> Model {
   self.write(open)
+  let index = self.name(before, scope)
+  self.write(close)
+  Reference(index)
+}
+
+///|
+/// Write the name for a reference, and give the index of the reference.
+fn Tree::name(
+  self : Tree,
+  before : Int32,
+  scope : Int32,
+  asked~ : Int32 = 0,
+  extension? : Int32,
+) -> Int32 {
   self.references.push({
     before,
+    asked,
+    extension,
     scope,
     part: self.parts.length(),
     name: "",
     target: None,
   })
   self.write("")
-  self.write(close)
-  Reference(self.references.length() - 1)
+  self.references.length() - 1
+}
+
+///|
+/// Write a text for `ask_names`.
+fn Tree::ask(
+  self : Tree,
+  before : Int32,
+  scope : Int32,
+  extension? : Int32,
+) -> Model {
+  let mode = pick(self.state, ["all", "rest", "each"])
+  self.write("\{self.asks} \{mode}")
+  self.asks += 1
+  let count = 1 + next_random(self.state, 3)
+  let names = []
+  for _ in 0..<count {
+    self.write(" ")
+    names.push(self.name(before, scope, asked=count, extension?))
+  }
+  Asked(names)
 }
 
 ///|
@@ -165,6 +212,16 @@ fn Tree::extension(self : Tree, step : Int32) -> Int32 {
 /// One value in element syntax that comes before `step`.
 fn Tree::value(self : Tree, step : Int32, scope : Int32) -> Model {
   match next_random(self.state, 8) {
+    0 if self.has_asks => {
+      let end = self.extension(step)
+      self.write("<local:AskExtension Text='")
+      let asked = self.ask(step, scope, extension=end)
+      self.write("'><local:AskExtension.Item>")
+      ignore(self.value(end, scope))
+      self.write("</local:AskExtension.Item></local:AskExtension>")
+      self.close(end)
+      asked
+    }
     0 => {
       self.write("<x:String>text</x:String>")
       Text("text")
@@ -237,7 +294,10 @@ fn Tree::node(
   let mut late_name = ""
   let name = pick(self.state, tree_names)
   let names = self.scopes[scope].names
-  if chance(self.state, 70) && (!names.contains(name) || chance(self.state, 5)) {
+  let is_free = !self.has_asks ||
+    self.scopes.iter().all(scope => !scope.names.contains(name))
+  if chance(self.state, 70) &&
+    (if names.contains(name) { chance(self.state, 5) } else { is_free }) {
     if names.contains(name) {
       self.has_duplicate = true
     }
@@ -265,6 +325,11 @@ fn Tree::node(
       node.members.push(("Target", target))
     }
     _ => ()
+  }
+  if self.has_asks && chance(self.state, 30) {
+    self.write(" Ask='")
+    node.members.push(("Ask", self.ask(end, own_scope)))
+    self.write("'")
   }
   self.write(">")
   let members = ["Name", "Tag", "Tags", "Resources", "Children"]
@@ -332,7 +397,15 @@ fn Tree::entry(
         table,
         scope,
         Some(() => {
-          key.val = self.reference(table, scope, " x:Key='{x:Reference ", "}'")
+          if self.has_asks && chance(self.state, 50) {
+            self.write(" x:Key='{local:Ask Text=")
+            key.val = self.ask(table, scope)
+            self.write("}'")
+          } else {
+            key.val = self.reference(
+              table, scope, " x:Key='{x:Reference ", "}'",
+            )
+          }
         }),
       )
       (key.val, item)
@@ -393,7 +466,13 @@ fn Tree::resolve(self : Tree, reference : ModelReference) -> Int32? {
 ///|
 /// Whether the object `index` is complete when the load comes to `part`.
 fn Tree::is_complete(self : Tree, index : Int32, part : Int32) -> Bool {
-  let needs = self.all_needs()
+  self.done(part)[self.ends[index]]
+}
+
+///|
+/// The steps that are done when the load comes to `part`.
+fn Tree::done(self : Tree, part : Int32) -> Array[Bool] {
+  let needs = self.needs_with(_ => true)
   let done = Array::make(needs.length(), false)
   let mut count = -1
   while count != done.iter().filter(step => step).count() {
@@ -403,30 +482,44 @@ fn Tree::is_complete(self : Tree, index : Int32, part : Int32) -> Bool {
         before.iter().all(need => done[need])
     }
   }
-  done[self.ends[index]]
+  done
 }
 
 ///|
-/// The steps before each step, with those that the resolved references add. A step that waits for a name that is not
-/// known needs itself.
-fn Tree::all_needs(self : Tree) -> Array[Array[Int32]] {
+/// The steps before each step, with those that the resolved references add for which `is_needed` holds. A step that
+/// waits for a name that is not known needs itself.
+fn Tree::needs_with(
+  self : Tree,
+  is_needed : (ModelReference) -> Bool,
+) -> Array[Array[Int32]] {
   let needs = self.needs.map(list => list.copy())
   for reference in self.references {
-    let { before, target, .. } = reference
-    needs[before].push(
-      match target {
-        Some(index) => self.ends[index]
-        None => before
-      },
-    )
+    if is_needed(reference) {
+      let { before, target, .. } = reference
+      needs[before].push(
+        match target {
+          Some(index) => self.ends[index]
+          None => before
+        },
+      )
+    }
   }
   needs
 }
 
 ///|
-/// Whether the value of an extension needs itself.
+/// Whether the value of an extension needs itself at the end of the load. What asks for names has run by then, and only an
+/// object that it gave is needed. An extension that waits for its own members runs after that.
 fn Tree::has_cycle(self : Tree) -> Bool {
-  let needs = self.all_needs()
+  let done = self.done(self.parts.length() - 1)
+  let needs = self.needs_with(reference => {
+    match reference {
+      { asked: 0, .. } => true
+      { asked: 1, target: Some(_), extension, .. } =>
+        extension.map(step => done[step]).unwrap_or(true)
+      _ => false
+    }
+  })
   self.values
   .iter()
   .any(value => {
@@ -475,6 +568,17 @@ fn Tree::check(
         Some(id_of(value)),
         self.references[index].target.map(index => "\{index}"),
       )
+    Asked(names) => {
+      let found = names.filter_map(index => self.references[index].target)
+      assert_eq(
+        id_of(value),
+        if found.length() == names.length() {
+          found.map(index => "\{index}").join(" ")
+        } else {
+          "none"
+        },
+      )
+    }
     Array(items) => {
       let found = match value {
         Object(handle) if @schema.as_array(value) is Some(array) => {
@@ -527,6 +631,10 @@ fn tree_context(record : Array[String]) -> @schema.SchemaContext raise {
     }
     get
   }
+  let asking = @schema.TypeConverter::from_text((context, text) => {
+    guard context is Some(context) else { fail("no context") }
+    ask_names(record, text, context)
+  })
   let node = (name : String) => {
     let mut definition = @schema.XamlTypeDefinition::new("urn:local", name)
       .object_key(element_key)
@@ -535,10 +643,11 @@ fn tree_context(record : Array[String]) -> @schema.SchemaContext raise {
       .initialization(begin=_ => record.push("begin"), end=target => {
         record.push("end \{id_of(Object(target))}")
       })
-    for member_ in ["Id", "Name", "Target", "Tag"] {
+    for member_ in ["Id", "Name", "Target", "Tag", "Ask"] {
       definition = definition.add_member(
         member_,
         value_type=@schema.object_type,
+        type_converter?=if member_ == "Ask" { Some(asking) } else { None },
         setter=(target, value) => {
           element_of(target).values[member_] = value
           changed(target)
@@ -584,12 +693,76 @@ fn tree_context(record : Array[String]) -> @schema.SchemaContext raise {
       record.push("provide \{id_of(item)}")
       item
     }),
+    recorded_type([], local_type("AskExtension"), members=[
+      ("Text", @schema.string_type),
+      ("Item", @schema.object_type),
+    ]).markup_extension((target, context) => {
+      guard element_of(target).values.get("Text") is Some(String(text)) else {
+        fail("no text")
+      }
+      ask_names(record, text, context)
+    }),
   ])
 }
 
 ///|
+/// Look up the names in `text`, which come after a number and a mode, and wait for those that are missing: with `all` for
+/// every name, with `rest` for those that are missing, and with `each` for the first of them. The value is the object of
+/// one name, the identifiers of several objects, or `none`. The record has each run with what it finds.
+fn ask_names(
+  record : Array[String],
+  text : String,
+  context : @schema.ServiceContext,
+) -> @nodes.XamlValue raise {
+  guard context.name_resolver is Some(resolver) &&
+    text.split(" ").map(word => word.to_owned()).collect()
+    is [number, mode, .. names] else {
+    fail("no names to resolve in \{text}")
+  }
+  let found = []
+  let missing = []
+  let mut are_complete = true
+  for name in names {
+    match resolver.resolve(name) {
+      Some({ value, fully_initialized, }) => {
+        found.push(value)
+        if fully_initialized {
+          record.push("found \{id_of(value)}")
+        } else {
+          are_complete = false
+        }
+      }
+      None => missing.push(name)
+    }
+  }
+  let state = if missing.is_empty() && are_complete {
+    "complete"
+  } else {
+    "incomplete"
+  }
+  record.push("run \{number} \{mode} \{state}")
+  if !missing.is_empty() {
+    let needed = match mode {
+      "all" => names
+      "rest" => missing[:]
+      _ => missing[:1]
+    }
+    return match resolver.fixup_token(needed) {
+      Some(token) => Object(token)
+      None => String("none")
+    }
+  }
+  if found is [value] {
+    value
+  } else {
+    String(found.map(id_of).join(" "))
+  }
+}
+
+///|
 /// Check that `record` has one begin and one end for each of `count` objects, no change of an object after its end, and
-/// no extension that provides an object before its end.
+/// no extension that provides or finds an object as complete before its end. Nothing runs again at the end of the load
+/// that could have run before, except what waits for a name that was already there.
 fn check_record(record : Array[String], count : Int32) -> Unit raise {
   let ends : Map[String, Int32] = Map([])
   let mut begins = 0
@@ -610,6 +783,33 @@ fn check_record(record : Array[String], count : Int32) -> Unit raise {
       assert_true(end > i)
     } else if entry.has_prefix("provide ") {
       assert_true(ends.get(entry[8:].to_owned()).unwrap_or(0) < i)
+    } else if entry.has_prefix("found ") {
+      // An object that waits only for the value of this producer counts as complete, and ends at once.
+      let id = entry[6:].to_owned()
+      for next = i + 1; next < ends[id]; next = next + 1 {
+        let entry = record[next]
+        assert_true(
+          entry == "set \{id}" ||
+          ["found ", "run ", "add "]
+          .iter()
+          .any(prefix => entry.has_prefix(prefix)),
+        )
+      }
+    }
+  }
+  let runs : Map[String, Int32] = Map([])
+  let mut is_ending = false
+  for entry in record {
+    if entry == "document end" {
+      is_ending = true
+    } else if entry.split(" ").map(word => word.to_owned()).collect()
+      is ["run", number, mode, state] {
+      let count = runs.get(number).unwrap_or(0)
+      assert_true(count < 5)
+      assert_false(
+        is_ending && count > 0 && mode != "all" && state == "complete",
+      )
+      runs[number] = count + 1
     }
   }
 }
@@ -622,7 +822,7 @@ fn Tree::expected(self : Tree) -> (String, Array[String]) {
   }
   let missing = self.references
     .iter()
-    .filter(reference => reference.target is None)
+    .filter(reference => reference.target is None && reference.asked == 0)
     .map(reference => reference.name)
     .collect()
   if !missing.is_empty() {
@@ -648,11 +848,27 @@ fn names_in(message : String) -> Array[String] {
 }
 
 ///|
+/// Load the document, with an entry in the record before its last node.
+fn Tree::load(self : Tree, record : Array[String]) -> @nodes.XamlValue raise {
+  let context = tree_context(record)
+  let nodes = read_text(document(self.parts.join("")), context)
+  let writer = @writer.XamlObjectWriter::new(context)
+  for i, node in nodes {
+    if i == nodes.length() - 1 {
+      record.push("document end")
+    }
+    writer.write_node(node)
+  }
+  writer.close()
+  writer.result().unwrap()
+}
+
+///|
 /// Load the document and compare with the model. The result is how the load ends.
 fn Tree::run(self : Tree) -> String raise {
   let (expected, missing) = self.expected()
   let record = []
-  let root = load(tree_context(record), self.parts.join("")) catch {
+  let root = self.load(record) catch {
     @nodes.XamlWriteError::InvalidNode(message~, ..) => {
       if !message.contains(expected) {
         fail("\{message}, expected \{expected}")
@@ -671,7 +887,7 @@ fn Tree::run(self : Tree) -> String raise {
 }
 
 ///|
-test "references in random trees" {
+test "references and producers that wait in random trees" {
   let state = Ref(20261202U)
   let counts : Map[String, Int32] = Map([])
   for _ in 0..<600 {

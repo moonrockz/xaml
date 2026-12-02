@@ -765,7 +765,9 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   whether it is fully initialized. An ancestor
   is still on the writer stack, so an `x:Reference` to it keeps a fix-up (2F34). For a name that is not registered it returns a fix-up token for
   one or more names; a token asked for with "assign directly" takes exactly one name
-  (`GetFixupToken(names, canAssignDirectly)`).
+  (`GetFixupToken(names, canAssignDirectly)`). A token for a name whose object is complete already, or for no name,
+  waits for the end of the load, as in `NameFixupGraph`, because only the end of an object resolves it. So a
+  producer asks for the names that are missing.
 - Resolution (F46, 2F34, 3F3; `ObjectWriterContext`, `ServiceProviderContext`, `NameFixupGraph`):
   during loading a reference searches outward from its scope and selects the first scope that
   registers the name, as `ObjectWriterContext.ResolveName` takes the first scope whose `FindName`
@@ -794,6 +796,16 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   is named, but its end callback is skipped, as in .NET. A token in a positional parameter is an error, also one that a
   converter returns, where .NET finds no constructor. Two cases work in which .NET fails (deliberate difference 36): a producer at the
   root, for which `XamlObjectWriter.Result` is the token, and the converter of a key.
+- Whether an object counts as fully initialized in the last reruns is decided when the document ends
+  (`_uninitializedObjectsAtParseEnd`). Before that, the object whose only missing value is the one that the producer
+  gives counts as complete (`IsFullyInitialized`). The last reruns come in document order; System.Xaml
+  groups them by the parent object in the order of a dictionary. The holder then needs the value, when it is an
+  object that the producer found with its resolver, as for a direct reference; System.Xaml lets the holder
+  need every value. A first run that comes only after the last reruns adds no need in both.
+- A program over generated documents with extensions and converters that wait gave the same errors, the same calls
+  before the document ended and the same values in both. The other documents are those of the deliberate
+  differences 32 and 36, and those with a named initialization text that waits in an `x:Array` in an `x:Key`:
+  there System.Xaml gives the name to the next object, because it uses a stack frame again with the old name.
 - An extension with unresolved members or items, also the built-in `x:Array`, has its first evaluation
   when they resolve (`Logic_DeferProvideValue`). At the end of the load, extensions that wait for objects
   that wait for their values are a cycle and fail (`GetRemainingObjectDependencies`,
@@ -813,8 +825,9 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
 - A key that waits delays the dictionary and not its item (`Logic_PendKeyFixupToken`,
   `Logic_DeferProvideValue`, `XamlObjectWriter.cs:1499-1513`). A list or a member drops
   the key but still waits for its reference, and a missing name is an error; the root and constructor arguments
-  drop the reference too. `x:Name` and `x:Uid` accept no reference that waits, and an alias member that gets its
-  text late does not register it.
+  drop the reference too. `x:Name` and `x:Uid` accept no reference that waits. An alias member that gets its
+  text late from a producer registers it (`ProcessNameFixup_Reparse`), but not one that a direct reference sets
+  (`ProcessNameFixup_Simple`).
 - When `close` writes the missing end nodes of a stream, references that still wait are not set, missing names are
   not reported, and the objects that wait have no end callback, because `Dispose` skips
   `CompleteNameReferences` (`XamlObjectWriter.cs:563, 957`, checked with .NET 10). `transfer` reports such a
@@ -1786,7 +1799,10 @@ Difference 36 comes from the source check of task group 11, checked with .NET 10
 36. An extension at the root, or the converter of a root initialization text, that returns a fix-up token runs again at
     the end of the load. System.Xaml gives its internal `NameFixupToken` as the result of the load. A token
     from the converter of an `x:Key` text delays the entry, as one from an extension does in both. System.Xaml
-    adds the text as the key then, and fails when the dictionary does not take it.
+    adds the text as the key then, and fails when the dictionary does not take it. Two producers can still wait
+    for one name at the end, a token can be given in more than one place, and an item extension can give
+    an extension that waits. System.Xaml fails with a `KeyNotFoundException` or an `InvalidCastException`, or adds
+    the token as the item.
 
 Decided by the tie-break rule, not differences: the name of a root that is a name scope in its own scope
 (MAUI and Avalonia, D15), no East Asian line-break rule and kept carriage

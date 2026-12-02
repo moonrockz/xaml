@@ -154,7 +154,14 @@ fn XamlObjectWriter::positional_arguments(
     let what = "the parameter \{parameter.name} of \{type_.name}"
     let value = match self.types.get_type(parameter.type_name) {
       Some(parameter_type) if entry.is_raw =>
-        convert_to(parameter_type, entry.value, services, entry.site, what)
+        convert_to(
+          object.scope,
+          parameter_type,
+          entry.value,
+          services,
+          entry.site,
+          what,
+        )
       _ => entry.value
     }
     self.check_is_complete(object, target, value, entry.site)
@@ -189,19 +196,52 @@ fn XamlObjectWriter::create_from_value(
   }
   object.is_from_text = true
   let services = self.value_services(object)
-  let instance = convert_to(type_, value, services, site, "x:_Initialization")
+  let value = convert_to(
+    object.scope,
+    type_,
+    value,
+    services,
+    site,
+    "x:_Initialization",
+  )
   object.instance = None
-  object.late = fixup_of(instance)
-  if object.late is None && !(instance is Null) {
-    object.instance = Some(instance)
-    object.runtime = self.runtime_type(instance, type_)
+  object.late = fixup_of(value)
+  if object.late is None {
+    self.set_instance(object, value)
+  }
+}
+
+///|
+/// Take `value`, which the initialization text of `object` gave, as the object.
+fn XamlObjectWriter::set_instance(
+  self : XamlObjectWriter,
+  object : ObjectFrame,
+  value : @nodes.XamlValue,
+) -> Unit {
+  if !(value is Null) {
+    object.instance = Some(value)
+    object.runtime = self.runtime_type(value, object.type_)
     self.table.bind_scope(object)
   }
 }
 
 ///|
+/// Take `value`, which the initialization text of `object` gives after its end. Only now can it be named.
+fn XamlObjectWriter::create_late(
+  self : XamlObjectWriter,
+  object : ObjectFrame,
+  value : @nodes.XamlValue,
+) -> Unit raise @nodes.XamlWriteError {
+  object.late = None
+  self.set_instance(object, value)
+  if object.late_name is Some((name, site)) {
+    self.register_name(object, name, site)
+  }
+}
+
+///|
 /// End the innermost object `object`, for which its initialization text gave a fix-up: give the fix-up to the member that
-/// holds the object. It has no end callback, as in System.Xaml.
+/// holds the object. The object that comes later has no end callback, as in System.Xaml.
 fn XamlObjectWriter::end_late(
   self : XamlObjectWriter,
   object : ObjectFrame,
@@ -210,11 +250,11 @@ fn XamlObjectWriter::end_late(
   let { type_, start, .. } = object
   if type_.is_markup_extension() {
     raise start.error(
-      "\{type_.name} gives no value: its text needs an object that is not complete: \{fixup.name}",
+      "\{type_.name} gives no value: its text needs an object that is not complete: \{fixup.names.join(", ")}",
     )
   }
   if !object.is_assigned {
-    self.deliver(object, fixup.value())
+    self.deliver(object, { ..fixup, object: Some(object), }.value())
   }
 }
 
