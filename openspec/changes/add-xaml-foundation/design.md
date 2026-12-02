@@ -799,8 +799,9 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
 - Assignability (Call): a member takes an instance of its value type and, unless the type is a built-in value
   type or an enumeration or the member is nullable, null. System.Xaml has no such check, and reflection sets an
   `Int32` as a `Double` and null as the zero value (checked with .NET 10). Avalonia rejects both
-  (`XamlTransformHelpers.TryGetCorrectlyTypedValue` and the `{x:Null}` pseudo type), and MAUI rejects the first
-  (`ApplyPropertiesVisitor.TrySetProperty`) and ignores null for a bindable property of a value type.
+  (`XamlTransformHelpers.TryGetCorrectlyTypedValue` and the `{x:Null}` pseudo type). MAUI rejects the first
+  with `IsInstanceOfType`, so the tie-break decides it. It sets null as the zero value too, because
+  `TrySetProperty` calls the setter with null (`ApplyPropertiesVisitor.cs:728-735`), so that is difference 31.
 - Aliased `x:Uid` and `xml:lang` set their alias member, with its converter and a duplicate check through
   either spelling (`XamlObjectWriter.cs:1620-1632`). Without an alias they are ignored.
 - Get objects and adds (F31): a get object reads the member through its getter and diagnoses a
@@ -1548,7 +1549,7 @@ Difference 27 comes from the source check of task group 5 and follows the round-
 27. Where the output of `XamlXmlWriter` would reread as other nodes, the text writer uses another form or
     fails by default (D26). Difference 15 is one case of it. The writer mode `SystemXaml` turns both off.
 
-Differences 28 to 30 come from task group 6 (Call, the owner has not confirmed them):
+Differences 28 to 31 come from task group 6 (Call, the owner has not confirmed them):
 
 28. A second object in a member that holds one is an error at its start, before it is constructed.
     System.Xaml constructs it and fails when it assigns it (D8). Loading gives no result in both.
@@ -1556,10 +1557,11 @@ Differences 28 to 30 come from task group 6 (Call, the owner has not confirmed t
     uses it. System.Xaml converts `x:ConnectionId` to an Int32 and rejects other text (checked with .NET 10).
 30. `x:Arguments` works on a dictionary type. System.Xaml treats the arguments as entries of the dictionary
     and fails with `MissingKey` (`XamlObjectWriter.Logic_DoAssignmentToParentCollection`, checked with .NET 10).
+31. Null for a member of a built-in value type or an enumeration that is not nullable is an error, as in
+    Avalonia. System.Xaml and MAUI set the zero value, because reflection does (D16).
 
 Decided by the tie-break rule, not differences: no East Asian line-break rule and kept carriage
-returns (MAUI and Avalonia, D17), no widening and no null for value types when a member is set (Avalonia
-rejects both, MAUI sets neither; D16), text beside a trimming element that is trimmed also when the element
+returns (MAUI and Avalonia, D17), no widening when a member is set (MAUI and Avalonia, D16), text beside a trimming element that is trimmed also when the element
 declares namespaces (XamlX `WhitespaceNormalization.Apply`; MAUI trims all text; `XamlPullParser` sees the
 declaration first and does not trim), a named argument without a value that is always an error (MAUI
 `GetNextPiece` and XamlX `ReadCurrent`; `MePullParser` accepts it after a positional argument), no numeric entries in enumeration lists (MAUI
