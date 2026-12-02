@@ -1,0 +1,170 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/xaml/nodes"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn[R : XamlReader] read_all(R) -> Array[XamlNode]
+
+pub fn[R : XamlReader, W : XamlWriter] transfer(R, W) -> Unit raise XamlWriteError
+
+pub let xaml_language_namespace : String
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror XamlWriteError {
+  UnbalancedStream(reason~ : UnbalancedReason, node~ : XamlNode?, index~ : Int32)
+  InvalidNode(node~ : XamlNode, index~ : Int32, message~ : String)
+  ReaderFailed(diagnostics~ : ReadOnlyArray[Diagnostic])
+}
+pub fn XamlWriteError::message(Self) -> String
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Diagnostic {
+  severity : Severity
+  code : String
+  message : String
+  span : SourceSpan?
+}
+pub fn Diagnostic::error(String, String, span? : SourceSpan) -> Self
+pub fn Diagnostic::is_error(Self) -> Bool
+pub fn Diagnostic::warning(String, String, span? : SourceSpan) -> Self
+
+pub struct NodeListReader {
+  // private fields
+}
+pub fn NodeListReader::new(ArrayView[XamlNode]) -> Self
+pub impl XamlReader for NodeListReader
+
+pub struct NodeListWriter {
+  // private fields
+}
+pub fn NodeListWriter::new() -> Self
+pub fn NodeListWriter::nodes(Self) -> ReadOnlyArray[XamlNode]?
+pub impl XamlWriter for NodeListWriter
+
+pub struct NodeStreamValidator {
+  // private fields
+}
+pub fn NodeStreamValidator::check(Self, XamlNode) -> Unit raise XamlWriteError
+pub fn NodeStreamValidator::count(Self) -> Int32
+pub fn NodeStreamValidator::depth(Self) -> Int32
+pub fn NodeStreamValidator::finish(Self) -> Unit raise XamlWriteError
+pub fn NodeStreamValidator::new() -> Self
+
+pub struct ObjectKey[T] {
+  // private fields
+}
+pub fn[T] ObjectKey::new(equal? : (T, T) -> Bool) -> Self[T]
+pub fn[T] ObjectKey::unwrap(Self[T], XamlObject) -> T?
+pub fn[T] ObjectKey::wrap(Self[T], XamlTypeName, T) -> XamlObject
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum Severity {
+  Error
+  Warning
+}
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct SourcePosition {
+  line : Int32
+  column : Int32
+  offset : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SourceSpan {
+  start : SourcePosition
+  end : SourcePosition
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnbalancedReason {
+  EndObjectWithoutObject
+  EndMemberWithoutMember
+  ValueOutsideMember
+  MemberOutsideObject
+  ObjectOutsideMember
+  GetObjectAtRoot
+  NodeAfterRoot
+  DanglingNamespaceDeclaration
+  DuplicateMember
+  UnclosedNodes
+  MissingRoot
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum XamlMemberName {
+  Member(owner~ : XamlTypeName, name~ : String)
+  Attached(owner~ : XamlTypeName, name~ : String)
+  Directive(namespace_uri~ : String, name~ : String)
+}
+pub fn XamlMemberName::name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum XamlNode {
+  NamespaceDeclaration(prefix~ : String, namespace_uri~ : String)
+  StartObject(XamlTypeName)
+  GetObject
+  EndObject
+  StartMember(XamlMemberName)
+  EndMember
+  Value(XamlValue)
+}
+pub fn XamlNode::kind(Self) -> XamlNodeKind
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum XamlNodeKind {
+  NamespaceDeclaration
+  StartObject
+  GetObject
+  EndObject
+  StartMember
+  EndMember
+  Value
+}
+
+pub struct XamlObject {
+  type_name : XamlTypeName
+  // private fields
+}
+pub fn XamlObject::type_name(Self) -> XamlTypeName
+pub impl Eq for XamlObject
+pub impl @debug.Debug for XamlObject
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct XamlTypeName {
+  namespace_uri : String
+  name : String
+}
+pub fn XamlTypeName::new(String, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum XamlValue {
+  Null
+  Bool(Bool)
+  Int(Int32)
+  Int64(Int64)
+  Double(Double)
+  String(String)
+  List(ReadOnlyArray[XamlValue])
+  Object(XamlObject)
+}
+pub fn XamlValue::list(ArrayView[Self]) -> Self
+
+// Type aliases
+
+// Traits
+pub(open) trait XamlReader {
+  fn read(Self) -> Bool
+  fn node(Self) -> XamlNode?
+  fn diagnostics(Self) -> ReadOnlyArray[Diagnostic]
+}
+
+pub(open) trait XamlWriter {
+  fn write_node(Self, XamlNode) -> Unit raise XamlWriteError
+  fn close(Self) -> Unit raise XamlWriteError
+}

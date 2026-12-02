@@ -1,0 +1,264 @@
+///|
+/// Creates a new object of a XAML type.
+pub type ObjectFactory = () -> @nodes.XamlObject raise
+
+///|
+/// Adds an item to a collection object.
+pub type ItemAdder = (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise
+
+///|
+/// Adds a keyed entry to a dictionary object.
+pub type EntryAdder = (@nodes.XamlObject, @nodes.XamlValue, @nodes.XamlValue) -> Unit raise
+
+///|
+/// What a markup extension can ask of the writer that evaluates it.
+pub struct MarkupContext {
+  /// Resolve a qualified type name such as `local:Button` with the namespace declarations in scope.
+  resolve_type : (String) -> @nodes.XamlTypeName?
+}
+
+///|
+/// Evaluates a markup extension object to the value that it stands for.
+pub type ValueProvider = (@nodes.XamlObject, MarkupContext) -> @nodes.XamlValue raise
+
+///|
+/// A registered XAML type. Its member table includes the members that it inherits.
+pub struct XamlType {
+  name : @nodes.XamlTypeName
+  base_type : @nodes.XamlTypeName?
+  /// The member that takes element content, declared or inherited.
+  content_property : String?
+  /// The members that fill positional markup extension parameters, in order.
+  positional_parameters : ReadOnlyArray[String]
+  priv members : Map[String, XamlMember]
+  priv member_order : ReadOnlyArray[String]
+  priv attached : Map[String, XamlMember]
+  priv factory : ObjectFactory?
+  priv converter : ValueConverter?
+  priv add_item : ItemAdder?
+  priv add_entry : EntryAdder?
+  priv provide_value : ValueProvider?
+}
+
+///|
+/// A declared or inherited member, not an attached member.
+pub fn XamlType::find_member(self : XamlType, name : String) -> XamlMember? {
+  self.members.get(name)
+}
+
+///|
+/// The declared and inherited members, base type members first.
+pub fn XamlType::members(self : XamlType) -> Iter[XamlMember] {
+  self.member_order.iter().filter_map(name => self.members.get(name))
+}
+
+///|
+/// An attached member that this type defines.
+pub fn XamlType::attached_member(self : XamlType, name : String) -> XamlMember? {
+  self.attached.get(name)
+}
+
+///|
+pub fn XamlType::content_member(self : XamlType) -> XamlMember? {
+  match self.content_property {
+    Some(name) => self.members.get(name)
+    None => None
+  }
+}
+
+///|
+pub fn XamlType::factory(self : XamlType) -> ObjectFactory? {
+  self.factory
+}
+
+///|
+pub fn XamlType::converter(self : XamlType) -> ValueConverter? {
+  self.converter
+}
+
+///|
+pub fn XamlType::item_adder(self : XamlType) -> ItemAdder? {
+  self.add_item
+}
+
+///|
+pub fn XamlType::entry_adder(self : XamlType) -> EntryAdder? {
+  self.add_entry
+}
+
+///|
+pub fn XamlType::value_provider(self : XamlType) -> ValueProvider? {
+  self.provide_value
+}
+
+///|
+pub fn XamlType::is_collection(self : XamlType) -> Bool {
+  self.add_item is Some(_)
+}
+
+///|
+pub fn XamlType::is_dictionary(self : XamlType) -> Bool {
+  self.add_entry is Some(_)
+}
+
+///|
+pub fn XamlType::is_markup_extension(self : XamlType) -> Bool {
+  self.provide_value is Some(_)
+}
+
+///|
+priv struct MemberDefinition {
+  name : String
+  kind : XamlMemberKind
+  value_type : @nodes.XamlTypeName?
+  setter : MemberSetter?
+  getter : MemberGetter?
+  converter : ValueConverter?
+}
+
+///|
+/// A type registration that a `SchemaContextBuilder` turns into a `XamlType`.
+///
+/// The methods add to the definition and return it, so registrations chain.
+pub struct XamlTypeDefinition {
+  priv name : @nodes.XamlTypeName
+  priv mut base_type : @nodes.XamlTypeName?
+  priv mut content_property : String?
+  priv mut positional_parameters : Array[String]
+  priv members : Array[MemberDefinition]
+  priv factory : ObjectFactory?
+  priv converter : ValueConverter?
+  priv mut add_item : ItemAdder?
+  priv mut add_entry : EntryAdder?
+  priv mut provide_value : ValueProvider?
+}
+
+///|
+pub fn XamlTypeDefinition::new(
+  namespace_uri : String,
+  name : String,
+  base_type? : @nodes.XamlTypeName,
+  content_property? : String,
+  factory? : ObjectFactory,
+  converter? : ValueConverter,
+) -> XamlTypeDefinition {
+  {
+    name: @nodes.XamlTypeName::new(namespace_uri, name),
+    base_type,
+    content_property,
+    positional_parameters: [],
+    members: [],
+    factory,
+    converter,
+    add_item: None,
+    add_entry: None,
+    provide_value: None,
+  }
+}
+
+///|
+pub fn XamlTypeDefinition::type_name(
+  self : XamlTypeDefinition,
+) -> @nodes.XamlTypeName {
+  self.name
+}
+
+///|
+/// Add a member that the type declares.
+pub fn XamlTypeDefinition::add_member(
+  self : XamlTypeDefinition,
+  name : String,
+  value_type? : @nodes.XamlTypeName,
+  setter? : MemberSetter,
+  getter? : MemberGetter,
+  converter? : ValueConverter,
+) -> XamlTypeDefinition {
+  self.members.push({
+    name,
+    kind: Property,
+    value_type,
+    setter,
+    getter,
+    converter,
+  })
+  self
+}
+
+///|
+/// Add an attached member that the type defines for other objects, such as `Grid.Row`.
+pub fn XamlTypeDefinition::add_attached_member(
+  self : XamlTypeDefinition,
+  name : String,
+  value_type? : @nodes.XamlTypeName,
+  setter? : MemberSetter,
+  getter? : MemberGetter,
+  converter? : ValueConverter,
+) -> XamlTypeDefinition {
+  self.members.push({
+    name,
+    kind: Attached,
+    value_type,
+    setter,
+    getter,
+    converter,
+  })
+  self
+}
+
+///|
+pub fn XamlTypeDefinition::base_type(
+  self : XamlTypeDefinition,
+  base_type : @nodes.XamlTypeName,
+) -> XamlTypeDefinition {
+  self.base_type = Some(base_type)
+  self
+}
+
+///|
+pub fn XamlTypeDefinition::content_property(
+  self : XamlTypeDefinition,
+  name : String,
+) -> XamlTypeDefinition {
+  self.content_property = Some(name)
+  self
+}
+
+///|
+/// Make the type a collection whose items `add` adds.
+pub fn XamlTypeDefinition::collection(
+  self : XamlTypeDefinition,
+  add : ItemAdder,
+) -> XamlTypeDefinition {
+  self.add_item = Some(add)
+  self
+}
+
+///|
+/// Make the type a dictionary whose keyed entries `add` adds.
+pub fn XamlTypeDefinition::dictionary(
+  self : XamlTypeDefinition,
+  add : EntryAdder,
+) -> XamlTypeDefinition {
+  self.add_entry = Some(add)
+  self
+}
+
+///|
+/// Make the type a markup extension. `positional` names the members that positional parameters
+/// fill, in order.
+pub fn XamlTypeDefinition::markup_extension(
+  self : XamlTypeDefinition,
+  provide_value : ValueProvider,
+  positional~ : Array[String] = [],
+) -> XamlTypeDefinition {
+  self.provide_value = Some(provide_value)
+  self.positional_parameters = positional
+  self
+}
+
+///|
+pub fn MarkupContext::new(
+  resolve_type~ : (String) -> @nodes.XamlTypeName?,
+) -> MarkupContext {
+  { resolve_type, }
+}

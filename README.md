@@ -16,12 +16,14 @@ registered types, members, factories and value converters. See [CONTEXT.md](CONT
 
 ## Status
 
-Scaffold. No XAML capability is implemented yet. The proposed behavior is in the OpenSpec change
+In development. The node stream (`moonrockz/xaml/nodes`) and the schema context
+(`moonrockz/xaml/schema`) are implemented. No reader, writer or dependency property system exists yet.
+The proposed behavior is in the OpenSpec change
 [`add-xaml-foundation`](openspec/changes/add-xaml-foundation/proposal.md).
 
 | Module | Path | Status |
 | --- | --- | --- |
-| `moonrockz/xaml` | [`pkgs/xaml`](pkgs/xaml/README.mbt.md) | Scaffold, unpublished (0.0.0) |
+| `moonrockz/xaml` | [`pkgs/xaml`](pkgs/xaml/README.mbt.md) | In development, unpublished (0.0.0) |
 
 The library targets wasm, wasm-gc, js and native.
 

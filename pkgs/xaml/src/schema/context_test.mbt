@@ -1,0 +1,378 @@
+///|
+let ui = "urn:ui"
+
+///|
+fn ui_type(name : String) -> @nodes.XamlTypeName {
+  @nodes.XamlTypeName::new(ui, name)
+}
+
+///|
+fn conflicts(
+  builder : @schema.SchemaContextBuilder,
+) -> Array[@schema.SchemaConflict] {
+  try builder.build() catch {
+    Conflicts(list) => list.iter().collect()
+  } noraise {
+    _ => []
+  }
+}
+
+///|
+fn ui_context() -> @schema.SchemaContext raise {
+  @schema.SchemaContextBuilder::new()
+  .add_type(
+    @schema.XamlTypeDefinition::new(ui, "Control")
+    .add_member("Padding", value_type=@schema.double_type)
+    .add_member("Content")
+    .content_property("Content"),
+  )
+  .add_type(
+    @schema.XamlTypeDefinition::new(ui, "Button", base_type=ui_type("Control")).add_member(
+      "IsDefault",
+      value_type=@schema.boolean_type,
+    ),
+  )
+  .add_type(
+    @schema.XamlTypeDefinition::new(ui, "Grid").add_attached_member(
+      "Row",
+      value_type=@schema.int32_type,
+    ),
+  )
+  .build()
+}
+
+///|
+test "look up a registered type" {
+  let context = ui_context()
+  guard context.lookup_type(ui, "Button") is Some(button) else {
+    fail("Button is not registered")
+  }
+  assert_eq(button.name, ui_type("Button"))
+  assert_eq(button.base_type, Some(ui_type("Control")))
+  guard button.find_member("IsDefault") is Some(is_default) else {
+    fail("IsDefault is missing")
+  }
+  assert_eq(is_default.kind, Property)
+  assert_eq(is_default.value_type, Some(@schema.boolean_type))
+  assert_eq(
+    is_default.member_name(),
+    Member(owner=ui_type("Button"), name="IsDefault"),
+  )
+}
+
+///|
+test "unknown type" {
+  let context = ui_context()
+  assert_true(context.lookup_type(ui, "Slider") is None)
+  assert_true(context.lookup_type("urn:other", "Button") is None)
+}
+
+///|
+test "inherited members and content property" {
+  let context = ui_context()
+  guard context.get_type(ui_type("Button")) is Some(button) else {
+    fail("Button is not registered")
+  }
+  let names = button.members().map(m => m.name).collect()
+  assert_eq(names, ["Padding", "Content", "IsDefault"])
+  guard button.find_member("Padding") is Some(padding) else {
+    fail("Padding is not inherited")
+  }
+  assert_eq(padding.declaring_type, Some(ui_type("Control")))
+  assert_eq(button.content_property, Some("Content"))
+  assert_eq(button.content_member().map(m => m.name), Some("Content"))
+  assert_true(context.is_assignable(ui_type("Button"), ui_type("Control")))
+  assert_false(context.is_assignable(ui_type("Control"), ui_type("Button")))
+}
+
+///|
+test "duplicate type" {
+  let builder = @schema.SchemaContextBuilder::new()
+    .add_type(@schema.XamlTypeDefinition::new(ui, "Button"))
+    .add_type(@schema.XamlTypeDefinition::new(ui, "Button"))
+  let found = conflicts(builder)
+  assert_eq(found, [DuplicateType(ui_type("Button"))])
+  let message = found[0].message()
+  assert_true(message.contains("urn:ui"))
+  assert_true(message.contains("Button"))
+}
+
+///|
+test "a type that conflicts with a built-in type" {
+  let builder = @schema.SchemaContextBuilder::new().add_type(
+    @schema.XamlTypeDefinition::new(@nodes.xaml_language_namespace, "String"),
+  )
+  assert_eq(conflicts(builder), [DuplicateType(@schema.string_type)])
+}
+
+///|
+test "duplicate members, including attached members" {
+  let builder = @schema.SchemaContextBuilder::new().add_type(
+    @schema.XamlTypeDefinition::new(ui, "Grid")
+    .add_member("Width")
+    .add_member("Width")
+    .add_attached_member("Row")
+    .add_member("Row"),
+  )
+  assert_eq(conflicts(builder), [
+    DuplicateMember(ui_type("Grid"), "Width"),
+    DuplicateMember(ui_type("Grid"), "Row"),
+  ])
+}
+
+///|
+test "every conflict is reported" {
+  let builder = @schema.SchemaContextBuilder::new()
+    .add_type(@schema.XamlTypeDefinition::new(ui, "A", base_type=ui_type("B")))
+    .add_type(@schema.XamlTypeDefinition::new(ui, "B", base_type=ui_type("A")))
+    .add_type(
+      @schema.XamlTypeDefinition::new(ui, "C", base_type=ui_type("Missing")),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(ui, "D", content_property="Nothing"),
+    )
+    .add_directive(@nodes.xaml_language_namespace, "Key")
+  let found = conflicts(builder)
+  assert_eq(found, [
+    BaseTypeCycle(ui_type("A")),
+    BaseTypeCycle(ui_type("B")),
+    UnknownBaseType(ui_type("C"), base=ui_type("Missing")),
+    UnknownMember(ui_type("D"), "Nothing"),
+    DuplicateDirective(namespace_uri=@nodes.xaml_language_namespace, name="Key"),
+  ])
+  let message = try builder.build() |> ignore catch {
+    error => error.message()
+  } noraise {
+    _ => fail("expected an error")
+  }
+  for conflict in found {
+    assert_true(message.contains(conflict.message()))
+  }
+}
+
+///|
+test "directive lookup" {
+  let context = @schema.SchemaContextBuilder::new().build()
+  guard context.directive(@nodes.xaml_language_namespace, "Key") is Some(key) else {
+    fail("x:Key is missing")
+  }
+  assert_eq(key.kind, Directive)
+  assert_eq(key.name, "Key")
+  assert_eq(
+    key.member_name(),
+    Directive(namespace_uri=@nodes.xaml_language_namespace, name="Key"),
+  )
+  for
+    name in [
+      "Name", "Uid", "_Items", "_PositionalParameters", "_Initialization",
+    ] {
+    assert_true(
+      context.directive(@nodes.xaml_language_namespace, name) is Some(_),
+    )
+  }
+  assert_true(context.directive(ui, "Key") is None)
+}
+
+///|
+test "registered directives of other namespaces" {
+  let context = @schema.SchemaContextBuilder::new()
+    .add_directive("urn:design", "Ignorable")
+    .build()
+  assert_true(context.directive("urn:design", "Ignorable") is Some(_))
+}
+
+///|
+test "built-in markup extensions" {
+  let context = @schema.SchemaContextBuilder::new().build()
+  let ns = @nodes.xaml_language_namespace
+  guard context.lookup_markup_extension(ns, "Null") is Some(null_extension) else {
+    fail("x:Null is missing")
+  }
+  assert_eq(null_extension.name, @schema.null_extension_type)
+  guard context.lookup_markup_extension(ns, "Type") is Some(type_extension) else {
+    fail("x:Type is missing")
+  }
+  assert_eq(type_extension.name, @schema.type_extension_type)
+  assert_eq(type_extension.positional_parameters.length(), 1)
+  assert_true(context.lookup_markup_extension(ns, "String") is None)
+}
+
+///|
+test "x:Null and x:Type provide values" {
+  let context = @schema.SchemaContextBuilder::new().build()
+  let ns = @nodes.xaml_language_namespace
+  let markup = @schema.MarkupContext::new(resolve_type=name => {
+    if name == "local:Button" {
+      Some(ui_type("Button"))
+    } else {
+      None
+    }
+  })
+  guard context.lookup_markup_extension(ns, "Null") is Some(null_extension) else {
+    fail("x:Null is missing")
+  }
+  let null_object = null_extension.factory().unwrap()()
+  assert_eq(null_extension.value_provider().unwrap()(null_object, markup), Null)
+  guard context.lookup_markup_extension(ns, "Type") is Some(type_extension) else {
+    fail("x:Type is missing")
+  }
+  let type_object = type_extension.factory().unwrap()()
+  let type_name = type_extension.find_member("TypeName").unwrap()
+  type_name.setter().unwrap()(type_object, String("local:Button"))
+  let value = type_extension.value_provider().unwrap()(type_object, markup)
+  assert_eq(@schema.as_type_name(value), Some(ui_type("Button")))
+  type_name.setter().unwrap()(type_object, String("local:Slider"))
+  let unresolved = Ok(
+    type_extension.value_provider().unwrap()(type_object, markup),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(unresolved is Err(_))
+}
+
+///|
+test "built-in value converters" {
+  let context = @schema.SchemaContextBuilder::new().build()
+  let convert = (type_name : @nodes.XamlTypeName, text : String) => {
+    let converter = context.get_type(type_name).unwrap().converter().unwrap()
+    Some(converter(text)) catch {
+      _ => None
+    }
+  }
+  assert_eq(convert(@schema.string_type, " a "), Some(String(" a ")))
+  assert_eq(convert(@schema.int32_type, " 42 "), Some(Int(42)))
+  assert_eq(convert(@schema.int32_type, "4x"), None)
+  assert_eq(
+    convert(@schema.int64_type, "-9000000000"),
+    Some(Int64(-9000000000L)),
+  )
+  assert_eq(convert(@schema.double_type, "2.5"), Some(Double(2.5)))
+  assert_eq(convert(@schema.boolean_type, "True"), Some(Bool(true)))
+  assert_eq(convert(@schema.boolean_type, "false"), Some(Bool(false)))
+  assert_eq(convert(@schema.boolean_type, "yes"), None)
+}
+
+///|
+test "attached member lookup" {
+  let context = ui_context()
+  guard context.resolve_attached_member(ui, "Grid.Row") is Some(row) else {
+    fail("Grid.Row is missing")
+  }
+  assert_eq(row.name, "Row")
+  assert_eq(row.kind, Attached)
+  assert_eq(row.declaring_type, Some(ui_type("Grid")))
+  assert_eq(row.member_name(), Attached(owner=ui_type("Grid"), name="Row"))
+  assert_true(context.attached_member(ui_type("Grid"), "Row") is Some(_))
+  assert_true(context.resolve_attached_member(ui, "Grid.Column") is None)
+  assert_true(context.resolve_attached_member(ui, "Panel.Row") is None)
+  assert_true(context.resolve_attached_member("urn:other", "Grid.Row") is None)
+  assert_true(context.resolve_attached_member(ui, "Row") is None)
+  assert_true(context.resolve_attached_member(ui, "Grid.") is None)
+  // An attached member is not a declared member of its owner.
+  assert_true(
+    context.get_type(ui_type("Grid")).unwrap().find_member("Row") is None,
+  )
+}
+
+///|
+test "types of a namespace" {
+  let context = ui_context()
+  let names = context.types_in(ui).map(t => t.name.name)
+  assert_eq(names, ["Control", "Button", "Grid"])
+}
+
+///|
+test "derived types inherit converters, collection behavior and markup extensions" {
+  let builder = @schema.SchemaContextBuilder::new()
+    .add_type(
+      @schema.XamlTypeDefinition::new(ui, "Brush", converter=text => {
+        String(text)
+      }),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(
+        ui,
+        "SolidBrush",
+        base_type=ui_type("Brush"),
+      ),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(ui, "Items").collection((_, _) => ()),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(
+        ui,
+        "MoreItems",
+        base_type=ui_type("Items"),
+      ),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(ui, "Lookup")
+      .add_member("Key")
+      .markup_extension((_, _) => Null, positional=["Key"]),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(
+        ui,
+        "FastLookup",
+        base_type=ui_type("Lookup"),
+      ),
+    )
+  let context = builder.build()
+  assert_true(
+    context.get_type(ui_type("SolidBrush")).unwrap().converter() is Some(_),
+  )
+  assert_true(context.get_type(ui_type("MoreItems")).unwrap().is_collection())
+  let fast = context.get_type(ui_type("FastLookup")).unwrap()
+  assert_true(fast.is_markup_extension())
+  assert_eq(fast.positional_parameters.length(), 1)
+  assert_true(fast.factory() is None)
+}
+
+///|
+test "a bad content property is reported once, on the declaring type" {
+  let builder = @schema.SchemaContextBuilder::new()
+    .add_type(
+      @schema.XamlTypeDefinition::new(ui, "Base", content_property="Nothing"),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(ui, "Derived", base_type=ui_type("Base")),
+    )
+  assert_eq(conflicts(builder), [UnknownMember(ui_type("Base"), "Nothing")])
+}
+
+///|
+test "markup extension lookup prefers the Extension suffix" {
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(
+      @schema.XamlTypeDefinition::new(ui, "Bind").markup_extension((_, _) => {
+        Int(1)
+      }),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(ui, "BindExtension").markup_extension((
+        _,
+        _,
+      ) => Int(2)),
+    )
+    .build()
+  assert_eq(
+    context.lookup_markup_extension(ui, "Bind").map(t => t.name.name),
+    Some("BindExtension"),
+  )
+  assert_eq(
+    context.lookup_markup_extension(ui, "BindExtension").map(t => t.name.name),
+    Some("BindExtension"),
+  )
+}
+
+///|
+test "x:Type values compare by type name" {
+  assert_eq(
+    @schema.type_value(ui_type("Button")),
+    @schema.type_value(ui_type("Button")),
+  )
+  assert_true(
+    @schema.type_value(ui_type("Button")) != @schema.type_value(ui_type("Grid")),
+  )
+}

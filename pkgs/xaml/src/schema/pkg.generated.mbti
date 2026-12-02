@@ -1,0 +1,162 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/xaml/schema"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/xaml/nodes",
+}
+
+// Values
+pub fn as_type_name(@nodes.XamlValue) -> @nodes.XamlTypeName?
+
+pub let boolean_type : @nodes.XamlTypeName
+
+pub let directive_initialization : String
+
+pub let directive_items : String
+
+pub let directive_key : String
+
+pub let directive_name : String
+
+pub let directive_positional_parameters : String
+
+pub let directive_uid : String
+
+pub let double_type : @nodes.XamlTypeName
+
+pub let int32_type : @nodes.XamlTypeName
+
+pub let int64_type : @nodes.XamlTypeName
+
+pub let null_extension_type : @nodes.XamlTypeName
+
+pub let string_type : @nodes.XamlTypeName
+
+pub let type_extension_type : @nodes.XamlTypeName
+
+pub let type_type : @nodes.XamlTypeName
+
+pub fn type_value(@nodes.XamlTypeName) -> @nodes.XamlValue
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror SchemaError {
+  Conflicts(ReadOnlyArray[SchemaConflict])
+}
+pub fn SchemaError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ValueError {
+  ValueError(String)
+}
+
+// Types and methods
+pub struct MarkupContext {
+  resolve_type : (String) -> @nodes.XamlTypeName?
+}
+pub fn MarkupContext::new(resolve_type~ : (String) -> @nodes.XamlTypeName?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SchemaConflict {
+  DuplicateType(@nodes.XamlTypeName)
+  DuplicateMember(@nodes.XamlTypeName, String)
+  DuplicateDirective(namespace_uri~ : String, name~ : String)
+  UnknownBaseType(@nodes.XamlTypeName, base~ : @nodes.XamlTypeName)
+  BaseTypeCycle(@nodes.XamlTypeName)
+  UnknownMember(@nodes.XamlTypeName, String)
+}
+pub fn SchemaConflict::message(Self) -> String
+
+pub struct SchemaContext {
+  // private fields
+}
+pub fn SchemaContext::attached_member(Self, @nodes.XamlTypeName, String) -> XamlMember?
+pub fn SchemaContext::directive(Self, String, String) -> XamlMember?
+pub fn SchemaContext::get_type(Self, @nodes.XamlTypeName) -> XamlType?
+pub fn SchemaContext::is_assignable(Self, @nodes.XamlTypeName, @nodes.XamlTypeName) -> Bool
+pub fn SchemaContext::lookup_markup_extension(Self, String, String) -> XamlType?
+pub fn SchemaContext::lookup_type(Self, String, String) -> XamlType?
+pub fn SchemaContext::resolve_attached_member(Self, String, String) -> XamlMember?
+pub fn SchemaContext::types_in(Self, String) -> Array[XamlType]
+
+pub struct SchemaContextBuilder {
+  // private fields
+}
+pub fn SchemaContextBuilder::add_directive(Self, String, String, value_type? : @nodes.XamlTypeName) -> Self
+pub fn SchemaContextBuilder::add_type(Self, XamlTypeDefinition) -> Self
+pub fn SchemaContextBuilder::build(Self) -> SchemaContext raise SchemaError
+pub fn SchemaContextBuilder::new() -> Self
+
+pub struct XamlMember {
+  name : String
+  kind : XamlMemberKind
+  declaring_type : @nodes.XamlTypeName?
+  namespace_uri : String
+  value_type : @nodes.XamlTypeName?
+  // private fields
+}
+pub fn XamlMember::converter(Self) -> ((String) -> @nodes.XamlValue raise)?
+pub fn XamlMember::directive(String, String, value_type? : @nodes.XamlTypeName) -> Self
+pub fn XamlMember::getter(Self) -> ((@nodes.XamlObject) -> @nodes.XamlValue raise)?
+pub fn XamlMember::is_attached(Self) -> Bool
+pub fn XamlMember::is_directive(Self) -> Bool
+pub fn XamlMember::member_name(Self) -> @nodes.XamlMemberName
+pub fn XamlMember::setter(Self) -> ((@nodes.XamlObject, @nodes.XamlValue) -> Unit raise)?
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum XamlMemberKind {
+  Property
+  Attached
+  Directive
+}
+
+pub struct XamlType {
+  name : @nodes.XamlTypeName
+  base_type : @nodes.XamlTypeName?
+  content_property : String?
+  positional_parameters : ReadOnlyArray[String]
+  // private fields
+}
+pub fn XamlType::attached_member(Self, String) -> XamlMember?
+pub fn XamlType::content_member(Self) -> XamlMember?
+pub fn XamlType::converter(Self) -> ((String) -> @nodes.XamlValue raise)?
+pub fn XamlType::entry_adder(Self) -> ((@nodes.XamlObject, @nodes.XamlValue, @nodes.XamlValue) -> Unit raise)?
+pub fn XamlType::factory(Self) -> (() -> @nodes.XamlObject raise)?
+pub fn XamlType::find_member(Self, String) -> XamlMember?
+pub fn XamlType::is_collection(Self) -> Bool
+pub fn XamlType::is_dictionary(Self) -> Bool
+pub fn XamlType::is_markup_extension(Self) -> Bool
+pub fn XamlType::item_adder(Self) -> ((@nodes.XamlObject, @nodes.XamlValue) -> Unit raise)?
+pub fn XamlType::members(Self) -> Iter[XamlMember]
+pub fn XamlType::value_provider(Self) -> ((@nodes.XamlObject, MarkupContext) -> @nodes.XamlValue raise)?
+
+pub struct XamlTypeDefinition {
+  // private fields
+}
+pub fn XamlTypeDefinition::add_attached_member(Self, String, value_type? : @nodes.XamlTypeName, setter? : (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise, getter? : (@nodes.XamlObject) -> @nodes.XamlValue raise, converter? : (String) -> @nodes.XamlValue raise) -> Self
+pub fn XamlTypeDefinition::add_member(Self, String, value_type? : @nodes.XamlTypeName, setter? : (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise, getter? : (@nodes.XamlObject) -> @nodes.XamlValue raise, converter? : (String) -> @nodes.XamlValue raise) -> Self
+pub fn XamlTypeDefinition::base_type(Self, @nodes.XamlTypeName) -> Self
+pub fn XamlTypeDefinition::collection(Self, (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise) -> Self
+pub fn XamlTypeDefinition::content_property(Self, String) -> Self
+pub fn XamlTypeDefinition::dictionary(Self, (@nodes.XamlObject, @nodes.XamlValue, @nodes.XamlValue) -> Unit raise) -> Self
+pub fn XamlTypeDefinition::markup_extension(Self, (@nodes.XamlObject, MarkupContext) -> @nodes.XamlValue raise, positional? : Array[String]) -> Self
+pub fn XamlTypeDefinition::new(String, String, base_type? : @nodes.XamlTypeName, content_property? : String, factory? : () -> @nodes.XamlObject raise, converter? : (String) -> @nodes.XamlValue raise) -> Self
+pub fn XamlTypeDefinition::type_name(Self) -> @nodes.XamlTypeName
+
+// Type aliases
+pub type EntryAdder = (@nodes.XamlObject, @nodes.XamlValue, @nodes.XamlValue) -> Unit raise
+
+pub type ItemAdder = (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise
+
+pub type MemberGetter = (@nodes.XamlObject) -> @nodes.XamlValue raise
+
+pub type MemberSetter = (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise
+
+pub type ObjectFactory = () -> @nodes.XamlObject raise
+
+pub type ValueConverter = (String) -> @nodes.XamlValue raise
+
+pub type ValueProvider = (@nodes.XamlObject, MarkupContext) -> @nodes.XamlValue raise
+
+// Traits

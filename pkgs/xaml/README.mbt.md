@@ -2,8 +2,8 @@
 
 XAML for MoonBit: readers, writers and dependency objects.
 
-**Status:** scaffold. This module exposes only `version()`. The packages below are the
-intended boundaries; each one arrives with its OpenSpec change and implementation.
+**Status:** in development and unpublished. `nodes` and `schema` are implemented. `reader`,
+`writer` and `dependency` do not exist yet; they arrive with the rest of the OpenSpec change.
 
 | Package | Purpose |
 | --- | --- |
