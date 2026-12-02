@@ -1220,6 +1220,9 @@ object that a later member defines. `XamlServices.Save` writes that document and
 `save` and `parse`. The property tests make graphs with these conditions and leave out, for the mode `SystemXaml`, what
 `XamlXmlWriter` writes in a form that does not reread: empty texts in elements, texts and characters with white space
 in elements, behind `x:Arguments` and in keys, and references to objects with `x:Arguments`, whose `x:Name` is an element.
+The graphs also have what System.Xaml takes for granted or rejects when it saves (difference 33): writable containers that a
+new object does not have or has with items, entries with a hidden key member, factory methods of other types and of generic
+types, and names like the generated ones.
 
 Memory (2F64; measured with MoonBit 0.10.20 in release builds on Windows). A program parsed and dropped a chain of 60
 objects in which each one also refers to the one before it. Peak working set after 100, 1000 and 4000 rounds:

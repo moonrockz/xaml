@@ -71,6 +71,8 @@ priv struct Trip {
   mut budget : Int32
   /// The places that get an object of their region in the end.
   open : Array[(Region, (@nodes.XamlValue) -> Unit)]
+  /// How many objects have a name that looks like a generated one.
+  mut referenced : Int32
 }
 
 ///|
@@ -93,6 +95,42 @@ fn box_type(argument : @nodes.XamlTypeName) -> @nodes.XamlTypeName {
 let dial_type : @nodes.XamlTypeName = @nodes.XamlTypeName::new(
   "clr-namespace:Company;assembly=lib", "Dial",
 )
+
+///|
+let workshop_type : @nodes.XamlTypeName = @nodes.XamlTypeName::new(
+  "clr-namespace:Company;assembly=lib", "Workshop",
+)
+
+///|
+/// A type that only a factory method of its own creates. Its members are those of `trip_arguments`.
+fn vial_type(argument : @nodes.XamlTypeName) -> @nodes.XamlTypeName {
+  @nodes.XamlTypeName::new(ui, "Vial", type_arguments=[argument])
+}
+
+///|
+fn vial_definition() -> @schema.XamlTypeDefinition {
+  let members = trip_arguments["Vial"]
+  let definition = @schema.XamlTypeDefinition::new(ui, "Vial", type_parameters=[
+      "T",
+    ]).object_key(element_key)
+    |> with_arguments(members)
+    |> with_store
+  definition
+  .add_factory_method("Make", parameters_of(members), (types, arguments) => {
+    let values = members.mapi((i, entry) => (entry.0, arguments[i]))
+    new_element(vial_type(types[0]), values~)
+  })
+  .instance_descriptor(target => {
+    let factory_method = (target.type_name(), "Make")
+    described_by(members.map(entry => entry.0), factory_method~)(target)
+  })
+}
+
+///|
+/// The key that a `Badge` has in its hidden `x:Key` alias. Another `Badge` has another one.
+fn badge_key(badge : @fixtures.Element) -> @nodes.XamlValue {
+  String("badge \{badge.id}")
+}
 
 ///|
 /// The only object of the type `Shade`, which a converter writes as `{x:Static Shade.Dark}`.
@@ -160,6 +198,8 @@ let trip_arguments : Map[String, Array[(String, @nodes.XamlTypeName)]] = {
   "Pen": [("Brush", @schema.object_type)],
   "MadePen": [("Brush", @schema.object_type)],
   "Tint": [("Title", @schema.string_type), ("Body", @schema.object_type)],
+  "Paint": [("Title", @schema.string_type), ("Body", @schema.object_type)],
+  "Vial": [("Number", @schema.int32_type), ("Body", @schema.object_type)],
   "Tagged": [("Name", @schema.string_type), ("Body", @schema.object_type)],
 }
 
@@ -167,6 +207,28 @@ let trip_arguments : Map[String, Array[(String, @nodes.XamlTypeName)]] = {
 fn trip_types() -> Array[@schema.XamlTypeDefinition] {
   let object = @schema.object_type
   let string = @schema.string_type
+  let containers = [("Items", "ItemList"), ("Table", "Lookup")]
+  // Add settable containers. A new object has in them what `initial` gives for their types.
+  let with_containers = (
+    definition : @schema.XamlTypeDefinition,
+    name : String,
+    initial : (@nodes.XamlTypeName) -> @nodes.XamlValue,
+  ) => {
+    for entry in containers {
+      ignore(
+        definition.add_member(
+          entry.0,
+          value_type=ui_type(entry.1),
+          getter=kept_getter(entry.0),
+          setter=kept_setter(entry.0),
+        ),
+      )
+    }
+    definition.add_constructor([], (_, _) => {
+      let values = containers.map(entry => (entry.0, initial(ui_type(entry.1))))
+      new_element(ui_type(name), values~)
+    })
+  }
   let panel = (name : String, children : String) => {
     let definition = kept_type(
       ui_type(name),
@@ -179,25 +241,10 @@ fn trip_types() -> Array[@schema.XamlTypeDefinition] {
       ],
       content="Children",
     )
-    let containers = [("Items", "ItemList"), ("Table", "Lookup")]
-    for entry in containers {
-      ignore(
-        definition.add_member(
-          entry.0,
-          value_type=ui_type(entry.1),
-          getter=kept_getter(entry.0),
-          setter=kept_setter(entry.0),
-        ),
-      )
-    }
-    definition
-    .add_constructor([], (_, _) => {
-      let values = containers.map(entry => {
-        (entry.0, new_element(ui_type(entry.1)))
-      })
-      new_element(ui_type(name), values~)
-    })
-    .aliased_member(Name, "Name")
+    with_containers(definition, name, type_ => new_element(type_)).aliased_member(
+      Name,
+      "Name",
+    )
     |> with_container("Children", ui_type(children))
     |> with_container("Resources", ui_type("Lookup"))
     |> with_store
@@ -211,7 +258,11 @@ fn trip_types() -> Array[@schema.XamlTypeDefinition] {
   let maker = (name : String) => {
     element_maker(ui_type(name), trip_arguments[name])
   }
-  let more = [("Next", object), ("Text", string)]
+  let more = [
+    ("Next", object),
+    ("Text", string),
+    ("Items", ui_type("ItemList")),
+  ]
   let frame = made("Frame", more)
     |> with_constructor("Frame", trip_arguments["Frame"])
   // The constructor takes the name, which saving and loading can also set.
@@ -253,6 +304,25 @@ fn trip_types() -> Array[@schema.XamlTypeDefinition] {
     parameters_of(trip_arguments["Tint"]),
     maker("Tint"),
   )
+  let paint = made("Paint", []).instance_descriptor(
+    described_by(["Title", "Body"], factory_method=(workshop_type, "Mix")),
+  )
+  let workshop = @schema.XamlTypeDefinition::new_clr(
+    "lib", "Company", "Workshop",
+  ).add_factory_method(
+    "Mix",
+    parameters_of(trip_arguments["Paint"]),
+    maker("Paint"),
+  )
+  let badge = saved_type(ui_type("Badge"), [("Next", object)])
+    .add_member(
+      "Id",
+      value_type=string,
+      getter=target => badge_key(element_of(target)),
+      setter=(_, _) => (),
+      visibility=Hidden,
+    )
+    .aliased_member(Key, "Id")
   // The setter of `Current` takes no more than `Maximum`.
   let slider = saved_type(ui_type("Slider"), [("Maximum", @schema.double_type)]).add_member(
     "Current",
@@ -320,6 +390,15 @@ fn trip_types() -> Array[@schema.XamlTypeDefinition] {
     panel("Panel", "ItemList"),
     panel("Stack", "ScopeList"),
     as_scope(panel("Card", "ItemList")),
+    // A new `Bin` has no containers, and those of a new `Kit` are not empty.
+    with_containers(
+      kept_type(ui_type("Bin"), [("Text", string)], content="Items"),
+      "Bin",
+      _ => Null,
+    ),
+    with_containers(kept_type(ui_type("Kit"), [("Text", string)]), "Kit", type_ => {
+      new_element(type_, entries=[(Null, String("spare"))])
+    }),
     saved_type(
       ui_type("Plain"),
       [("Child", object), ("Next", object), ("Text", string)],
@@ -350,6 +429,10 @@ fn trip_types() -> Array[@schema.XamlTypeDefinition] {
     made_pen,
     tint,
     palette,
+    paint,
+    workshop,
+    vial_definition(),
+    badge,
     grid,
     saved_type(
       point_type(),
@@ -554,7 +637,7 @@ fn Trip::value(
       ui_element("Ring", [
         ("Title", String("a\{self.text()}")),
         ("Width", self.value_of(@schema.double_type, is_attribute=true)),
-        ("Body", self.argument(region, depth + 1)),
+        ("Body", self.argument(self.value(region.closed(), depth + 1))),
       ])
     _ if depth < 6 && self.budget > 0 => self.object(region, depth)
     _ => self.simple_value()
@@ -562,17 +645,13 @@ fn Trip::value(
 }
 
 ///|
-/// A value for a member of a markup extension. The mode `SystemXaml` writes a text that starts with `{` as an extension in
+/// `value` for a member of a markup extension. The mode `SystemXaml` writes a text that starts with `{` as an extension in
 /// the braces, as System.Xaml does.
-fn Trip::argument(
-  self : Trip,
-  region : Region,
-  depth : Int32,
-) -> @nodes.XamlValue raise {
-  match self.value(region.closed(), depth) {
+fn Trip::argument(self : Trip, value : @nodes.XamlValue) -> @nodes.XamlValue {
+  match value {
     String(text) if self.mode is SystemXaml && text.has_prefix("{") =>
       String("a\{text}")
-    value => value
+    _ => value
   }
 }
 
@@ -581,6 +660,11 @@ fn Trip::argument(
 fn Trip::name_in(self : Trip, region : Region) -> @nodes.XamlValue {
   let { scope, sharing, .. } = region
   if !(sharing is Nameless) && self.chance(3) {
+    if self.chance(3) {
+      // Loading a document with generated names gives such names.
+      self.referenced += 1
+      return String("__ReferenceID\{self.referenced - 1}")
+    }
     scope.named += 1
     String("d\{scope.depth}_\{scope.named}")
   } else if self.chance(4) {
@@ -602,12 +686,13 @@ fn Trip::object(
     "Panel", "Panel", "Panel", "Stack", "Stack", "Card", "Card", "Plain", "Plain",
     "Note", "Sample", "Dial", "Entry", "Box", "Slider", "Frame", "Tagged", "Sheet",
     "Pen", "MadePen", "Tint", "ItemList", "ScopeList", "Words", "Lookup", "Numbered",
-    "Worded", "MarkExtension",
+    "Worded", "MarkExtension", "Bin", "Kit", "Badge", "Paint", "Vial",
   ])
   let object = new_element(
     match type_ {
       "Dial" => dial_type
       "Box" => box_type(@schema.object_type)
+      "Vial" => vial_type(self.type_name())
       _ => ui_type(type_)
     },
   )
@@ -629,24 +714,25 @@ fn Trip::object(
       values[name] = String(self.text(is_attribute~))
     }
   }
+  let container = (name : String, type_ : String, region : Region) => {
+    let container = ui_element(type_, [])
+    values[name] = container
+    self.fill_container(element(container), region, depth)
+    container
+  }
+  let with_settable = (name : String, type_ : String, one_in : Int32) => {
+    if self.chance(one_in) {
+      inside.objects.push(container(name, type_, inside))
+    }
+  }
   match type_ {
     "Panel" | "Stack" | "Card" => {
       values["Name"] = self.name_in(region)
       with_object("Child")
       with_object("Next")
       with_text("Text", true)
-      let container = (name : String, type_ : String, region : Region) => {
-        let container = ui_element(type_, [])
-        values[name] = container
-        self.fill_container(element(container), region, depth)
-        container
-      }
-      if self.chance(3) {
-        inside.objects.push(container("Items", "ItemList", inside))
-      }
-      if self.chance(3) {
-        inside.objects.push(container("Table", "Lookup", inside))
-      }
+      with_settable("Items", "ItemList", 3)
+      with_settable("Table", "Lookup", 3)
       if type_ == "Stack" {
         ignore(container("Children", "ScopeList", inside.inner_scope()))
       } else {
@@ -656,6 +742,12 @@ fn Trip::object(
         ignore(container("Resources", "Lookup", inside))
       }
     }
+    "Bin" | "Kit" => {
+      with_text("Text", true)
+      with_settable("Items", "ItemList", 2)
+      with_settable("Table", "Lookup", 2)
+    }
+    "Badge" => with_object("Next")
     "Plain" => {
       with_object("Child")
       with_object("Next")
@@ -685,15 +777,24 @@ fn Trip::object(
     "Box" => with_object("Value")
     // The value of an extension comes after all that is in it, so nothing in it can have the extension.
     "MarkExtension" => {
-      values["Body"] = self.argument(region, depth + 1)
-      with_text("Text", false)
+      values["Body"] = self.argument(self.value(region.closed(), depth + 1))
+      if self.chance(2) {
+        values["Text"] = self.argument(String(self.text()))
+      }
     }
     "Slider" => {
       let maximum = random(self.state, 100)
       values["Maximum"] = Double(maximum.to_double())
       values["Current"] = Double(random(self.state, maximum + 1).to_double())
     }
-    "Frame" | "Tagged" | "Sheet" | "Pen" | "MadePen" | "Tint" => {
+    "Frame"
+    | "Tagged"
+    | "Sheet"
+    | "Pen"
+    | "MadePen"
+    | "Tint"
+    | "Paint"
+    | "Vial" => {
       let closed = inside.closed(
         sharing=if is_scope { Nameless } else { arguments_sharing(region) },
       )
@@ -707,9 +808,10 @@ fn Trip::object(
           self.value_of(type_)
         }
       }
-      if type_ != "Tint" {
+      if !(type_ is ("Tint" | "Paint" | "Vial")) {
         with_object("Next")
         with_text("Text", false)
+        with_settable("Items", "ItemList", 4)
       }
     }
     _ => self.fill_container(element(object), inside, depth)
@@ -777,6 +879,9 @@ fn Trip::fill_container(
         }
         let value = items[i].1
         let key = match type_ {
+          "Lookup" | "Worded" if value is Object(handle) &&
+            handle.type_name().name == "Badge" &&
+            self.chance(2) => badge_key(element_of(handle))
           "Numbered" => self.value_of(@schema.int32_type)
           "Worded" => String(self.text())
           _ =>
@@ -806,7 +911,13 @@ fn random_graph(
   mode : @xaml.WriterMode,
 ) -> @nodes.XamlValue raise {
   let state = Ref(seed)
-  let trip = { state, mode, budget: 1 + random(state, 25), open: [], }
+  let trip = {
+    state,
+    mode,
+    budget: 1 + random(state, 25),
+    open: [],
+    referenced: 0,
+  }
   let root = trip.object(
     { scope: { depth: 0, named: 0, }, objects: [], outer: None, sharing: Free, },
     0,
