@@ -2,13 +2,13 @@
 
 XAML for MoonBit.
 
-This repository brings XAML to the MoonBit ecosystem. The first capabilities are:
+This repository brings XAML to the MoonBit ecosystem:
 
 - **XAML readers**: read a XAML document into a XAML node stream, with diagnostics for malformed input
   (in the style of System.Xaml `XamlReader` and `XamlXmlReader`).
 - **XAML writers**: write a XAML node stream back to XAML text, or construct objects from it
   (in the style of `XamlWriter`, `XamlXmlWriter` and `XamlObjectWriter`).
-- **Dependency objects**: dependency objects and dependency properties with metadata, default values,
+- **Dependency objects** (planned): dependency objects and dependency properties with metadata, default values,
   change notification and coercion (in the style of WPF `DependencyObject` and `DependencyProperty`).
 
 MoonBit has no runtime reflection, so object construction uses an explicit XAML schema context of

@@ -13,9 +13,8 @@ come later in the document. A document can also fill
 [an object that exists already](src/README.mbt.md#fill-an-object-that-exists). The `add-xaml-foundation` change in
 `openspec/changes/` has the specifications.
 
-The module depends on `Milky2018/xml`, which reads the XML. It does not depend on dependency objects:
-those are the separate module `moonrockz/dependency-object`, and the
-`add-xaml-dependency-integration` change connects the two.
+The module depends on `Milky2018/xml`, which reads the XML. Dependency objects are not part of it. They are planned as the
+module `moonrockz/dependency-object`, and the `add-xaml-dependency-integration` change will connect the two.
 
 | Package | Purpose |
 | --- | --- |

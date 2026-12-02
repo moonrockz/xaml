@@ -59,7 +59,7 @@ _Avoid_: Service provider, markup context
 
 **Type converter**:
 A registered conversion of a XAML type or member between text, or another value, and values of that
-type, used when a document is loaded.
+type, used when a document is loaded or saved.
 _Avoid_: Value converter
 
 **Value serializer**:

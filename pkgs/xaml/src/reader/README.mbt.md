@@ -193,6 +193,11 @@ reader gives nodes that keep their names, as System.Xaml does, and loading repor
   white space is content.
 - Text beside an element that trims its surroundings is trimmed also when the element declares
   namespaces.
+- A directive element that is allowed only as an attribute, such as `<x:Name>`, is an error.
+- An empty directive element such as `<x:Arguments/>` is a member without values. System.Xaml looks for its end tag.
+- Two attributes that set the member with the `x:Name` alias are both read, and loading reports the duplicate.
+  System.Xaml keeps the last one.
+- An attribute without a prefix is never a directive, also on an element of the XAML language namespace.
 - A named argument without a value, as in `{local:Echo a, Count=}`, is an error.
 - A named argument with a prefix that is not declared is an error.
 - The bracket pairs of an argument apply to that argument only, not to the extensions in it.

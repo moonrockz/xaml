@@ -232,6 +232,9 @@ A saved graph of objects loads again as an equal one, with shared objects and ci
 - Values that are not in registered members, items or entries.
 - An object in two name scopes, which is written for each of them and loads as two objects.
 
+`save` knows the objects and not the document that they came from. It writes the value that a markup extension gave and not the
+extension, and no event handlers, `xml:base` or `x:Class`.
+
 On native and wasm, objects that refer to each other in a circle are not freed until you break the circle.
 [Memory](../README.mbt.md#memory) says more.
 
