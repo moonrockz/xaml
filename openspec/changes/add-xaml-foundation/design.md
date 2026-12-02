@@ -1376,8 +1376,16 @@ pull-reader trait, with no line information.
   type's text rules apply (F55, 2F60). A writable collection's `StartObject` is elided only when its
   runtime type equals the member type, the only member is nonempty `x:_Items`, the first item is not a
   markup extension and no name is needed (2F60), and the member type does not take the first item, which
-  `XamlXmlReader` would give as the value of the member (difference 33, checked with .NET 10); content wrappers are out of scope for this release
-  (F31).
+  `XamlXmlReader` would give as the value of the member (difference 33, checked with .NET 10). It is also kept
+  unless loading finds an empty container of the same type in the member. `XamlObjectReader` does not ask for
+  that: for a member that starts as null it writes a document that fails with "Collection property is null", and for
+  one that starts with items the load adds to them (difference 33, checked with .NET 10). In .NET a `List<T>` hides
+  this, because it is written with its `Capacity`. Whether a new object has the container is not in the
+  registration, so the object reader creates one object of the type with its zero-parameter constructor and reads the
+  member (Call). It does so once for each such member, and only when everything else allows the get object. Its
+  output is then that of `XamlObjectReader` wherever that loads. An object with construction arguments or a factory
+  method is not created for this, and its containers have their start object. Content wrappers are out of scope for
+  this release (F31).
 - Null is `x:Null`. A type value in a member declared with `TypeValue` is `prefix:Name` text, and
   `x:Type` only in an `x:Object` position (2F9). An `XamlArray` keeps its declared item type; a plain
   list uses the nearest common base of its non-null items, else `x:Object`, also when that base takes no
@@ -1807,9 +1815,10 @@ Difference 33 comes from task group 8 (Call, the owner has not confirmed it):
 33. Where `XamlObjectReader` writes a document that does not load or that loses a value or a name, the object
     reader writes another one: a name scope with an `x:Name` alias has only that name (D24), the key of a
     name scope in a dictionary is read in the scope of the item, as it is loaded, an entry has its key when the
-    `x:Key` alias is not written (D20), a container whose first item the member takes has its own element
-    (D20), and the construction cases in D23. Other output of `XamlObjectReader` that does not load stays the
-    same, such as arrays in a cycle and an object that its own arguments hold.
+    `x:Key` alias is not written (D20), a container has its own element when the member takes its first item or
+    when a new object has no empty container there (D20), and the construction cases in D23. Other output of
+    `XamlObjectReader` that does not load stays the same, such as arrays in a cycle and an object that its own
+    arguments hold.
 
 Differences 34 and 35 come from the source check of task group 10, checked with .NET 10 (Call, the owner has not
 confirmed them):

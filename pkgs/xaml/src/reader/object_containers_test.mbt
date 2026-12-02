@@ -114,8 +114,29 @@ test "failing enumerator" {
 }
 
 ///|
+/// A context with a `Panel` whose new objects have what `initial` gives in the settable `Items`.
+fn items_context(
+  initial : () -> @nodes.XamlValue raise,
+) -> @schema.SchemaContext raise {
+  let panel = kept_type(ui_type("Panel"), [])
+    .add_constructor([], (_, _) => ui_element("Panel", [("Items", initial())]))
+    .add_member(
+      "Items",
+      value_type=ui_type("ButtonList"),
+      getter=kept_getter("Items"),
+      setter=kept_setter("Items"),
+    )
+  saved_context([
+    panel,
+    saved_type(ui_type("Button"), []),
+    saved_list(ui_type("ButtonList")),
+    saved_list(ui_type("SortedButtonList"), base=ui_type("ButtonList")),
+  ])
+}
+
+///|
 test "writable collection elided" {
-  let context = container_context()
+  let context = items_context(() => ui_list("ButtonList", []))
   expect_saved(
     context,
     ui_element("Panel", [("Items", ui_list("ButtonList", [button(), button()]))]),
@@ -127,8 +148,6 @@ test "writable collection elided" {
       #|        Button
       #|        Button
     ),
-    // `Items` of a new `Panel` is null, so there is nothing to retrieve.
-    loads=false,
   )
   expect_saved(
     context,
@@ -156,24 +175,63 @@ test "writable collection elided" {
 }
 
 ///|
-test "elided collection that a new object has" {
-  let panel = saved_type(ui_type("Panel"), []).add_member(
-    "Items",
-    value_type=ui_type("ButtonList"),
-    getter=own_container("Items", ui_type("ButtonList")),
-    setter=kept_setter("Items"),
-  )
+test "writable collection that a new object does not have" {
+  // System.Xaml writes the items alone, which fails for null and adds them to what is there otherwise.
+  let initial : Array[() -> @nodes.XamlValue raise] = [
+    () => Null,
+    () => ui_list("ButtonList", [button()]),
+    () => ui_list("SortedButtonList", []),
+  ]
+  let panel = ui_element("Panel", [("Items", ui_list("ButtonList", [button()]))])
+  let expected =
+    #|Panel
+    #|  Panel.Items:
+    #|    ButtonList
+    #|      directive x:_Items:
+    #|        Button
+  for start in initial {
+    expect_saved(items_context(start), panel, expected)
+  }
+  // The load of such an object fails as well.
+  let failing = items_context(() => raise @schema.ValueError("no panel"))
+  expect_saved(failing, panel, expected, loads=false)
   expect_saved(
-    saved_context([
-      panel,
-      saved_type(ui_type("Button"), []),
-      saved_list(ui_type("ButtonList")),
+    container_context(),
+    ui_element("Panel", [
+      ("Table", ui_dictionary("ResourceDictionary", [(String("a"), button())])),
     ]),
-    ui_element("Panel", [("Items", ui_list("ButtonList", [button()]))]),
     (
       #|Panel
-      #|  Panel.Items:
-      #|    get object
+      #|  Panel.Table:
+      #|    ResourceDictionary
+      #|      directive x:_Items:
+      #|        Button
+      #|          directive x:Key:
+      #|            "a"
+    ),
+  )
+}
+
+///|
+test "writable collection of an object with arguments" {
+  let arguments = [("Title", @schema.string_type)]
+  let frame = kept_type(ui_type("Frame"), [("Items", ui_type("ButtonList"))])
+    |> with_arguments(arguments)
+    |> with_constructor("Frame", arguments)
+  expect_saved_for_text(
+    container_context(more=[frame]),
+    ui_element("Frame", [
+      ("Title", String("a")),
+      ("Items", ui_list("ButtonList", [button()])),
+    ]),
+    (
+      #|Frame
+      #|  directive x:Arguments:
+      #|    x:String
+      #|      directive x:_Initialization:
+      #|        "a"
+      #|  Frame.Items:
+      #|    ButtonList
       #|      directive x:_Items:
       #|        Button
     ),

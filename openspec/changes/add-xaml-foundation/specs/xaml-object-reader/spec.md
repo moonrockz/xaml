@@ -170,12 +170,21 @@ tracking. Content wrappers are out of scope for this release.
 
 The `StartObject` of a writable collection or dictionary member's value SHALL be elided to a get
 object, as System.Xaml does, only when the value's runtime type equals the member type, its only member
-is a nonempty `x:_Items`, the first item is neither a markup extension nor assignable to the member type
-and no name is needed. Otherwise the start object of the container's type SHALL be written.
+is a nonempty `x:_Items`, the first item is neither a markup extension nor assignable to the member type,
+no name is needed, and the object, created with its zero-parameter constructor, starts with an empty
+container of that type (difference 33). Otherwise the start object SHALL be written.
 
 #### Scenario: Writable collection elided
-- **WHEN** a `Panel` has a writable `Items` collection member of type `ButtonList` whose value is a `ButtonList` holding two `Button` objects and has no name
+- **WHEN** a `Panel`, whose constructor makes an empty `ButtonList` for the writable `Items`, has in `Items` a `ButtonList` holding two `Button` objects and without a name
 - **THEN** the stream has start member `Items`, get object, start member `x:_Items`, the two `Button` objects, end member, end object, end member
+
+#### Scenario: Writable collection that a new object does not have
+- **WHEN** the writable `Items` of a new `Panel` is null, or a `ButtonList` that has a `Button`, and the `Items` of a `Panel` is a `ButtonList` holding another `Button`
+- **THEN** the stream has start object `ButtonList` under `Items`, and a load gives `Items` with that one `Button`, where the output of `XamlObjectReader` fails to load for null and loads with both otherwise
+
+#### Scenario: Writable collection of an object with arguments
+- **WHEN** a `Frame` without a zero-parameter constructor, written with `x:Arguments`, has the same `ButtonList` in the writable `Items`
+- **THEN** the stream has start object `ButtonList` under `Items`
 
 #### Scenario: Named collection kept
 - **WHEN** the same `Items` collection is reachable twice and must be referenced

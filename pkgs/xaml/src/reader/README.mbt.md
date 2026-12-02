@@ -366,6 +366,9 @@ one of these:
   document does not load.
 - A collection whose first item is a collection that the member takes as well has its own element. In the text of
   System.Xaml the inner one is read as the value of the member, and the outer one is lost.
+- A collection or dictionary in a settable member has its own element, unless a new object has an empty one there. To find that
+  out, the reader calls the constructor without parameters once. System.Xaml writes the items alone, which does not load when the
+  member starts as null, and adds them to what is there otherwise.
 - A key in a dictionary of name scopes belongs to the scope of its item, as when loading.
 - An entry whose `x:Key` alias has the key and is not written, for example because it is hidden, has an `x:Key`. System.Xaml
   writes neither, and the key is lost.
