@@ -1,12 +1,156 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "moonrockz/dependency-object"
 
+import {
+  "moonbitlang/core/debug",
+}
+
 // Values
+pub let bool_key : ValueKey[Bool]
+
+pub let byte_key : ValueKey[Byte]
+
+pub let char_key : ValueKey[Char]
+
+pub let double_key : ValueKey[Double]
+
+pub let float_key : ValueKey[Float]
+
+pub let int16_key : ValueKey[Int16]
+
+pub let int64_key : ValueKey[Int64]
+
+pub let int_key : ValueKey[Int32]
+
+pub fn lookup_property(OwnerType, String, registry? : PropertyRegistry) -> PropertyInfo? raise DependencyError
+
+pub let object_key : ValueKey[DependencyObject]
+
+pub fn[T] register(String, OwnerType, ValueKey[T], default_value~ : T, validate? : (T) -> Bool, equal? : (T, T) -> Bool, registry? : PropertyRegistry) -> DependencyProperty[T] raise DependencyError
+
+pub fn[T] register_attached(String, OwnerType, ValueKey[T], default_value~ : T, validate? : (T) -> Bool, equal? : (T, T) -> Bool, registry? : PropertyRegistry) -> DependencyProperty[T] raise DependencyError
+
+pub fn[T] register_attached_read_only(String, OwnerType, ValueKey[T], default_value~ : T, validate? : (T) -> Bool, equal? : (T, T) -> Bool, registry? : PropertyRegistry) -> DependencyPropertyKey[T] raise DependencyError
+
+pub fn register_owner_type(String, base? : OwnerType, element? : Bool, registry? : PropertyRegistry) -> OwnerType raise DependencyError
+
+pub fn[T] register_read_only(String, OwnerType, ValueKey[T], default_value~ : T, validate? : (T) -> Bool, equal? : (T, T) -> Bool, registry? : PropertyRegistry) -> DependencyPropertyKey[T] raise DependencyError
+
+pub let string_key : ValueKey[String]
+
+pub let unit_key : ValueKey[Unit]
+
 pub fn version() -> String
 
 // Errors
+#derive(@debug.Debug)
+pub suberror DependencyError {
+  RegistryMismatch(String)
+  InvalidRegistration(String)
+  HostAlreadySet(String)
+}
+pub impl Show for DependencyError
 
 // Types and methods
+pub struct AnyValue {
+  // private fields
+}
+pub fn AnyValue::key_id(Self) -> ValueKeyId
+
+pub struct DependencyObject {
+  // private fields
+}
+pub fn[T] DependencyObject::extension(Self, ValueKey[T]) -> T?
+pub fn DependencyObject::host(Self) -> AnyValue?
+pub fn DependencyObject::new(OwnerType, registry? : PropertyRegistry) -> Self raise DependencyError
+pub fn DependencyObject::owner_type(Self) -> OwnerType
+pub fn DependencyObject::registry(Self) -> PropertyRegistry
+pub fn DependencyObject::registry_id(Self) -> RegistryId
+pub fn DependencyObject::release_host(Self) -> Unit
+pub fn[T] DependencyObject::set_extension(Self, ValueKey[T], T) -> Unit
+pub fn DependencyObject::set_host(Self, AnyValue) -> Unit raise DependencyError
+pub impl Eq for DependencyObject
+pub impl Hash for DependencyObject
+pub impl @debug.Debug for DependencyObject
+
+pub struct DependencyProperty[T] {
+  // private fields
+}
+pub fn[T] DependencyProperty::add_owner(Self[T], OwnerType, registry? : PropertyRegistry) -> Self[T] raise DependencyError
+pub fn[T] DependencyProperty::info(Self[T]) -> PropertyInfo
+
+pub struct DependencyPropertyKey[T] {
+  // private fields
+}
+pub fn[T] DependencyPropertyKey::info(Self[T]) -> PropertyKeyInfo
+pub fn[T] DependencyPropertyKey::property(Self[T]) -> DependencyProperty[T]
+
+pub struct OwnerType {
+  // private fields
+}
+pub fn OwnerType::base_type(Self) -> Self?
+pub fn OwnerType::derives_from(Self, Self) -> Bool
+pub fn OwnerType::is_element(Self) -> Bool
+pub fn OwnerType::name(Self) -> String
+pub fn OwnerType::registry_id(Self) -> RegistryId
+pub impl Eq for OwnerType
+pub impl Hash for OwnerType
+pub impl Show for OwnerType
+pub impl @debug.Debug for OwnerType
+
+pub struct PropertyInfo {
+  // private fields
+}
+pub fn PropertyInfo::equal_values(Self, AnyValue, AnyValue) -> Bool
+pub fn PropertyInfo::is_attached(Self) -> Bool
+pub fn PropertyInfo::is_read_only(Self) -> Bool
+pub fn PropertyInfo::name(Self) -> String
+pub fn PropertyInfo::owner_type(Self) -> OwnerType
+pub fn PropertyInfo::registry_id(Self) -> RegistryId
+pub fn PropertyInfo::value_key_id(Self) -> ValueKeyId
+pub impl Eq for PropertyInfo
+pub impl Hash for PropertyInfo
+pub impl Show for PropertyInfo
+pub impl @debug.Debug for PropertyInfo
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct PropertyKeyInfo {
+  // private fields
+}
+pub fn PropertyKeyInfo::property(Self) -> PropertyInfo
+
+pub struct PropertyRegistry {
+  // private fields
+}
+pub fn PropertyRegistry::default() -> Self
+pub fn[T] PropertyRegistry::extension(Self, ValueKey[T]) -> T?
+pub fn PropertyRegistry::id(Self) -> RegistryId
+pub fn PropertyRegistry::new() -> Self
+pub fn[T] PropertyRegistry::set_extension(Self, ValueKey[T], T) -> Unit
+
+#derive(Eq, Hash)
+pub struct RegistryId {
+  // private fields
+}
+pub impl Show for RegistryId
+pub impl @debug.Debug for RegistryId
+
+pub struct ValueKey[T] {
+  // private fields
+}
+pub fn[T] ValueKey::by_identity(String, show? : (T) -> String) -> Self[T]
+pub fn[T] ValueKey::id(Self[T]) -> ValueKeyId
+pub fn[T : Eq] ValueKey::new(String, show? : (T) -> String) -> Self[T]
+pub fn[T] ValueKey::unwrap(Self[T], AnyValue) -> T?
+pub fn[T] ValueKey::wrap(Self[T], T) -> AnyValue
+
+pub struct ValueKeyId {
+  // private fields
+}
+pub impl Eq for ValueKeyId
+pub impl Hash for ValueKeyId
+pub impl Show for ValueKeyId
+pub impl @debug.Debug for ValueKeyId
 
 // Type aliases
 

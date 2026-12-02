@@ -4,9 +4,11 @@ Dependency objects for MoonBit: objects whose property values the library stores
 coercion, change notification and value inheritance, as `DependencyObject` in WPF, `BindableObject` in .NET MAUI and
 `AvaloniaObject` in Avalonia.
 
-**Status:** a scaffold. The module has only `version()`. The `add-dependency-object` change in `openspec/changes/` describes
-what it will contain.
+**Status:** in development and unpublished. You can register types and properties and create objects. The
+`add-dependency-object` change in `openspec/changes/` has the specifications.
 
-The module does not depend on `moonrockz/xaml`. You can use it without XAML.
+| Package | Purpose |
+| --- | --- |
+| `moonrockz/dependency-object` | [Types, properties, value keys, registries and objects](src/README.mbt.md), and `version()` |
 
-The module targets wasm, wasm-gc, js and native.
+The module does not depend on `moonrockz/xaml`. You can use it without XAML. It targets wasm, wasm-gc, js and native.
