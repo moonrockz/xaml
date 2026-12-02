@@ -1,4 +1,5 @@
-// XAML readers: the XAML text reader, over the XML events of `Milky2018/xml` (design D5).
+// XAML readers: the XAML text reader, over the XML events of `Milky2018/xml` (design D5), and the object reader (design
+// D20).
 import {
   "moonrockz/xaml/internal/syntax",
   "moonrockz/xaml/nodes",

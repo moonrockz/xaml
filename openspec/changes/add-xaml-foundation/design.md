@@ -1189,7 +1189,12 @@ pull-reader trait, with no line information.
 
 - Like `XamlObjectReader`, it builds the whole markup description before the first `read()`, because
   names of shared objects must be known when the first occurrence is written. The walk uses an
-  explicit work stack.
+  explicit work stack. Release builds read 100 000 objects in a collection in 0.3 s on wasm-gc, 0.5 s on js,
+  1.3 s on native and 1.1 s on wasm, and 100 000 objects nested in members in 0.8 s, 0.8 s, 2.2 s and 1.9 s (task
+  8.8).
+  The nodes of 5000 random graphs with shared objects, cycles, names, name scopes, containers and constructor
+  arguments are those of `XamlObjectReader` on .NET 10, with the same errors, except for 47 with an extension
+  that it writes as a dangling reference (D23) and one that the reference check rejects (D24).
 - Namespace declarations come first, before the root, as `GetSortedNamespaceNodes` emits them: the
   registered preferred prefix, `x` for the XAML language namespace, `p`, `p1`, `p2` and so on, and the
   empty prefix for the root type's namespace (`ReserveDefaultPrefixForRootObject`), or for the first other

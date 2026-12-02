@@ -1,8 +1,12 @@
 # moonrockz/xaml/reader
 
-`XamlTextReader` reads a XAML document in a `String` into a XAML node stream, in the style of
-System.Xaml `XamlXmlReader`. It resolves names with a `SchemaContext` from `moonrockz/xaml/schema` and
-implements the `XamlReader` trait of `moonrockz/xaml/nodes`.
+Two readers of XAML node streams, which implement the `XamlReader` trait of `moonrockz/xaml/nodes` and resolve
+names with a `SchemaContext` from `moonrockz/xaml/schema`:
+
+- `XamlTextReader` reads a XAML document in a `String`, in the style of System.Xaml `XamlXmlReader`.
+- [`XamlObjectReader`](#the-object-reader) reads a graph of objects, in the style of System.Xaml `XamlObjectReader`.
+
+## The text reader
 
 ```mbt check
 ///|
@@ -40,7 +44,7 @@ test "read a document" {
 
 `@nodes.transfer` copies the nodes and their spans to a writer.
 
-## Settings
+### Settings
 
 | Argument of `XamlTextReader::new` | Meaning |
 | --- | --- |
@@ -53,7 +57,7 @@ test "read a document" {
 The reader reads the document as `read` asks for nodes and does not recurse, so higher limits do not
 risk a stack overflow.
 
-## Markup extensions
+### Markup extensions
 
 An attribute value in braces, such as `{local:Echo 'a, b', Count=2, Next={x:Null}}`, gives the nodes of
 an object. Positional arguments are the values of `x:_PositionalParameters`, named arguments are members.
@@ -62,7 +66,7 @@ A `\` escapes the next character, and `{}` at the start of a value or argument m
 A name in braces stands for the type `NameExtension`, else for `Name`. An element name stands for `Name`,
 else for `NameExtension`. The type does not have to be a markup extension.
 
-## White space
+### White space
 
 White space is space, tab, LF and CR. White space alone is content only in a collection that is
 registered as white-space significant, in an unknown member, and in a few places under
@@ -72,7 +76,7 @@ start and the end of the content and beside an element that trims its surroundin
 Under `xml:space="preserve"` content stays as it is. An element inherits `xml:space`, and the reader gives
 it as a directive too.
 
-## Diagnostics
+### Diagnostics
 
 At the first XML or XAML error `read` returns false, and `diagnostics` holds that one error with its
 range in the document. `read` may have given nodes before it. The reader never raises.
@@ -115,7 +119,7 @@ test "report an error" {
 Unknown types, members and directives are not errors, and neither is a member that is set twice. The
 reader gives nodes that keep their names, as System.Xaml does, and loading reports them.
 
-## Deliberate differences from System.Xaml
+### Deliberate differences from System.Xaml
 
 - White space between East Asian characters becomes a space, as it does everywhere. System.Xaml drops a
   line feed with one more white-space character there.
@@ -128,7 +132,165 @@ reader gives nodes that keep their names, as System.Xaml does, and loading repor
 - A named argument with a prefix that is not declared is an error.
 - The bracket pairs of an argument apply to that argument only, not to the extensions in it.
 
-## Not implemented yet
+### Not implemented yet
 
 Markup compatibility, such as `mc:Ignorable`. The `add-xaml-foundation` change in `openspec/changes/`
 adds it.
+
+## The object reader
+
+`XamlObjectReader` gives the nodes of a document that loads as an equal graph. It reads the objects through the
+getters, enumerators and converters that the schema context registers. With a writer it saves a graph.
+
+```mbt check
+///|
+priv struct Gauge {
+  name : String
+  value : Double
+  next : @nodes.XamlValue
+}
+
+///|
+let gauge_key : @nodes.ObjectKey[Gauge] = @nodes.ObjectKey::new()
+
+///|
+fn gauge_of(target : @nodes.XamlObject) -> Gauge raise {
+  guard gauge_key.unwrap(target) is Some(gauge) else {
+    raise @schema.ValueError("not a Gauge")
+  }
+  gauge
+}
+
+///|
+fn gauge(
+  value : Double,
+  name~ : String = "",
+  next~ : @nodes.XamlValue = Null,
+) -> @nodes.XamlValue {
+  let type_ = @nodes.XamlTypeName::new("urn:ui", "Gauge")
+  Object(gauge_key.wrap(type_, { name, value, next, }))
+}
+
+///|
+fn gauge_context() -> @schema.SchemaContext raise {
+  let definition = @schema.XamlTypeDefinition::new("urn:ui", "Gauge")
+    .object_key(gauge_key)
+    .add_constructor([], (_, _) => gauge(0.0))
+    .add_member(
+      "Name",
+      value_type=@schema.string_type,
+      getter=target => String(gauge_of(target).name),
+      // Saving only needs to know that there is a setter.
+      setter=(_, _) => (),
+      default_value=String(""),
+    )
+    .add_member(
+      "Value",
+      value_type=@schema.double_type,
+      getter=target => Double(gauge_of(target).value),
+      setter=(_, _) => (),
+      default_value=Double(0.0),
+    )
+    .add_member(
+      "Next",
+      value_type=@schema.object_type,
+      getter=target => gauge_of(target).next,
+      setter=(_, _) => (),
+      default_value=Null,
+    )
+    .aliased_member(Name, "Name")
+  @schema.SchemaContextBuilder::new().add_type(definition).build()
+}
+
+///|
+fn saved(value : @nodes.XamlValue) -> String raise {
+  let context = gauge_context()
+  let writer = @writer.XamlTextWriter::new(context)
+  @nodes.transfer(@reader.XamlObjectReader::new(value, context), writer)
+  writer.text().unwrap_or("")
+}
+
+///|
+test "save objects" {
+  let last = gauge(7.5, name="last")
+  assert_eq(
+    saved(gauge(1.0, next=last)),
+    "<Gauge xmlns=\"urn:ui\" Value=\"1\"><Gauge.Next><Gauge Name=\"last\" Value=\"7.5\"/></Gauge.Next></Gauge>",
+  )
+}
+```
+
+`XamlObjectReader::new` reads the whole graph, so changes after it have no effect on the nodes. It does not
+recurse, and 100,000 objects take between 0.3 and 2 seconds, whether they are nested or in one collection.
+
+### What is written
+
+- A member needs a getter, and a setter or a container that loading fills. `visibility=Hidden` leaves it out.
+- A member with a setter and a default value is written when its value differs from the default. Otherwise
+  the should-serialize check decides, and without one the member is written. Empty read-only containers are left out.
+- A save reader replaces the getter for saving. `None` from it means that the member is not set.
+- The attached members that the store of a type lists follow the same rules.
+- `ObjectReaderSettings::new(require_explicit_content_visibility=true)` writes read-only containers only when
+  they register the visibility `Content` or a should-serialize check.
+
+### The form of a value
+
+A value is text when its value serializer or converter writes text and loading converts text back. A converter
+can give a markup extension instead, which comes before its text. Anything else is an object. A list is an
+`x:Array`, null is `x:Null`, and a type value is the text of its name or an `x:Type`.
+
+| An object of a type with | is written with |
+| --- | --- |
+| A constructor without parameters | Its members |
+| An instance descriptor | `x:Arguments`, and `x:FactoryMethod` for a factory method. A complete descriptor leaves out the members, unless the type has an `x:Name` alias or the object has attached members |
+| Members that name the parameters of a constructor | `x:Arguments` and the other members |
+
+A markup extension with an instance descriptor has positional parameters when its arguments are text or
+extensions that fit in braces. Without a descriptor its constructor without parameters comes first.
+
+### Shared objects
+
+An object in several places is written once, and the other places have an `x:Reference` to it. The name is the value of
+the `x:Name` alias, or `__ReferenceID0` and so on. Objects whose key has an equality are values, and neither
+they nor objects with text are shared.
+
+Register a hash with `ObjectKey::new(hash=...)` for types with many objects. Without one, the reader compares each
+object with all others of the key, and 100,000 of them take minutes and not a second.
+
+Each name scope has its own names, as when loading. An object that only another scope has is written again.
+
+### Errors
+
+When the graph cannot be written, `read` gives no node, and `diagnostics` has one error with the code
+`unsavable-object`. It names the type and the member. Objects have no range in a document.
+
+| Cause | Example |
+| --- | --- |
+| A type or member is not registered | The type of an object, or an attached member of the store |
+| A registered function fails | A getter, an enumerator, a converter |
+| A container has no enumerator | `collection` without `item_enumerator` |
+| Nothing constructs the object | No constructor without parameters, no descriptor and no constructor for the members that name parameters |
+| A descriptor does not fit | An unknown factory method, or the wrong number or type of arguments |
+| Text would lose something | An attached member on a value that becomes text |
+| A name does not work | A name that is no string, two objects with one name in a scope, or a reference that another object with that name would get |
+
+Some graphs are written and then fail to load, as in System.Xaml: an object that its own constructor arguments or
+array items hold, and a reference to an object as the key of a name scope.
+
+The nodes can have members before `x:Arguments`. The object writer rejects that, so go through the text writer in its
+`SystemXaml` mode and the text reader, which gives the construction first.
+
+### Deliberate differences from System.Xaml
+
+- Root declarations are sorted by ordinal prefix comparison.
+- A list without an item type is an `x:Array` of the common type of its items.
+- References are checked: each one must get its object when the document loads.
+- A name scope that has a name keeps it when something refers to it. System.Xaml writes a second one, and the
+  document does not load.
+- A key in a dictionary of name scopes belongs to the scope of its item, as when loading.
+- An extension that does not fit in braces is written in `x:Arguments`. System.Xaml writes a reference to
+  an extension that is not in the document.
+- An extension from a factory method has `x:Arguments`. System.Xaml writes positional parameters beside the
+  factory method, which does not load.
+- An object whose constructor takes its `x:Name` alias keeps that name.
+- Members beside the constructor-argument members are always written.

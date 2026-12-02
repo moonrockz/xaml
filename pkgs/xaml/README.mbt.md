@@ -4,8 +4,8 @@ XAML for MoonBit: XAML node streams, a schema context of registered types, and r
 that load and save object graphs.
 
 **Status:** in development and unpublished. `nodes` and `schema` are implemented. `reader` has a XAML
-text reader, which does not handle markup compatibility yet. `writer` has a XAML text writer and an object
-writer, which takes no root object yet. The object reader and the `parse`, `load` and `save` entry points of
+text reader, which does not handle markup compatibility yet, and an object reader. `writer` has a XAML text
+writer and an object writer, which takes no root object yet. The `parse`, `load` and `save` entry points of
 the root package do not exist yet. The rest of the `add-xaml-foundation` change in `openspec/changes/` adds
 all of these.
 
@@ -17,7 +17,7 @@ those are the separate module `moonrockz/dependency-object`, and the
 | --- | --- |
 | `moonrockz/xaml/nodes` | XAML node stream values, the reader and writer contracts, `transfer` and the balance rules |
 | `moonrockz/xaml/schema` | XAML schema context: registered types, members, directives, namespaces, type converters and value serializers |
-| `moonrockz/xaml/reader` | XAML readers: a [XAML text reader](src/reader/README.mbt.md) with diagnostics; an object reader (planned) |
+| `moonrockz/xaml/reader` | XAML readers: a [XAML text reader](src/reader/README.mbt.md#the-text-reader) with diagnostics and an [object reader](src/reader/README.mbt.md#the-object-reader) that saves objects |
 | `moonrockz/xaml/writer` | XAML writers: a [XAML text writer](src/writer/README.mbt.md#the-text-writer) and an [object writer](src/writer/README.mbt.md#the-object-writer) that creates objects |
 | `moonrockz/xaml` | `version()`; `parse`, `load` and `save` (planned) |
 
@@ -67,14 +67,15 @@ enumerations and type values have built-in converters. Converters and markup ext
 **Save registrations.** Saving reads registered getters, save readers, item and entry enumerators,
 default values, should-serialize checks, serialization visibility, member dependencies,
 constructor-argument members, instance descriptors and attached member stores, all inherited by
-derived types.
+derived types. [The object reader](src/reader/README.mbt.md#the-object-reader) describes how it uses them.
 
 **Object keys, base views and key hashes.** An object is a `XamlObject` handle that an
 `ObjectKey[T]` wraps and only that key reads back. A type with instance operations registers its key;
 a derived type with its own key registers base views that adapt its handles to a base type's key, so
 inherited setters, getters, adders, enumerators and callbacks run on the same instance, and `build()`
 reports a missing view. A key may register an equality, which makes its handles values, and a hash
-consistent with it, which saving uses to find shared objects.
+consistent with it, which saving uses to find shared objects. Saving many objects of a key without a hash is
+slow.
 
 ## Deliberate differences from System.Xaml
 
@@ -134,5 +135,11 @@ About loading:
 31. Null for a member of a value type that is not nullable is an error, where System.Xaml sets zero.
 32. Items stay in document order behind a markup extension that waits for a reference, and when two members
     give one collection, where System.Xaml fails or changes the order.
+
+About saving:
+
+33. Where the output of System.Xaml does not load or loses a value or a name, the object reader writes another
+    form: for named name scopes, keys of name scopes, and some objects that are constructed with arguments.
+    [Its README](src/reader/README.mbt.md#the-object-reader) lists them.
 
 The design of `add-xaml-foundation` gives the reasons for each.
