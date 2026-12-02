@@ -46,7 +46,7 @@ preferred prefix first; a shorter prefix (UTF-16 units) first; then UTF-16 ordin
 
 ### Requirement: Preferred namespace consistency
 
-For each registered type, its preferred URI after subsumption SHALL resolve to the same type, and
+For each registered type, its preferred URI after subsumption SHALL NOT resolve to another type, and
 `build()` SHALL reject a registration that breaks this.
 
 #### Scenario: Preferred URI resolving to another type

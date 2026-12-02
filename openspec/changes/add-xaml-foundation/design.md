@@ -441,7 +441,8 @@ Consequences:
   the URIs (`String::lexical_compare`, because MoonBit's `String` `Compare` is not UTF-16 ordinal).
   `build()` rejects empty URIs and empty, non-NCName, `xml` or `xmlns` prefixes; both language URIs
   have the built-in prefix `x`. For each registered type the preferred URI after subsumption must
-  resolve to the same type; `build()` rejects a registration that breaks this. The schema keeps one
+  not resolve to another type (it may resolve to none, as in a subsumption chain whose type is
+  registered only under an older URI; Call 2026-12-01); `build()` rejects a registration that breaks this. The schema keeps one
   `XamlType` per identity and an index from every (URI, name, generic arity) to it, which replaces
   the implemented single (URI, name) key (F12).
 - CLR-style namespaces (2F27): every CLR-style registration names a non-empty scope `S`, and its URI
@@ -563,7 +564,8 @@ the acceptance set is specified by a test corpus run against .NET (task 2.4), an
 implementation does not reproduce is listed as a deliberate difference (difference 21). This replaces
 the earlier strict RFC 3986 check. `x:Char` (2F50, .NET `CharConverter`) keeps one UTF-16 unit, trims
 longer text, reads empty text as U+0000 and writes U+0000 as empty text. `schema` also defines `XamlArray`, the item
-type and the items that `x:Array` gives (F7). `x:Object` accepts any value. Converters follow the
+type and the items that `x:Array` gives (F7); an `XamlArray` handle has the XAML type `Array` in
+`urn:moonrockz:xaml`, alongside `TypeValue` (Call 2026-12-01). `x:Object` accepts any value. Converters follow the
 invariant-culture .NET type converters (type converters spec). Value equality treats NaN as equal to
 NaN (D8).
 
@@ -924,7 +926,8 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   and produces no node stream, as for any error diagnostic.
 - Subsumption: `XmlnsCompatibleWithAttribute(old, new)` becomes a schema registration that a namespace
   subsumes an older URI. The reader maps the older URI to the newest one, following chains while each
-  replacement resolves (F26, `XamlSchemaContext`). Each compatibility lookup checks the declared
+  replacement resolves (F26, `XamlSchemaContext`); the chain is followed hop by hop, each hop one
+  System.Xaml compatibility lookup. Each compatibility lookup checks the declared
   replacement URI; if it does not resolve, the namespace is unsupported and the original URI is not
   retried; an unresolved first hop leaves the original URI and does not satisfy `MustUnderstand`
   (2F53, `XamlSchemaContext.TryGetCompatibleXamlNamespace`). The mapping works as
