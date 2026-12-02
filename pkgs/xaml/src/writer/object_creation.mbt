@@ -12,10 +12,7 @@ fn XamlObjectWriter::create(
     Some((name, site)) => self.call_factory_method(object, name, site)
     None => self.call_constructor(object)
   }
-  object.instance = Some(instance)
-  object.runtime = self.runtime_type(instance, object.type_)
-  self.table.bind_scope(object)
-  object.initialize(object.runtime.begin_init(), "begin")
+  self.begin(object, instance)
   if self.objects.length() > 1 &&
     object.type_.is_usable_during_initialization() &&
     !object.runtime.is_markup_extension() &&
@@ -23,6 +20,34 @@ fn XamlObjectWriter::create(
     self.deliver(object, instance)
     object.is_assigned = true
   }
+}
+
+///|
+/// Take the root object of the settings as the instance of `object`, the root, before any member (System.Xaml
+/// `XamlObjectWriter.WriteStartObject`).
+fn XamlObjectWriter::take_root(
+  self : XamlObjectWriter,
+  object : ObjectFrame,
+  root : @nodes.XamlObject,
+) -> Unit raise @nodes.XamlWriteError {
+  let { type_, start, .. } = object
+  if !self.types.context.accepts(type_.name, Object(root)) {
+    raise start.error(
+      "the root object is of \{root.type_name()}, which is not \{type_.name} and does not derive from it",
+    )
+  }
+  self.begin(object, Object(root))
+}
+
+///|
+/// Use `instance`, which is new in the load, as the instance of `object`, and begin its initialization.
+fn XamlObjectWriter::begin(
+  self : XamlObjectWriter,
+  object : ObjectFrame,
+  instance : @nodes.XamlValue,
+) -> Unit raise @nodes.XamlWriteError {
+  self.set_instance(object, instance)
+  object.initialize(object.runtime.begin_init(), "begin")
 }
 
 ///|
@@ -213,7 +238,7 @@ fn XamlObjectWriter::create_from_value(
 }
 
 ///|
-/// Take `value`, which the initialization text of `object` gave, as the object.
+/// Use `value` as the instance of `object`, unless it is null.
 fn XamlObjectWriter::set_instance(
   self : XamlObjectWriter,
   object : ObjectFrame,

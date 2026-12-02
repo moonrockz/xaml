@@ -3,6 +3,7 @@
 ///|
 test "default settings" {
   let settings = @writer.LoadSettings::new()
+  assert_true(settings.root_object is None)
   assert_eq(settings.local_scope, None)
   assert_eq(settings.max_depth, 512)
   assert_eq(settings.max_extension_depth, 128)

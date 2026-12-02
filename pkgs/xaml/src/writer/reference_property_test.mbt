@@ -609,8 +609,8 @@ fn Tree::check(
 }
 
 ///|
-/// The types of the random documents. The record has each begin, each change of an object or its collections, and
-/// each end, with the `Id` of the object.
+/// The types of the random documents, and one that derives from each type of an object. The record has each begin, each
+/// change of an object or its collections, and each end, with the `Id` of the object.
 fn tree_context(record : Array[String]) -> @schema.SchemaContext raise {
   let owner = "owner"
   let changed = (target : @nodes.XamlObject) => {
@@ -673,10 +673,20 @@ fn tree_context(record : Array[String]) -> @schema.SchemaContext raise {
     .object_key(element_key)
     .collection(add)
   }
+  let derived = (name : String) => {
+    @schema.XamlTypeDefinition::new(
+      "urn:local",
+      "My\{name}",
+      base_type=local_type(name),
+    ).object_key(element_key)
+  }
   context_of([
     node("Node"),
+    derived("Node"),
     with_scope(node("Card"), []),
+    derived("Card"),
     node("Early").usable_during_initialization(true),
+    derived("Early"),
     list("Tags"),
     list("Children"),
     @schema.XamlTypeDefinition::new("urn:local", "Resources")
@@ -848,11 +858,26 @@ fn names_in(message : String) -> Array[String] {
 }
 
 ///|
-/// Load the document, with an entry in the record before its last node.
-fn Tree::load(self : Tree, record : Array[String]) -> @nodes.XamlValue raise {
+/// Load the document, with an entry in the record before its last node. With `prefix` it is loaded into an object of the
+/// type with this text before the name of the root element.
+fn Tree::load(
+  self : Tree,
+  record : Array[String],
+  prefix? : String,
+) -> @nodes.XamlValue raise {
   let context = tree_context(record)
   let nodes = read_text(document(self.parts.join("")), context)
-  let writer = @writer.XamlObjectWriter::new(context)
+  let settings = match prefix {
+    Some(prefix) => {
+      guard nodes.iter().find_first(node => node is StartObject(_))
+        is Some(StartObject(type_name)) else {
+        fail("no root")
+      }
+      into(new_element(local_type(prefix + type_name.name), []))
+    }
+    None => @writer.LoadSettings::new()
+  }
+  let writer = @writer.XamlObjectWriter::new(context, settings~)
   for i, node in nodes {
     if i == nodes.length() - 1 {
       record.push("document end")
@@ -860,15 +885,22 @@ fn Tree::load(self : Tree, record : Array[String]) -> @nodes.XamlValue raise {
     writer.write_node(node)
   }
   writer.close()
-  writer.result().unwrap()
+  guard writer.result() is Some(Object(root)) else { fail("no result") }
+  assert_true(
+    settings.root_object is None || settings.root_object == Some(root),
+  )
+  Object(root)
 }
 
 ///|
 /// Load the document and compare with the model. The result is how the load ends.
-fn Tree::run(self : Tree) -> String raise {
+fn Tree::run(
+  self : Tree,
+  record : Array[String],
+  prefix? : String,
+) -> String raise {
   let (expected, missing) = self.expected()
-  let record = []
-  let root = self.load(record) catch {
+  let root = self.load(record, prefix?) catch {
     @nodes.XamlWriteError::InvalidNode(message~, ..) => {
       if !message.contains(expected) {
         fail("\{message}, expected \{expected}")
@@ -892,7 +924,18 @@ test "references and producers that wait in random trees" {
   let counts : Map[String, Int32] = Map([])
   for _ in 0..<600 {
     let tree = Tree::new(state)
-    let outcome = tree.run() catch {
+    let outcome = try {
+      let record = []
+      let outcome = tree.run(record)
+      // A load into a given object of the same or a derived type makes the same calls.
+      for prefix in ["", "My"] {
+        let other = []
+        ignore(tree.run(other, prefix~))
+        // An object without its `Id` is there with the name of its type.
+        assert_eq(other.map(entry => entry.replace(old=" My", new=" ")), record)
+      }
+      outcome
+    } catch {
       error => fail("\{error} in " + tree.parts.join(""))
     }
     counts[outcome] = counts.get(outcome).unwrap_or(0) + 1

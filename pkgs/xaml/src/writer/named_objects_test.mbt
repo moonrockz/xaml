@@ -196,9 +196,10 @@ fn names_context(
 fn load_names(
   context : @schema.SchemaContext,
   text : String,
+  settings~ : @writer.LoadSettings = @writer.LoadSettings::new(),
 ) -> (@nodes.XamlValue, @writer.LoadedNameScope) raise {
   let reader = @reader.XamlTextReader::new(document(text), context)
-  let writer = @writer.XamlObjectWriter::new(context)
+  let writer = @writer.XamlObjectWriter::new(context, settings~)
   @nodes.transfer(reader, writer)
   guard writer.result() is Some(result) &&
     writer.root_name_scope() is Some(scope) else {

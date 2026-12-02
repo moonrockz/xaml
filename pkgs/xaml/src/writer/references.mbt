@@ -105,7 +105,7 @@ priv enum Work {
 /// A value that has a name.
 priv struct Named {
   value : @nodes.XamlValue
-  /// The object, unless it was in the scope before the load.
+  /// The object, unless it was made before the load.
   owner : ObjectFrame?
   is_complete : Bool
 }
@@ -121,7 +121,14 @@ fn NameTable::find_name(
   // Without a scope the load is over.
   while next is Some(index) && self.scopes.get(index) is Some(scope) {
     if self.operations(index).find(name) is Some(value) {
-      let owner = scope.names.get(name)
+      // The scope of a supplied root can have it before the load.
+      let owner = match scope.names.get(name) {
+        None if self.root
+          is Some({ instance: Some(Object(instance)), .. } as root) &&
+          !instance.is_value() &&
+          value == Object(instance) => Some(root)
+        owner => owner
+      }
       let is_complete = match owner {
         Some(owner) =>
           if self.is_ending {

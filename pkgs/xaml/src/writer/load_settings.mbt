@@ -3,6 +3,10 @@
 ///|
 /// The settings of a load, in the style of System.Xaml `XamlObjectWriterSettings`.
 pub struct LoadSettings {
+  /// The object that the root element stands for, whose members the load sets instead of creating one. Its type is that
+  /// of the element or derives from it. When the load fails, it keeps the members that were set before the error.
+  /// Initialization text of the root replaces it: the result is then another object.
+  root_object : @nodes.XamlObject?
   /// The scope of the application that loads the document. The namespaces `clr-namespace:N` and
   /// `clr-namespace:N;assembly=` are in it, in names that converters and markup extensions resolve too.
   local_scope : String?
@@ -20,6 +24,7 @@ pub struct LoadSettings {
 ///|
 /// The settings, with the defaults of `XamlTextReader::new`.
 pub fn LoadSettings::new(
+  root_object? : @nodes.XamlObject,
   local_scope? : String,
   max_depth~ : Int32 = 512,
   max_extension_depth~ : Int32 = 128,
@@ -27,6 +32,7 @@ pub fn LoadSettings::new(
   event_handlers? : @nodes.XamlObject,
 ) -> LoadSettings {
   {
+    root_object,
     local_scope,
     max_depth,
     max_extension_depth,

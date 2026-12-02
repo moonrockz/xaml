@@ -711,7 +711,8 @@ stack do; ambient member lookup can be built on it later without changing the re
 
 What each field gives (source check of task group 11; `ContextServices.cs:14-45`; checked with .NET 10). The
 spec lists the target of each kind of value. The root object is absent until the root is created, and for
-a root extension it is the extension. `resolve_type` gives `None` for a name that resolves to nothing, where
+a root extension it is the extension. The converter of initialization text that replaces an instance has this
+instance as its target (checked with .NET 10). `resolve_type` gives `None` for a name that resolves to nothing, where
 `IXamlTypeResolver` throws, because the caller names the member in its own error. `parents` has no counterpart in System.Xaml,
 whose ambient lookup goes through the frames of the writer. It has the objects of elements and extensions, as MAUI
 `IProvideParentValues` does (Call): a container that a getter gives has no element, so that the parents of a child of a
@@ -745,6 +746,10 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   can be of any type that has them. Any other value is an error, where System.Xaml fails with an
   `InvalidCastException`. A type registers such a property as hidden to keep it out of saved documents, as
   WPF does for `NameScope.NameScope`.
+- The root scope is chosen when the load needs a name for the first time (`LookupNameScopeDictionary` keeps it on
+  the frame). Initialization text that then replaces the root leaves the scope as it is, also when it was the scope of the replaced
+  object. The scope of a supplied root can hold the root itself under a name before the load. A reference from a
+  child to this name waits, as for a name in the document, because the root is not complete. Both checked with .NET 10.
 - Scopes hold any XAML value, as `INameScope` holds any `object`: `<x:Int32 x:Name="n">5</x:Int32>` can be
   referenced. Values are equal but never the same object, so a second one with the name is a duplicate, as
   two boxes are in .NET. The name of a markup extension names the extension object.

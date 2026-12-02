@@ -239,6 +239,40 @@ test "load settings" {
 }
 
 ///|
+test "load into an object" {
+  let context = service_context()
+  let root = panel_of([])
+  guard root is Object(root_object) else { fail("not an object") }
+  let settings = @xaml.LoadSettings::new(root_object~)
+  let parsed = @xaml.parse(
+    "<Panel xmlns='urn:ui'><Button Content='a'/></Panel>",
+    context,
+    settings~,
+  )
+  assert_true(parsed.root == root)
+  // The settings have no state of the load.
+  let copied = @xaml.load(
+    @reader.XamlObjectReader::new(
+      panel_of([ui_element("Button", [("Content", String("b"))])]),
+      context,
+    ),
+    context,
+    settings~,
+  )
+  assert_true(copied.root == root)
+  assert_eq(children(root).map(button => element(button).values["Content"]), [
+    String("a"),
+    String("b"),
+  ])
+  expect_texts(
+    write_error(() => {
+      @xaml.parse("<Button xmlns='urn:ui'/>", context, settings~)
+    }),
+    ["Panel", "Button"],
+  )
+}
+
+///|
 test "copy a graph" {
   let context = service_context()
   let button = (text : String) => {

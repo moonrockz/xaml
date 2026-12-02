@@ -200,10 +200,11 @@ fn expect_load_error(
   text : String,
   names : Array[String],
   covers : String,
+  settings~ : @writer.LoadSettings = @writer.LoadSettings::new(),
 ) -> Unit raise {
   let text = document(text)
   let reader = @reader.XamlTextReader::new(text, context)
-  let writer = @writer.XamlObjectWriter::new(context)
+  let writer = @writer.XamlObjectWriter::new(context, settings~)
   let error = try @nodes.transfer(reader, writer) catch {
     error => error
   } noraise {
@@ -234,8 +235,9 @@ fn expect_load_error(
 fn load_nodes(
   context : @schema.SchemaContext,
   root : Array[@nodes.XamlNode],
+  settings~ : @writer.LoadSettings = @writer.LoadSettings::new(),
 ) -> @nodes.XamlValue raise {
-  let writer = @writer.XamlObjectWriter::new(context)
+  let writer = @writer.XamlObjectWriter::new(context, settings~)
   @nodes.transfer(@nodes.NodeListReader::new([..standard, ..root]), writer)
   guard writer.result() is Some(result) else { fail("no result") }
   result
@@ -249,8 +251,9 @@ fn expect_node_error(
   root : Array[@nodes.XamlNode],
   index : Int32,
   names : Array[String],
+  settings~ : @writer.LoadSettings = @writer.LoadSettings::new(),
 ) -> Unit raise {
-  let writer = @writer.XamlObjectWriter::new(context)
+  let writer = @writer.XamlObjectWriter::new(context, settings~)
   check_failure(writer, [..standard, ..root], standard.length() + index, names)
   assert_true(writer.result() is None)
 }

@@ -320,13 +320,18 @@ gives (`ContextServices.GetTargetProperty`).
 
 ### Requirement: Values without a target
 
-Extensions in `x:Arguments` and positional parameters, converters of initialization texts, and an
-extension at the root SHALL have no target. The value of another directive, `x:Key` included, SHALL have
-the object of the directive, if it exists, and no member. A key usually comes before its object.
+Extensions in `x:Arguments` and positional parameters and an extension at the root SHALL have no target.
+The value of another directive, `x:Key` and initialization text included, SHALL have the object of the
+directive, if it exists, and no member. A key usually comes before its object, and initialization text has
+an object only when it replaces it, as it does for a supplied root.
 
 #### Scenario: Keys, initialization text and arguments
 - **WHEN** a converter or an extension gives the key of an entry, the object of an initialization text and an argument in `x:Arguments`, and each records its context
 - **THEN** none of them has a target
+
+#### Scenario: Initialization text of a supplied root
+- **WHEN** `<Point>1,2</Point>` is loaded with a root object and the converter of `Point` records its context
+- **THEN** the target is the supplied `Point`, without a member
 
 #### Scenario: Key after a member
 - **WHEN** a `Probe` in a dictionary has its `Tag` before `<x:Key><local:Where/></x:Key>`

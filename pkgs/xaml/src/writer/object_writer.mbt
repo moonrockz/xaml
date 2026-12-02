@@ -11,7 +11,7 @@
 /// error.
 pub struct XamlObjectWriter {
   priv types : TypeLookup
-  priv settings : LoadSettings
+  priv mut settings : LoadSettings
   priv validator : @nodes.NodeStreamValidator
   /// The open objects, the root first. The name table has them too.
   priv objects : Array[ObjectFrame]
@@ -117,17 +117,29 @@ pub impl @nodes.XamlWriter for XamlObjectWriter with fn write_node(self, node) {
     raise error
   }
   self.add(node) catch {
-    UnbalancedStream(..) | InvalidNode(..) | ReaderFailed(..) as error => {
-      self.error = Some(error)
-      self.forget()
-      raise error
-    }
+    UnbalancedStream(..) | InvalidNode(..) | ReaderFailed(..) as error =>
+      self.fail(error)
   }
 }
 
 ///|
-/// Let go of the objects of the load, which is over. What is left of it are the result and its name scope.
+/// End the load with `error`, without a result.
+fn XamlObjectWriter::fail(
+  self : XamlObjectWriter,
+  error : @nodes.XamlWriteError,
+) -> Unit raise @nodes.XamlWriteError {
+  self.error = Some(error)
+  self.result = None
+  self.root_names = None
+  self.forget()
+  raise error
+}
+
+///|
+/// Let go of the objects of the load, which is over, and of those of the settings. What is left are the result and its
+/// name scope.
 fn XamlObjectWriter::forget(self : XamlObjectWriter) -> Unit {
+  self.settings = LoadSettings::new()
   self.table.clear()
   empty(self.references)
   empty(self.unfinished)
@@ -147,10 +159,8 @@ pub impl @nodes.XamlWriter for XamlObjectWriter with fn close(self) {
     raise error
   }
   self.validator.finish() catch {
-    UnbalancedStream(..) | InvalidNode(..) | ReaderFailed(..) as error => {
-      self.error = Some(error)
-      raise error
-    }
+    UnbalancedStream(..) | InvalidNode(..) | ReaderFailed(..) as error =>
+      self.fail(error)
   }
   self.closed = true
 }
@@ -264,7 +274,10 @@ fn XamlObjectWriter::start_object(
   let type_ = self.types.resolve_type(name) catch {
     error => raise site.error(unknown_type(name, error))
   }
-  ignore(self.push_object(type_, site))
+  let object = self.push_object(type_, site)
+  if self.objects.length() == 1 && self.settings.root_object is Some(root) {
+    self.take_root(object, root)
+  }
 }
 
 ///|
