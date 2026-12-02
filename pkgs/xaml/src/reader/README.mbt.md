@@ -117,7 +117,8 @@ reader gives nodes that keep their names, as System.Xaml does, and loading repor
 
 ## Deliberate differences from System.Xaml
 
-- A single line break between East Asian characters becomes a space, as any white space does.
+- White space between East Asian characters becomes a space, as it does everywhere. System.Xaml drops a
+  line feed with one more white-space character there.
 - Decoded carriage returns, such as `&#13;`, stay in attribute values and in preserved text.
 - Comments, processing instructions and CDATA sections do not split text, so they do not change which
   white space is content.
