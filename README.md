@@ -27,7 +27,7 @@ A document can also [fill an object that exists](pkgs/xaml/src/README.mbt.md#fil
 
 [Dependency objects](pkgs/dependency-object/src/README.mbt.md) have values with coercion and change
 notification, and a logical tree in which values are inherited. XAML documents can
-[create them](pkgs/xaml/src/schema/README.mbt.md), and cannot set their properties yet.
+[create them and set their properties](pkgs/xaml/src/schema/README.mbt.md).
 
 | Module | Path | Status |
 | --- | --- | --- |

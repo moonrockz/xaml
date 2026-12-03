@@ -202,9 +202,11 @@ fn XamlMember::through(
 }
 
 ///|
-/// Whether a member has operations on the declaring type's instance, which need its key.
+/// Whether a member has operations on the declaring type's instance, which need its key. Those of a dependency property take every
+/// object with a dependency object.
 fn XamlMember::has_instance_operations(self : XamlMember) -> Bool {
   self.kind is Property &&
+  self.dependency_property is None &&
   (
     self.setter is Some(_) ||
     self.getter is Some(_) ||

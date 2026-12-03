@@ -58,6 +58,8 @@ pub struct XamlMember {
   depends_on : ReadOnlyArray[String]
   /// The constructor parameter that receives the member's value.
   constructor_argument : String?
+  /// The dependency property that the member is, when `add_dependency_member` or `add_attached_dependency_member` registered it.
+  dependency_property : @dependency.PropertyInfo?
   /// Where the member may be written: as `XamlLanguage` declares it for a directive, as an
   /// attribute and as an element for every other member.
   allowed_locations : AllowedLocations
@@ -199,6 +201,7 @@ pub fn XamlMember::directive(
     visibility: Visible,
     depends_on: [],
     constructor_argument: None,
+    dependency_property: None,
     setter: None,
     getter: None,
     type_converter: None,

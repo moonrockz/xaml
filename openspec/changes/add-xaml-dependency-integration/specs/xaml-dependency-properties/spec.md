@@ -189,10 +189,10 @@ the link gives none), else under the `XamlObject` key. Null SHALL use the null k
 
 ### Requirement: Dependency properties as members
 
-A schema registration SHALL be able to map a XAML instance member to a dependency property with its
-`value_type`, conversions between `XamlValue` and the property's value type, and the foundation's
-member options, so that the object writer sets the value through the property system and the object
-reader reads it through it. Building SHALL fail when the declaring type is not linked, or when the
+A schema registration SHALL be able to map a XAML instance member to a dependency property with a
+`PropertyConversion` (the XAML type of the values, and the conversions between `XamlValue` and the
+property's value type) and the foundation's member options, so that loading sets the value through the
+property system and saving reads it there. Building SHALL fail when the declaring type is not linked, or when the
 property's registry differs from the owner type's.
 
 #### Scenario: Instance dependency property from XAML
@@ -230,6 +230,25 @@ content property links SHALL inherit values of the parent that are set before an
 - **WHEN** the content property of `Card` maps to a dependency property with `logical_content`, and `<Card><Button/></Card>` is loaded, saved and parsed
 - **THEN** the `Button` is the only logical child of the `Card` each time
 
+### Requirement: Elements in collections and properties
+
+`urn:moonrockz:xaml` SHALL have the collection type `ElementCollection` for an `ElementCollection` of
+dependency objects, and `schema` a conversion for a property of dependency objects. Both SHALL take the
+objects whose XAML type stands for the owner type of their dependency object, and fail for any other, as
+only the dependency object is kept and saving would change the type.
+
+#### Scenario: Children and content saved
+- **WHEN** a `Grid` whose content property is an `ElementCollection` gets a `Card` with a `Button` in code, and is saved and parsed
+- **THEN** the parsed `Grid` has the same types and local values, and each element is the logical child of its parent
+
+#### Scenario: Type that stands for no owner type
+- **WHEN** `SpecialButton` derives from `Button`, makes its objects with the owner type of `Button`, and is an item of an `ElementCollection`
+- **THEN** loading fails with an error that names `SpecialButton`, `Button` and the owner type
+
+#### Scenario: Item that is no element
+- **WHEN** an item of an `ElementCollection` is text or an object of a type that is not linked
+- **THEN** loading fails with an error that names the item and its source range
+
 ### Requirement: Linked object without a dependency object
 
 When the link of an object's runtime XAML type returns no dependency object, loading a
@@ -240,7 +259,7 @@ there is one, the member, and the value and its source range when available.
 
 #### Scenario: Load through a link that returns nothing
 - **WHEN** the link of `Button` returns no dependency object for a `Button` and `<Button Width="10"/>` is loaded
-- **THEN** loading fails with an error that names `Button`, `Width`, the value 10 and the source range of the attribute
+- **THEN** loading fails with an error that names `Button`, `Width`, the value 10 and its source range
 
 #### Scenario: Save through a link that returns nothing
 - **WHEN** `Width` is the only dependency-property member of `Button`, the link of `Button` returns no dependency object for a `Button`, and that `Button` is saved
@@ -253,7 +272,7 @@ there is one, the member, and the value and its source range when available.
 ### Requirement: Attached dependency-property members
 
 A registration SHALL be able to map a XAML attached member to an attached dependency property, with a
-`value_type` and conversions as for an instance member. The declaring type SHALL NOT need to be linked.
+`PropertyConversion` as for an instance member. The declaring type SHALL NOT need to be linked.
 Loading SHALL set the property on the dependency object of a receiving object of any linked type, as
 WPF does. A receiver that is not linked and a property from another registry SHALL be load errors
 naming the receiver's type, the member, the value and its source range.
@@ -276,7 +295,7 @@ naming the receiver's type, the member, the value and its source range.
 
 #### Scenario: Unlinked receiver
 - **WHEN** `<Grid><Label Grid.Row="1"/></Grid>` is loaded, where `Label` has no object function
-- **THEN** loading fails with an error that names `Label`, `Grid.Row`, the value 1 and the source range of the attribute
+- **THEN** loading fails with an error that names `Label`, `Grid.Row`, the value 1 and its source range
 
 #### Scenario: Property from another registry
 - **WHEN** `Grid.Row` maps to an attached property of an isolated registry and the `Button` dependency object belongs to the default registry
@@ -318,7 +337,7 @@ the member, the input value, its source range and the reason.
 
 #### Scenario: Boundary failure after a text conversion
 - **WHEN** `Level` has the value type `x:Int32` and maps to a dependency property of type `Byte`, and `<Meter Level="300"/>` is loaded
-- **THEN** the text converts to the Int32 300, and loading fails with an error that names `Level`, the value 300, the source range of the attribute and the failed conversion to the property type
+- **THEN** the text converts to the Int32 300, and loading fails with an error that names `Level`, the value 300, its source range and the failed conversion to the property type
 
 ### Requirement: Read-only dependency properties on load
 

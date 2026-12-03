@@ -196,7 +196,7 @@ test "raw values that are not text" {
   ])
   // An Int32 is not widened to a Double, and null is no value of a value type.
   expect_node_error(context, probe("Width", Int(5)), 2, [
-    "Width", "Int32", "Double",
+    "Width", "Int(5)", "Double",
   ])
   expect_node_error(context, probe("Width", Null), 2, [
     "Width", "null", "Double",

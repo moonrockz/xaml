@@ -93,6 +93,9 @@ foundation default (D5). Text is converted to `XamlValue` first by the member's 
   `optional()` makes null a value of any of them.
 - An attached mapping (D7) has the same conversion. Its getter reads `get_value` through the receiving object's link (D5; saving
   reads `local_values`, D6).
+- The should-serialize check of a mapping takes the dependency object and not the XAML object, so it needs no base view for a derived type.
+- Text of a value in an error of the object writer or reader is now `Double(10)` for a primitive, where it was "a value of x:Double". The
+  errors of this change have to name the value, and the other messages gain by it. The foundation's requirements do not change.
 
 Alternative: dependency properties store `XamlValue`. Rejected because object handles compare by
 identity unless each type supplies an equality, and because the dependency system must be usable
@@ -316,6 +319,10 @@ and a property from a registry other than the dependency object's (`PropertyInfo
 `DependencyObject::registry_id()`; `add-dependency-object` D2 and D13) are load errors that name the receiver's type, the member, the value
 and its source range.
 
+Instance mappings reach their dependency object in the same way, by the type name that the handle has, which base views keep. So a
+mapping is the same for every derived type and no base view adapts it. `build()` gives each mapping the table of links, and not the
+schema context, so that native and wasm can free the context.
+
 There is no target type (source check of 2026-12-02, replacing the optional `target_type`). System.Xaml takes one from the parameter of the
 accessor, but WPF's `WpfMemberInvoker.SetValue` calls `SetValue` for a member with a dependency property (`dl-wpf/WpfMemberInvoker.cs:20-29`)
 and never the accessor: `XamlReader.Parse` sets `Grid.Row` on an object that is no `UIElement` (checked with .NET 10). MAUI's
@@ -337,6 +344,14 @@ from 0 to 2 undoes the earlier `Maximum` assignment. A saved current value is
 applied with `set_value`, so it reloads as a local value.
 Properties that `save` leaves out (read-only scalars set through their key, inherited and default
 values) take their state from construction and loading, not from the saved graph.
+
+### D9. Elements in collections and properties (Call)
+
+A control author needs the children of a panel and the content of a control in almost each project, and both hold `DependencyObject`s, not
+XAML objects. So `schema` has the type `ElementCollection` in `urn:moonrockz:xaml` over `@dependency.ElementCollection`, with
+`element_collection_value` for the getter of a member, and `PropertyConversion::dependency_object(type)`. Both go back with `xaml_object`
+(D3). An object of a XAML type that does not stand for the owner type of its dependency object would come back as another type, so it is an
+error when it is added or set. WPF needs none of it, because an element is its own XAML object.
 
 ## Deliberate differences
 

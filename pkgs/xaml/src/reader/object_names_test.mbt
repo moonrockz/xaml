@@ -312,7 +312,7 @@ test "non-text name" {
   expect_unsaved(
     named_context(more=[tagged]),
     ui_element("Panel", [("Tag", shared), ("Child", shared)]),
-    ["Tagged.Id", "Int32", "must be a string"],
+    ["Tagged.Id", "Int(5)", "must be a string"],
   )
 }
 

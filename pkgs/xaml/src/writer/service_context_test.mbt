@@ -306,7 +306,7 @@ test "base URIs that are not accepted" {
     context,
     object(ui("Panel"), [base_member([Value(Int(1))])]),
     1,
-    ["xml:base", "Int32"],
+    ["xml:base", "Int(1)"],
   )
 }
 

@@ -39,6 +39,7 @@ fn event_definition(
     constructor_argument: None,
     event_adder: Some(adder),
     paired,
+    dependency: None,
   }
 }
 

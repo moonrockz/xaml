@@ -343,7 +343,7 @@ test "converter failures" {
   expect_unsaved(
     point_context(converter=wrong),
     probe("Origin", point(1.0, 2.0)),
-    ["Probe.Origin", "Int32"],
+    ["Probe.Origin", "Int(5)"],
   )
 }
 

@@ -76,6 +76,10 @@ pub let double_conversion : PropertyConversion[Double]
 
 pub let double_type : @nodes.XamlTypeName
 
+pub let element_collection_type : @nodes.XamlTypeName
+
+pub fn element_collection_value(@dependency-object.ElementCollection) -> @nodes.XamlValue
+
 pub fn enum_value(XamlEnumValue) -> @nodes.XamlValue
 
 pub fn error_message(Error) -> String
@@ -286,6 +290,7 @@ pub struct PropertyConversion[T] {
   nullable : Bool
   // private fields
 }
+pub fn PropertyConversion::dependency_object(@nodes.XamlTypeName) -> Self[@dependency-object.DependencyObject]
 pub fn[T] PropertyConversion::new(@nodes.XamlTypeName, (@nodes.XamlValue) -> T raise, (T) -> @nodes.XamlValue raise) -> Self[T]
 pub fn[T] PropertyConversion::object(@nodes.XamlTypeName, @nodes.ObjectKey[T]) -> Self[T]
 pub fn[T] PropertyConversion::optional(Self[T]) -> Self[T?]
@@ -315,6 +320,9 @@ pub(all) enum SchemaConflict {
   EnumeratorWithoutAdd(@nodes.XamlTypeName)
   MissingBaseView(@nodes.XamlTypeName, base~ : @nodes.XamlTypeName, operation~ : String)
   DuplicateDependencyOwner(@nodes.XamlTypeName)
+  MemberWithoutDependencyObject(@nodes.XamlTypeName, String)
+  AttachedMemberWithoutOwner(@nodes.XamlTypeName, String)
+  PropertyRegistryMismatch(@nodes.XamlTypeName, String, property~ : @dependency-object.RegistryId, owner~ : @dependency-object.RegistryId)
   InvalidDefaultValue(@nodes.XamlTypeName, String, input~ : String, message~ : String)
   DuplicateDirective(namespace_uri~ : String, name~ : String)
   UnknownBaseType(@nodes.XamlTypeName, base~ : @nodes.XamlTypeName)
@@ -475,6 +483,7 @@ pub struct XamlMember {
   visibility : SerializationVisibility
   depends_on : ReadOnlyArray[String]
   constructor_argument : String?
+  dependency_property : @dependency-object.PropertyInfo?
   allowed_locations : AllowedLocations
   item_type : @nodes.XamlTypeName?
   // private fields
@@ -590,8 +599,10 @@ pub struct XamlTypeDefinition {
   // private fields
 }
 pub fn XamlTypeDefinition::abstract_type(Self) -> Self
+pub fn[T] XamlTypeDefinition::add_attached_dependency_member(Self, String, @dependency-object.DependencyProperty[T], PropertyConversion[T], type_converter? : TypeConverter, value_serializer? : ValueSerializer, bracket_pairs? : ArrayView[(Char, Char)], should_serialize? : (@dependency-object.DependencyObject) -> Bool raise, visibility? : SerializationVisibility) -> Self
 pub fn XamlTypeDefinition::add_attached_member(Self, String, value_type? : @nodes.XamlTypeName, nullable? : Bool, setter? : (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise, getter? : (@nodes.XamlObject) -> @nodes.XamlValue raise, save_reader? : (@nodes.XamlObject) -> @nodes.XamlValue? raise, type_converter? : TypeConverter, value_serializer? : ValueSerializer, bracket_pairs? : ArrayView[(Char, Char)], default_value? : @nodes.XamlValue, should_serialize? : (@nodes.XamlObject) -> Bool raise, visibility? : SerializationVisibility) -> Self
 pub fn XamlTypeDefinition::add_constructor(Self, ArrayView[XamlParameter], (ReadOnlyArray[@nodes.XamlTypeName], ReadOnlyArray[@nodes.XamlValue]) -> @nodes.XamlValue raise) -> Self
+pub fn[T] XamlTypeDefinition::add_dependency_member(Self, String, @dependency-object.DependencyProperty[T], PropertyConversion[T], type_converter? : TypeConverter, value_serializer? : ValueSerializer, bracket_pairs? : ArrayView[(Char, Char)], should_serialize? : (@dependency-object.DependencyObject) -> Bool raise, visibility? : SerializationVisibility, depends_on? : ArrayView[String], constructor_argument? : String) -> Self
 pub fn XamlTypeDefinition::add_event_member(Self, String, adder~ : (XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise, attached? : Bool) -> Self
 pub fn XamlTypeDefinition::add_factory_method(Self, String, ArrayView[XamlParameter], (ReadOnlyArray[@nodes.XamlTypeName], ReadOnlyArray[@nodes.XamlValue]) -> @nodes.XamlValue raise) -> Self
 pub fn XamlTypeDefinition::add_member(Self, String, value_type? : @nodes.XamlTypeName, nullable? : Bool, setter? : (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise, getter? : (@nodes.XamlObject) -> @nodes.XamlValue raise, save_reader? : (@nodes.XamlObject) -> @nodes.XamlValue? raise, type_converter? : TypeConverter, value_serializer? : ValueSerializer, bracket_pairs? : ArrayView[(Char, Char)], default_value? : @nodes.XamlValue, should_serialize? : (@nodes.XamlObject) -> Bool raise, visibility? : SerializationVisibility, depends_on? : ArrayView[String], constructor_argument? : String) -> Self
@@ -676,6 +687,8 @@ pub type ParseFunction = (String) -> @nodes.XamlValue raise
 pub type SaveReader = (@nodes.XamlObject) -> @nodes.XamlValue? raise
 
 pub type ShouldSerialize = (@nodes.XamlObject) -> Bool raise
+
+pub type ShouldSerializeProperty = (@dependency-object.DependencyObject) -> Bool raise
 
 pub type ValueProvider = (@nodes.XamlObject, ServiceContext) -> @nodes.XamlValue raise
 

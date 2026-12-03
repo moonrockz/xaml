@@ -686,7 +686,7 @@ test "errors of a second run" {
   expect_load_error(
     context(() => Int(5)),
     text,
-    ["Name", "String", "Int32"],
+    ["Name", "String", "Int(5)"],
     "{local:Later",
   )
 }

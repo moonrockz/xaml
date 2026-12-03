@@ -79,15 +79,13 @@ pub fn member_text(name : @nodes.XamlMemberName) -> String {
 }
 
 ///|
-/// A value for an error message: text in quotes, and the type of every other value.
+/// A value for an error message: text in quotes, a primitive such as `Double(10)`, and the type of an object.
 pub fn value_text(value : @nodes.XamlValue) -> String {
   match value {
     String(text) => quoted(text)
     Null => "null"
-    _ =>
-      match @schema.value_type_name(value) {
-        Some(name) => "a value of \{name}"
-        None => "a list"
-      }
+    Object(handle) => "a value of \{handle.type_name()}"
+    List(_) => "a list"
+    _ => @debug.to_string(value)
   }
 }

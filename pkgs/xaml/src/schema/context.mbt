@@ -58,6 +58,17 @@ pub(all) enum SchemaConflict {
   )
   /// A type that names more than one owner type.
   DuplicateDependencyOwner(@nodes.XamlTypeName)
+  /// A member that is a dependency property, on a type whose objects have no dependency object.
+  MemberWithoutDependencyObject(@nodes.XamlTypeName, String)
+  /// An attached member that is a dependency property, on a type that names no owner type itself.
+  AttachedMemberWithoutOwner(@nodes.XamlTypeName, String)
+  /// A member whose dependency property is not in the registry of the owner type of its type.
+  PropertyRegistryMismatch(
+    @nodes.XamlTypeName,
+    String,
+    property~ : @dependency.RegistryId,
+    owner~ : @dependency.RegistryId
+  )
   /// A default value that does not convert to the member's value type, with the input and the
   /// converter's message.
   InvalidDefaultValue(
@@ -124,6 +135,12 @@ pub fn SchemaConflict::message(self : SchemaConflict) -> String {
       "type \{qualified(t)} has its own object key and inherits \{operation} from \{qualified(base)}, whose key no base view of it reaches"
     DuplicateDependencyOwner(t) =>
       "type \{qualified(t)} names more than one dependency owner type"
+    MemberWithoutDependencyObject(t, m) =>
+      "member \{m} of type \{qualified(t)} is a dependency property, and objects of the type have no dependency object"
+    AttachedMemberWithoutOwner(t, m) =>
+      "attached member \{t.name}.\{m} of type \{qualified(t)} is a dependency property, and the type names no dependency owner type"
+    PropertyRegistryMismatch(t, m, property~, owner~) =>
+      "member \{m} of type \{qualified(t)} is a dependency property of \{property}, and the owner type of the type is in \{owner}"
     SaveReaderWithoutGetter(t, m) =>
       "member \{m} of type \{qualified(t)} registers a save reader without a getter"
     EnumeratorWithoutAdd(t) =>
@@ -462,7 +479,8 @@ pub fn SchemaContextBuilder::build(
   let index : Map[TypeKey, TypeKey] = Map([])
   let arities : Map[(String, String), Array[Int32]] = Map([])
   let clr_scopes : Map[TypeKey, Array[String]] = Map([])
-  let all_definitions = builtin_types()
+  let dependency_types = DependencyTypes::new(index)
+  let all_definitions = builtin_types(dependency_types)
   all_definitions.append(self.types)
   for definition in all_definitions {
     guard definition_namespaces(definition, preferences, conflicts)
@@ -633,7 +651,6 @@ pub fn SchemaContextBuilder::build(
     }
   }
   let types : Map[TypeKey, XamlType] = Map([])
-  let dependency_types = DependencyTypes::new(index)
   // The types whose name-scope property is an attached member: the type, the member, its owner and
   // whether the type declares it.
   let scope_properties : Array[(TypeKey, String, @nodes.XamlTypeName, Bool)] = []
@@ -672,6 +689,7 @@ pub fn SchemaContextBuilder::build(
           visibility: entry.visibility,
           depends_on: ReadOnlyArray::from_array(entry.depends_on),
           constructor_argument: entry.constructor_argument,
+          dependency_property: None,
           allowed_locations: anywhere,
           item_type: None,
           save_reader: entry.save_reader,
@@ -679,6 +697,11 @@ pub fn SchemaContextBuilder::build(
           event_adder: entry.event_adder,
           paired_registration: entry.paired,
           paired: Ref(None),
+        }
+        let registered = match entry.dependency {
+          Some(dependency) =>
+            registered.with_dependency(dependency, dependency_types)
+          None => registered
         }
         match entry.kind {
           // Attached members are inherited with their declaring type (F13).
@@ -987,6 +1010,31 @@ pub fn SchemaContextBuilder::build(
     if definition.dependency_owners.length() > 1 {
       conflicts.push(DuplicateDependencyOwner(name))
     }
+    let dependency_owner = nearest(inherited, owner_of).map(found => found.0)
+    for entry in definition.members {
+      guard entry.dependency is Some({ property, .. }) else { continue }
+      let owner = if entry.kind is Attached {
+        if declared_dependency_owner is None {
+          conflicts.push(AttachedMemberWithoutOwner(name, entry.name))
+        }
+        declared_dependency_owner
+      } else {
+        if dependency_link is None {
+          conflicts.push(MemberWithoutDependencyObject(name, entry.name))
+        }
+        dependency_owner
+      }
+      if owner is Some(owner) && owner.registry_id() != property.registry_id() {
+        conflicts.push(
+          PropertyRegistryMismatch(
+            name,
+            entry.name,
+            property=property.registry_id(),
+            owner=owner.registry_id(),
+          ),
+        )
+      }
+    }
     let any_value_converter = if key == definition_key(object_type) {
       Some(value => dependency_types.any_value(value))
     } else {
@@ -1106,7 +1154,7 @@ pub fn SchemaContextBuilder::build(
       name_scope,
       is_abstract: definition.is_abstract,
       declared_dependency_owner,
-      dependency_owner: nearest(inherited, owner_of).map(found => found.0),
+      dependency_owner,
       dependency_link,
       any_value_converter,
     }

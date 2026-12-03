@@ -431,7 +431,7 @@ test "factory methods that fail" {
     construction_context([]),
     object(ui("Color"), [directive("FactoryMethod", [[Value(Int(1))]])]),
     2,
-    ["FactoryMethod", "Int32"],
+    ["FactoryMethod", "Int(1)"],
   )
 }
 

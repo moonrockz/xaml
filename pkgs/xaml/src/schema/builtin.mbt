@@ -579,7 +579,9 @@ fn object_list_of(target : @nodes.XamlObject) -> Array[@nodes.XamlValue] raise {
 let plain_object_key : @nodes.ObjectKey[Ref[Unit]] = @nodes.ObjectKey::new()
 
 ///|
-fn builtin_types() -> Array[XamlTypeDefinition] {
+fn builtin_types(
+  dependency_types : DependencyTypes,
+) -> Array[XamlTypeDefinition] {
   let ns = @nodes.xaml_language_namespace
   // The primitive value types construct their zero value, as .NET value types have a
   // zero-parameter constructor, so `<x:Int32></x:Int32>` needs no initialization text (2F22).
@@ -622,6 +624,7 @@ fn builtin_types() -> Array[XamlTypeDefinition] {
     )
     .item_enumerator(target => ReadOnlyArray::from_array(object_list_of(target))),
     name_scope_definition(),
+    element_collection_definition(dependency_types),
   ]
   types.append(builtin_extensions())
   // The primitives' built-in converters, and the built-in value serializer of `x:String`.
