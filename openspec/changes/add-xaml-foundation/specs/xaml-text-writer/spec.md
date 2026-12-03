@@ -577,8 +577,8 @@ another member or adder, or set a member twice, writing SHALL fail naming the me
 
 As `XamlXmlWriter` keeps one prefix map and one namespace map per element (Owner, 2026-12-01), a
 second declaration of a prefix on one element, a second prefix for one URI on one element, and a
-declaration that breaks Namespaces in XML 1.0 (`xml` or `xmlns` misuse, or an empty URI for a
-non-empty prefix) SHALL be errors. One URI under different prefixes on different elements SHALL be
+declaration of the prefix `xml` or one that breaks Namespaces in XML 1.0 (`xmlns` misuse, or an empty URI
+for a non-empty prefix) SHALL be errors. One URI under different prefixes on different elements SHALL be
 allowed.
 
 #### Scenario: Duplicate prefix

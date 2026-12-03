@@ -176,6 +176,15 @@ that is a recorded difference.
 - **WHEN** `<Button><Button.Content xmlns:y="urn:y"><y:Label/></Button.Content></Button>` is read
 - **THEN** the reader reports an error diagnostic whose range covers the `xmlns:y` attribute
 
+### Requirement: Declaration of the prefix xml
+
+A declaration of the prefix `xml` for its own namespace SHALL have no node and SHALL change nothing else on an
+object element, because the prefix is bound in every document.
+
+#### Scenario: Declared on the root
+- **WHEN** `<Button xmlns:xml="http://www.w3.org/XML/1998/namespace" xml:lang="en"/>` is read
+- **THEN** the node stream is that of `<Button xml:lang="en"/>`, and the text writer writes it
+
 ### Requirement: Property element placement and content targets
 
 Any attribute on a property element or directive element SHALL be an error, as SHALL a property element

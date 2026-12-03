@@ -201,6 +201,8 @@ reader gives nodes that keep their names, as System.Xaml does, and loading repor
 - A named argument without a value, as in `{local:Echo a, Count=}`, is an error.
 - A named argument with a prefix that is not declared is an error.
 - The bracket pairs of an argument apply to that argument only, not to the extensions in it.
+- `xmlns:xml="http://www.w3.org/XML/1998/namespace"`, which is allowed and changes nothing, has no node. System.Xaml
+  fails for it on the root, and gives a node for it on other elements that its writer rejects.
 - When a namespace is read as a newer one, and that one as another that does not resolve, the last one that
   resolves counts. System.Xaml takes the original namespace or fails, depending on what it read before.
 - An empty element tag means the same as a start tag and an end tag. System.Xaml rejects a selected

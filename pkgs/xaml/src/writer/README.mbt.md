@@ -169,8 +169,8 @@ document and reports the same error from every later call. These are errors in b
 - values other than text and null, because the writer does not convert values,
 - characters that XML does not allow, and surrogates without the other half of their pair,
 - names that are not XML names,
-- two namespace declarations on one element with the same prefix or the same URI, and declarations that break
-  Namespaces in XML 1.0,
+- two namespace declarations on one element with the same prefix or the same URI, a declaration of the prefix `xml`,
+  and declarations that break Namespaces in XML 1.0,
 - a name without a namespace on an element that declares a default namespace or has another name in the one in scope,
 - a member that is set twice, a second value in a member that holds one, and two texts in a row,
 - a get object in a member that is not a collection or dictionary,

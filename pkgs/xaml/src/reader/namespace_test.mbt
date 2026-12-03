@@ -449,3 +449,22 @@ test "unused declaration" {
     ),
   )
 }
+
+///|
+/// The prefix `xml` is bound in every document, so its declaration changes nothing.
+test "declarations of the prefix xml" {
+  let context = fixture_context()
+  let declared = " xmlns:xml=\"http://www.w3.org/XML/1998/namespace\""
+  for
+    text in [
+      "<Button xmlns=\"urn:ui\"?/>", "<Button xmlns=\"urn:ui\"? xml:lang=\"en\"/>",
+      "<Panel xmlns=\"urn:ui\"><Button? xml:space=\"preserve\"> a </Button></Panel>",
+      "<Paragraph xmlns=\"urn:ui\" xml:space=\"preserve\"> <LineBreak?/> </Paragraph>",
+      "<Paragraph xmlns=\"urn:ui\">a <Run?>b</Run> <Run?/></Paragraph>",
+    ] {
+    assert_eq(
+      document_tree(text.replace_all(old="?", new=declared), context),
+      document_tree(text.replace_all(old="?", new=""), context),
+    )
+  }
+}

@@ -59,6 +59,23 @@ test "a document after markup compatibility" {
 }
 
 ///|
+test "a document that declares the prefix xml" {
+  let context = fixture_context()
+  let nodes = read_text(
+    "<Button xmlns=\"urn:ui\" xmlns:xml=\"http://www.w3.org/XML/1998/namespace\" xml:lang=\"en\"/>",
+    context,
+  )
+  let text = write_all(nodes, context~)
+  inspect(
+    text,
+    content=(
+      #|<Button xmlns="urn:ui" xml:lang="en"/>
+    ),
+  )
+  assert_true(read_text(text, context) == nodes)
+}
+
+///|
 test "added preservation" {
   let context = fixture_context()
   let nodes = read_text(document("<Button Content=\"  OK\"/>"), context)

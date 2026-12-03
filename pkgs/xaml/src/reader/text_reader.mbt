@@ -370,6 +370,8 @@ fn XamlTextReader::start_object(
   let attributes = self
     .attributes_in_order(type_, start)
     .map(entry => (entry.0, entry.1, self.attribute_value(entry.1)))
+  // The prefix `xml` is bound in every document, and no writer can declare it.
+  let declarations = start.declarations.filter(d => d.prefix != "xml")
   if self.frames.last() is Some(parent) {
     let value : FirstValue = {
       type_name: type_.name,
@@ -384,7 +386,7 @@ fn XamlTextReader::start_object(
       ObjectTag({
         value,
         is_empty,
-        has_declarations: !start.declarations.is_empty(),
+        has_declarations: !declarations.is_empty(),
         trims: type_.trims(),
       }),
     )
@@ -392,7 +394,7 @@ fn XamlTextReader::start_object(
     let opening = parent.content.open_for_object(self.names.types, value)
     self.open_implicit(parent, opening, start.span)
   }
-  for declaration in start.declarations {
+  for declaration in declarations {
     self.emit(
       NamespaceDeclaration(
         prefix=declaration.prefix,

@@ -1883,6 +1883,13 @@ Difference 37 comes from the source check of task group 12, checked with .NET 10
 37. After initialization text has replaced a supplied root, services give the new object as the root. System.Xaml
     gives the old one when a service asked for the root before, and the new one otherwise (`ObjectWriterContext.RootInstance`).
 
+Difference 38 comes from the code review before the pull request (2026-12-02):
+
+38. The text reader gives no node for a declaration of the prefix `xml` for its own namespace, which Namespaces in XML 1.0
+    allows. `XamlXmlReader` throws for it on the root ("An item with the same key has already been added. Key: xml") and gives a
+    `NamespaceDeclaration` for it on another element, which `XamlXmlWriter` rejects ("The prefix 'xml' is reserved.", both checked
+    with .NET 10). With the node, a valid document would be read and not written.
+
 Decided by the tie-break rule, not differences: the name of a root that is a name scope in its own scope
 (MAUI and Avalonia, D15), no East Asian line-break rule and kept carriage
 returns (MAUI and Avalonia, D17), no widening when a member is set (MAUI and Avalonia, D16), text beside a trimming element that is trimmed also when the element
