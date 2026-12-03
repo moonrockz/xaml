@@ -7,12 +7,21 @@ priv enum Spelling {
   /// A name without a prefix that needs no namespace.
   Plain(String)
   /// A name in a namespace. `local_name` gives the name to write in a namespace, or `None` when the
-  /// name cannot be written in it. `namespaces` are those to declare, the first choice first.
+  /// name cannot be written in it.
   Qualified(
     local_name~ : (String) -> String?,
-    namespaces~ : ReadOnlyArray[String],
+    namespaces~ : UriChoices,
     needs_prefix~ : Bool
   )
+}
+
+///|
+/// The namespaces that a document can name something in.
+priv struct UriChoices {
+  /// Those to declare for it, the first choice first.
+  choices : ReadOnlyArray[String]
+  /// The choices and then the other ones.
+  all : Array[String]
 }
 
 ///|
@@ -125,7 +134,7 @@ fn Writing::is_other_element(
   name : String,
 ) -> Bool {
   name.contains(".") ||
-  self.names.context.directive(namespace_uri, name) is Some(_) ||
+  self.document.types.context.directive(namespace_uri, name) is Some(_) ||
   (name == "XData" && @syntax.is_language_namespace(namespace_uri))
 }
 
@@ -137,17 +146,58 @@ fn Writing::type_spelling(
 ) -> Spelling {
   Qualified(
     local_name=namespace_uri => self.type_name_in(type_, namespace_uri, place),
-    namespaces=type_namespaces(type_),
+    namespaces=self.type_namespaces(type_),
     needs_prefix=false,
   )
 }
 
 ///|
-fn type_namespaces(type_ : @syntax.NamedType) -> ReadOnlyArray[String] {
-  match type_.definition {
-    Some(definition) if !definition.namespaces.is_empty() =>
-      definition.namespaces
-    _ => [type_.name.namespace_uri]
+fn Writing::type_namespaces(
+  self : Writing,
+  type_ : @syntax.NamedType,
+) -> UriChoices {
+  if type_.definition is Some(definition) && !definition.namespaces.is_empty() {
+    return UriChoices::new(definition.namespaces)
+  }
+  let { namespace_uri, name, .. } = type_.name
+  let namespaces = UriChoices::new([namespace_uri])
+  let arity = type_.name.arity()
+  if arity > 0 {
+    // With an unknown type argument the type is unknown, but the registered type can be in more namespaces.
+    for name in [name, name + "Extension"] {
+      if self.document.types.context.lookup_type(namespace_uri, name, arity~)
+        is Some(open) {
+        namespaces.add(UriChoices::new(open.namespaces).all)
+      }
+    }
+  }
+  namespaces
+}
+
+///|
+/// `choices`, and the other URIs that documents can name one of them with: that of the other version of the XAML
+/// language, and `using:N` for `clr-namespace:N;assembly=A`.
+fn UriChoices::new(choices : ReadOnlyArray[String]) -> UriChoices {
+  let namespaces = { choices, all: choices.iter().collect(), }
+  for uri in choices {
+    if uri == @nodes.xaml_language_namespace {
+      namespaces.add([@schema.xaml_language_namespace_2009])
+    } else if uri == @schema.xaml_language_namespace_2009 {
+      namespaces.add([@nodes.xaml_language_namespace])
+    } else if uri.strip_prefix("clr-namespace:") is Some(name) &&
+      name.find(";") is Some(end) {
+      namespaces.add(["using:\{name[:end]}"])
+    }
+  }
+  namespaces
+}
+
+///|
+fn UriChoices::add(self : UriChoices, uris : Array[String]) -> Unit {
+  for uri in uris {
+    if !self.all.contains(uri) {
+      self.all.push(uri)
+    }
   }
 }
 
@@ -159,7 +209,7 @@ fn Writing::element_spelling(self : Writing, object : ObjectNode) -> Spelling {
   guard self.mode is RoundTrip &&
     self.lookup(spelling) is None &&
     spelling is Qualified(local_name~, namespaces~, ..) &&
-    namespaces.iter().find_first(uri => local_name(uri) is Some(_))
+    namespaces.choices.iter().find_first(uri => local_name(uri) is Some(_))
     is Some(namespace_uri) &&
     self.has_directive_in(object, namespace_uri) else {
     return spelling
@@ -177,6 +227,12 @@ fn Writing::has_directive_in(
   let is_language = @syntax.is_language_namespace(namespace_uri)
   if is_language && object.type_.name.arity() > 0 {
     return true
+  }
+  // Most documents have few of these namespaces, and an element in the content finds the declaration.
+  if !UriChoices::new([namespace_uri]).all
+    .iter()
+    .any(uri => self.directive_namespaces.contains(uri)) {
+    return false
   }
   let pending = [object]
   while pending.pop() is Some(object) {
@@ -226,9 +282,8 @@ fn Writing::fitting_spelling(self : Writing, object : ObjectNode) -> Spelling {
     .iter()
     .all(m => self.member_spelling(element, object, m, Attribute) is Some(_))
   }
-  let namespaces = type_namespaces(type_)
-  let fitting = namespaces.filter(fits)
-  if fitting.is_empty() && !self.is_declared(fits) {
+  let namespaces = self.type_namespaces(type_)
+  if !self.has_fitting(namespaces, fits) {
     return self.type_spelling(type_, Element)
   }
   Qualified(
@@ -239,7 +294,7 @@ fn Writing::fitting_spelling(self : Writing, object : ObjectNode) -> Spelling {
         None
       }
     },
-    namespaces=fitting,
+    namespaces~,
     needs_prefix=false,
   )
 }
@@ -287,7 +342,7 @@ fn Writing::member_spelling(
           .type_name_in(owner, uri, Owner)
           .map(_ => "\{owner.name.name}.\{name}")
         },
-        type_namespaces(owner),
+        self.type_namespaces(owner),
       )
     }
     Member(owner~, name~) =>
@@ -307,7 +362,7 @@ fn Writing::member_spelling(
             (trusts || reads_back("p", namespace_uri, name))
           },
           name,
-          type_namespaces(self.named(owner)),
+          self.type_namespaces(self.named(owner)),
           needs_prefix=false,
         )
         if spelling is Some(_) {
@@ -331,7 +386,7 @@ fn Writing::member_spelling(
           }
         },
         name,
-        [namespace_uri],
+        UriChoices::new([namespace_uri]),
         needs_prefix=!trusts,
       )
   }
@@ -358,7 +413,7 @@ fn Writing::tag_spelling(
             self.reads_as(element, object, target, uri, local_name)
           })
         },
-        type_namespaces(element),
+        self.type_namespaces(element),
       )
       match own {
         Some(_) => own
@@ -380,12 +435,12 @@ fn Writing::tag_spelling(
           } else {
             target.definition is Some(definition) &&
             definition.allowed_locations.element &&
-            self.names.context.directive(uri, name) is Some(found) &&
+            self.document.types.context.directive(uri, name) is Some(found) &&
             found.member_name() == target.name
           }
         },
         name,
-        [namespace_uri],
+        UriChoices::new([namespace_uri]),
         needs_prefix=false,
       )
   }
@@ -411,7 +466,7 @@ fn Writing::dotted_spelling(
         self.reads_as(element, object, target, uri, local_name)
       })
     },
-    type_namespaces(owner),
+    self.type_namespaces(owner),
   )
 }
 
@@ -471,10 +526,10 @@ fn Writing::qualified(
   self : Writing,
   fits : (String) -> Bool,
   local_name : String,
-  namespaces : ReadOnlyArray[String],
+  namespaces : UriChoices,
   needs_prefix~ : Bool,
 ) -> Spelling? {
-  if !namespaces.iter().any(fits) && !self.is_declared(fits) {
+  if !self.has_fitting(namespaces, fits) {
     return None
   }
   Some(
@@ -491,10 +546,10 @@ fn Writing::qualified(
 fn Writing::qualified_by(
   self : Writing,
   local_name : (String) -> String?,
-  namespaces : ReadOnlyArray[String],
+  namespaces : UriChoices,
 ) -> Spelling? {
   let fits = (uri : String) => local_name(uri) is Some(_)
-  if namespaces.iter().any(fits) || self.is_declared(fits) {
+  if self.has_fitting(namespaces, fits) {
     Some(Qualified(local_name~, namespaces~, needs_prefix=false))
   } else {
     None
@@ -502,9 +557,16 @@ fn Writing::qualified_by(
 }
 
 ///|
-/// Whether a namespace in scope fits.
-fn Writing::is_declared(self : Writing, fits : (String) -> Bool) -> Bool {
-  self.output.declared.iter().any(d => fits(d.namespace_uri))
+/// Whether one of the choices fits, or another of `namespaces` that is declared in scope.
+fn Writing::has_fitting(
+  self : Writing,
+  namespaces : UriChoices,
+  fits : (String) -> Bool,
+) -> Bool {
+  namespaces.choices.iter().any(fits) ||
+  namespaces.all
+  .iter()
+  .any(uri => self.output.namespaces.get(uri) is Some([_, ..]) && fits(uri))
 }
 
 ///|
@@ -518,21 +580,24 @@ fn Writing::lookup(self : Writing, spelling : Spelling) -> (String, Bool)? {
   }
   let output = self.output
   let mut found : (Int32, String)? = None
-  let mut best = 0
-  for place in output.declared.length()>..0 {
-    let { prefix, namespace_uri, depth, } = output.declared[place]
-    if found is Some((nearest, _)) && output.declared[nearest].depth != depth {
-      break
-    }
-    if (needs_prefix && prefix == "") ||
-      (self.mode is RoundTrip && output.is_shadowed(place)) {
+  // The choices come before the others, of which the last declaration is found.
+  let mut best = (-1, 0, -1)
+  for rank, namespace_uri in namespaces.all {
+    guard output.namespaces.get(namespace_uri) is Some(places) &&
+      places
+      .rev_iter()
+      .find_first(place => {
+        !(needs_prefix && output.declared[place].prefix == "") &&
+        !(self.mode is RoundTrip && output.is_shadowed(place))
+      })
+      is Some(place) else {
       continue
     }
-    guard local_name(namespace_uri) is Some(name) else { continue }
-    let rank = namespaces.search(namespace_uri).unwrap_or(namespaces.length())
-    if found is None || rank < best {
+    let { depth, .. } = output.declared[place]
+    let order = (depth, -Int32::min(rank, namespaces.choices.length()), place)
+    if order > best && local_name(namespace_uri) is Some(name) {
+      best = order
       found = Some((place, name))
-      best = rank
     }
   }
   guard found is Some((place, name)) else { None }
@@ -566,10 +631,9 @@ fn Writing::spell(
   guard spelling is Qualified(local_name~, namespaces~, needs_prefix~) else {
     ""
   }
-  for namespace_uri in namespaces {
+  for namespace_uri in namespaces.choices {
     guard local_name(namespace_uri) is Some(name) else { continue }
-    if output.tag is Some(tag) &&
-      tag.declarations.iter().any(d => d.1 == namespace_uri) {
+    if output.is_innermost(output.namespaces.get(namespace_uri)) {
       raise Unwritable(
         index,
         "\{label} needs a prefix for the namespace \{@syntax.quoted(namespace_uri)}, which its element declares without one",
@@ -578,7 +642,7 @@ fn Writing::spell(
     // Only a name without a prefix has no namespace.
     if namespace_uri == "" &&
       output.tag is Some(tag) &&
-      (tag.uses_default || tag.declarations.any(d => d.0 == "")) {
+      (tag.uses_default || output.is_innermost(output.places.get(""))) {
       raise Unwritable(
         index,
         "\{label} has no namespace, and its element needs a default namespace",
@@ -629,7 +693,7 @@ fn Writing::new_prefix(
   if namespace_uri == "" || (!needs_prefix && output.is_free("", namespace_uri)) {
     return ""
   }
-  match self.names.context.preferred_prefix(namespace_uri) {
+  match self.document.types.context.preferred_prefix(namespace_uri) {
     Some(preferred) if !needs_prefix || output.is_free(preferred, namespace_uri) =>
       output.free_prefix(preferred, namespace_uri)
     _ => output.free_prefix("p", namespace_uri)

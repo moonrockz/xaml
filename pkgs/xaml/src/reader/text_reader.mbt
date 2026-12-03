@@ -100,7 +100,7 @@ pub fn XamlTextReader::new(
   {
     xml,
     names: {
-      context: schema_context,
+      types: TypeLookup::new(schema_context),
       local_scope,
       namespace_of: prefix => xml.namespace_of(prefix),
     },
@@ -219,7 +219,10 @@ fn XamlTextReader::start_element(
   let name = start.name
   if name.is_dotted() {
     self.start_property_element(start, is_empty)
-  } else if self.names.context.directive(name.namespace_uri, name.local_name)
+  } else if self.names.types.context.directive(
+      name.namespace_uri,
+      name.local_name,
+    )
     is Some(directive) {
     self.start_directive_element(directive, start, is_empty)
   } else if name.local_name == "XData" &&
@@ -386,7 +389,7 @@ fn XamlTextReader::start_object(
       }),
     )
     parent.has_content = true
-    let opening = parent.content.open_for_object(self.names.context, value)
+    let opening = parent.content.open_for_object(self.names.types, value)
     self.open_implicit(parent, opening, start.span)
   }
   for declaration in start.declarations {
@@ -548,8 +551,8 @@ fn XamlTextReader::flush_text(
   next : NextTag,
 ) -> Unit {
   guard self.text.take() is Some((text, span)) && text != "" else { return }
-  let context = self.names.context
-  guard frame.content.text(context, text, next) is Some(content) else {
+  let types = self.names.types
+  guard frame.content.text(types, text, next) is Some(content) else {
     // `XamlScanner` reports preserved white space, so the element is not empty.
     if frame.content.preserves_space {
       frame.has_content = true
@@ -557,7 +560,7 @@ fn XamlTextReader::flush_text(
     return
   }
   frame.has_content = true
-  let opening = frame.content.open_for_text(context, next)
+  let opening = frame.content.open_for_text(types, next)
   self.open_implicit(frame, opening, span)
   self.emit(Value(String(content)), span)
   if opening is OpensInitialization {

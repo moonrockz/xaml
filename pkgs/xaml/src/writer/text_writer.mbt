@@ -34,13 +34,14 @@ pub fn XamlTextWriter::new(
   mode~ : WriterMode = RoundTrip,
   indent~ : Bool = false,
 ) -> XamlTextWriter {
+  let types = TypeLookup::new(schema_context)
   {
     mode,
     indent,
     validator: @nodes.NodeStreamValidator::new(member_rule=name => {
-      schema_context.member_rule(name)
+      types.member_rule(name)
     }),
-    document: Document::new(schema_context),
+    document: Document::new(types),
     span: None,
     error: None,
     text: None,

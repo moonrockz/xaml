@@ -78,9 +78,9 @@ pub fn Content::close_member(Self) -> Unit
 pub fn Content::end_object(Self, trims~ : Bool) -> Unit
 pub fn Content::new(NamedType, forced_constructor~ : Bool, preserves_space~ : Bool) -> Self
 pub fn Content::open_element(Self, NamedMember) -> Unit
-pub fn Content::open_for_object(Self, @schema.SchemaContext, FirstValue) -> Opening
-pub fn Content::open_for_text(Self, @schema.SchemaContext, NextTag) -> Opening
-pub fn Content::text(Self, @schema.SchemaContext, String, NextTag) -> String?
+pub fn Content::open_for_object(Self, TypeLookup, FirstValue) -> Opening
+pub fn Content::open_for_text(Self, TypeLookup, NextTag) -> Opening
+pub fn Content::text(Self, TypeLookup, String, NextTag) -> String?
 
 pub(all) struct FirstValue {
   type_name : @nodes.XamlTypeName
@@ -92,7 +92,7 @@ pub(all) struct NamedMember {
   name : @nodes.XamlMemberName
   definition : @schema.XamlMember?
 }
-pub fn NamedMember::holds_space(Self, @schema.SchemaContext) -> Bool
+pub fn NamedMember::holds_space(Self, TypeLookup) -> Bool
 pub fn NamedMember::label(Self) -> String
 
 pub(all) struct NamedType {
@@ -102,14 +102,14 @@ pub(all) struct NamedType {
 }
 pub fn NamedType::attribute_group(Self, NamedMember) -> AttributeGroup
 pub fn NamedType::bracket_pairs(Self, String) -> ReadOnlyArray[(Char, Char)]
-pub fn NamedType::holds_space(Self, @schema.SchemaContext) -> Bool
+pub fn NamedType::holds_space(Self, TypeLookup) -> Bool
 pub fn NamedType::is_forced_by(Self, NamedMember) -> Bool
 pub fn NamedType::needs_initialization(Self) -> Bool
 pub fn NamedType::parameter_pairs(Self) -> Array[ReadOnlyArray[(Char, Char)]]
 pub fn NamedType::trims(Self) -> Bool
 
 pub(all) struct Names {
-  context : @schema.SchemaContext
+  types : TypeLookup
   local_scope : String?
   namespace_of : (String) -> String?
 }

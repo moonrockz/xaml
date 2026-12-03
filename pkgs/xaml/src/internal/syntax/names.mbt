@@ -36,7 +36,7 @@ pub fn NamedMember::label(self : NamedMember) -> String {
 ///|
 /// The names of one document.
 pub(all) struct Names {
-  context : @schema.SchemaContext
+  types : TypeLookup
   /// The scope of `clr-namespace:` URIs without an assembly.
   local_scope : String?
   /// The namespace of a prefix in the current scope, or `None` when it is not declared. The prefix `""`
@@ -94,9 +94,13 @@ pub fn Names::type_of(
   let namespace_uri = self.normalized(namespace_uri, span)
   let arity = type_arguments.length()
   let found = try {
-    match self.context.lookup_type_in(namespace_uri, name, arity~) {
+    match self.types.context.lookup_type_in(namespace_uri, name, arity~) {
       None =>
-        self.context.lookup_type_in(namespace_uri, name + "Extension", arity~)
+        self.types.context.lookup_type_in(
+          namespace_uri,
+          name + "Extension",
+          arity~,
+        )
       found => found
     }
   } catch {
@@ -120,7 +124,7 @@ pub fn Names::registered_type(
   let identity = self.identity(name, { start, end: start, }) catch {
     _ => return None
   }
-  self.context.get_type(identity).map(found => found.name)
+  self.types.get_type(identity).map(found => found.name)
 }
 
 ///|
@@ -153,7 +157,7 @@ pub fn Names::type_in_braces_of(
   span : @nodes.SourceSpan,
 ) -> NamedType raise ReadError {
   let namespace_uri = self.normalized(namespace_uri, span)
-  let found = self.context.lookup_type_in_braces(
+  let found = self.types.context.lookup_type_in_braces(
     namespace_uri,
     name,
     arity=type_arguments.length(),
@@ -189,7 +193,7 @@ fn Names::closed(
     identity.name,
     type_arguments~,
   )
-  match self.context.get_type(type_name) {
+  match self.types.get_type(type_name) {
     None =>
       // A generic type with an unknown type argument is unknown, so its name stays as written.
       {
@@ -384,7 +388,7 @@ fn Names::simple_member(
   let directive = if name.prefix == "" {
     None
   } else {
-    self.context.directive(namespace_uri, local_name)
+    self.types.context.directive(namespace_uri, local_name)
   }
   let unknown : @nodes.XamlMemberName = match directive {
     Some(found) if found.allowed_locations.attribute =>
@@ -433,7 +437,7 @@ pub fn Names::dotted_member(
   let owner = self.type_of(namespace_uri, owner_name, [], name.span)
   // Every object is an `x:Object`, an object of an unknown type too.
   let is_owner = owner.name == @schema.object_type ||
-    self.context.is_assignable(target.name, owner.name)
+    self.types.context.is_assignable(target.name, owner.name)
   let found = if is_owner {
     own_or_attachable(owner, member_name)
   } else {

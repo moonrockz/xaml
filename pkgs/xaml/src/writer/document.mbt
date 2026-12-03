@@ -9,13 +9,17 @@ priv suberror Unwritable {
 
 ///|
 priv struct Document {
-  context : @schema.SchemaContext
+  types : @syntax.TypeLookup
   nodes : Array[(@nodes.XamlNode, @nodes.SourceSpan?)]
   objects : Array[ObjectNode]
   /// The objects that are open, the innermost last.
   open : Array[Int32]
   /// The prefixes and URIs that are declared before the next start object.
   declarations : Array[(String, String)]
+  /// The prefixes in `declarations`.
+  mut prefixes : Map[String, Unit]
+  /// The prefix of each namespace in `declarations`.
+  mut prefix_of : Map[String, String]
 }
 
 ///|
@@ -58,8 +62,16 @@ priv enum Item {
 }
 
 ///|
-fn Document::new(context : @schema.SchemaContext) -> Document {
-  { context, nodes: [], objects: [], open: [], declarations: [], }
+fn Document::new(types : @syntax.TypeLookup) -> Document {
+  {
+    types,
+    nodes: [],
+    objects: [],
+    open: [],
+    declarations: [],
+    prefixes: Map([]),
+    prefix_of: Map([]),
+  }
 }
 
 ///|
@@ -102,7 +114,7 @@ fn Document::add(
     GetObject => self.add_got_object(index)
     StartMember(name) => {
       check_member_name(name, index)
-      let definition = self.context.resolve_member(name)
+      let definition = self.types.resolve_member(name)
       let name = definition.map(t => t.member_name()).unwrap_or(name)
       if self.open.last() is Some(object) {
         self.objects[object].members.push({
@@ -157,7 +169,11 @@ fn Document::add_object(
     declarations: self.declarations.copy(),
     members: [],
   })
-  self.declarations.clear()
+  if !self.declarations.is_empty() {
+    self.declarations.clear()
+    self.prefixes = Map([])
+    self.prefix_of = Map([])
+  }
   self.open.push(id)
 }
 
@@ -169,7 +185,7 @@ fn Document::add_got_object(
   guard self.open_member() is Some(target) else { return }
   let definition = target.target.definition
   let value_type = definition.bind(t => t.value_type)
-  let collection = value_type.bind(t => self.context.get_type(t))
+  let collection = value_type.bind(t => self.types.get_type(t))
   guard definition is Some(found) &&
     (
       found.is_collection_directive() ||
@@ -204,14 +220,13 @@ fn Document::add_declaration(
     Some("the prefix \"xml\" cannot be declared")
   } else if @syntax.declaration_problem(prefix, namespace_uri) is Some(problem) {
     Some(problem)
-  } else if self.declarations.iter().any(d => d.0 == prefix) {
+  } else if self.prefixes.contains(prefix) {
     Some(
       "the element already has a declaration of the prefix \{@syntax.quoted(prefix)}",
     )
-  } else if self.declarations.iter().find_first(d => d.1 == namespace_uri)
-    is Some(other) {
+  } else if self.prefix_of.get(namespace_uri) is Some(other) {
     Some(
-      "the namespace \{@syntax.quoted(namespace_uri)} already has the prefix \{@syntax.quoted(other.0)} on the element",
+      "the namespace \{@syntax.quoted(namespace_uri)} already has the prefix \{@syntax.quoted(other)} on the element",
     )
   } else {
     text_problem(namespace_uri)
@@ -220,6 +235,8 @@ fn Document::add_declaration(
     raise Unwritable(index, problem)
   }
   self.declarations.push((prefix, namespace_uri))
+  self.prefixes.set(prefix, ())
+  self.prefix_of.set(namespace_uri, prefix)
 }
 
 ///|
@@ -228,7 +245,7 @@ fn Document::named_type(
   self : Document,
   name : @nodes.XamlTypeName,
 ) -> @syntax.NamedType {
-  let definition = self.context.get_type(name)
+  let definition = self.types.get_type(name)
   let name = definition.map(t => t.name).unwrap_or(name)
   { name, definition, namespace_uri: name.namespace_uri, }
 }

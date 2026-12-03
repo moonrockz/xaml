@@ -92,6 +92,8 @@ priv struct Trial {
   accepts_changes : Bool
   /// Whether white space is preserved around the element.
   outer_space : Bool
+  /// The space setting of the object itself: whether it is `preserve`. `None` when it has none.
+  own_space : Bool?
   /// Whether the content property gets a property element.
   mut tags_content : Bool
 }
@@ -158,6 +160,7 @@ fn Writing::trial(
     }),
     accepts_changes: false,
     outer_space,
+    own_space: own_space(object),
     tags_content: false,
   }
 }
@@ -231,8 +234,13 @@ fn Trial::needs_attribute(self : Trial, position : Int32) -> Bool {
       self.writing.braces[child] != NoBraces &&
       !self.writing.keeps_nodes[child] => true
     _ =>
+      // Nothing around a property element changes how its values are read.
       !self.is_content(m) &&
-      self.writing.tag_spelling(self.element, self.object, m) is None
+      (try self.read_back([], [position], needs_space=false) catch {
+        _ => true
+      } noraise {
+        _ => false
+      })
   }
 }
 
@@ -252,7 +260,7 @@ fn is_content_member(element : @syntax.NamedType, m : MemberNode) -> Bool {
 ///|
 /// Whether a string can be assigned to the member, so that `XamlXmlWriter` writes it as content.
 fn Writing::takes_text(self : Writing, definition : @schema.XamlMember) -> Bool {
-  self.names.context.is_assignable(
+  self.document.types.context.is_assignable(
     @schema.string_type,
     definition.value_type.unwrap_or(@schema.object_type),
   )
@@ -364,6 +372,12 @@ fn Trial::place(self : Trial) -> Layout raise Misfit {
         } else {
           // The elements before the member or after it can be the reason.
           attributes = last + 1
+          while last > body_start &&
+                attributes < attributes_end &&
+                self.is_neutral(attributes - 1) &&
+                self.is_neutral(attributes) {
+            attributes += 1
+          }
           if attributes > attributes_end {
             raise misfit
           }
@@ -386,6 +400,18 @@ fn Trial::place(self : Trial) -> Layout raise Misfit {
     }
     return layout
   }
+}
+
+///|
+/// Whether the members after the one at `position` are read in the same way when it is an attribute and when it is an
+/// element, if there is an element between them.
+fn Trial::is_neutral(self : Trial, position : Int32) -> Bool {
+  let m = self.at(position)
+  !is_implicit(m.target) &&
+  !is_construction(m) &&
+  !is_key(m) &&
+  !self.is_content(m) &&
+  self.element.is_forced_by(m.target) == (m.target.name is Member(..))
 }
 
 ///|
@@ -505,8 +531,7 @@ fn Trial::read_back(
       }
     }
   }
-  let own_space = own_space(self.object)
-  let preserves_space = own_space.unwrap_or(self.outer_space)
+  let preserves_space = self.own_space.unwrap_or(self.outer_space)
   let content = @syntax.Content::new(
     self.element,
     forced_constructor=attributes
@@ -518,8 +543,8 @@ fn Trial::read_back(
   let reading = {
     trial: self,
     content,
-    can_add_space: own_space is None && !preserves_space,
-    adds_space: needs_space && own_space is None,
+    can_add_space: self.own_space is None && !preserves_space,
+    adds_space: needs_space && self.own_space is None,
     attributes,
   }
   let mut keeps_end_tag = false
@@ -623,7 +648,7 @@ fn Trial::opens_content(
   guard self.writing.document.items(m) is ([item, ..], got) else {
     return false
   }
-  let context = self.writing.names.context
+  let types = self.writing.document.types
   let is_got = got is Some(_)
   let opening = (has_key : Bool) => {
     let content = @syntax.Content::new(
@@ -641,10 +666,10 @@ fn Trial::opens_content(
           ) else {
           return @syntax.Opening::InOpenMember
         }
-        content.open_for_text(context, EndTag)
+        content.open_for_text(types, EndTag)
       }
       Object(child) =>
-        content.open_for_object(context, self.first_value(child, has_key))
+        content.open_for_object(types, self.first_value(child, has_key))
     }
   }
   [true, false]
@@ -790,7 +815,7 @@ fn ReadingBack::read_text(
   next : AfterItem,
   is_expected : (@syntax.Opening) -> Bool,
 ) -> Bool raise Misfit {
-  let context = self.trial.writing.names.context
+  let types = self.trial.writing.document.types
   if text == "" {
     raise NeedsAttribute(
       position,
@@ -801,16 +826,16 @@ fn ReadingBack::read_text(
   // What the reader gives for the text before an object depends on the element of that object.
   let read = (tag : @syntax.NextTag) => {
     let preserving = { ..self.content, preserves_space: true, }
-    let space = if self.content.text(context, text, tag) == Some(text) {
+    let space = if self.content.text(types, text, tag) == Some(text) {
       false
     } else if self.can_add_space &&
-      preserving.text(context, text, tag) == Some(text) {
+      preserving.text(types, text, tag) == Some(text) {
       true
     } else {
       return None
     }
     let content = { ..self.content, open: self.content.open, }
-    if is_expected(content.open_for_text(context, tag)) {
+    if is_expected(content.open_for_text(types, tag)) {
       Some((space, true))
     } else {
       Some((space, false))
@@ -863,7 +888,7 @@ fn ReadingBack::read_text(
   if space {
     self.adds_space = true
   }
-  let opening = self.content.open_for_text(context, tag)
+  let opening = self.content.open_for_text(types, tag)
   if !(opening is OpensInitialization) && self.content.open is Content {
     self.content.close_member()
   }
@@ -880,7 +905,7 @@ fn ReadingBack::read_object(
 ) -> Bool raise Misfit {
   let trial = self.trial
   let writing = trial.writing
-  let context = writing.names.context
+  let types = writing.document.types
   let object = writing.document.objects[child]
   if object.kind is Got {
     return true
@@ -898,7 +923,7 @@ fn ReadingBack::read_object(
   let is_good = (has_key : Bool) => {
     let content = { ..self.content, open: self.content.open, }
     is_expected(
-      content.open_for_object(context, trial.first_value(child, has_key)),
+      content.open_for_object(types, trial.first_value(child, has_key)),
     )
   }
   // The text before the object can already need its key in one form.
@@ -909,7 +934,7 @@ fn ReadingBack::read_object(
     demand.key = Some(has_key)
   }
   let opening = self.content.open_for_object(
-    context,
+    types,
     trial.first_value(child, has_key),
   )
   self.content.end_object(trims=object.type_.trims())

@@ -66,7 +66,7 @@ fn XamlObjectWriter::names(
 ) -> @syntax.Names {
   let namespaces = object.namespaces
   {
-    context: self.types.context,
+    types: self.types,
     local_scope: self.settings.local_scope,
     namespace_of: prefix => namespaces.get(prefix),
   }

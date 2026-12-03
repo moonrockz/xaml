@@ -188,3 +188,91 @@ test "many members" {
   let nodes = read_text(document(text), context)
   assert_true(write_all(nodes, context~) == document(text), msg="other text")
 }
+
+///|
+/// The streams hold `many` namespaces, so a search through them for each name takes minutes.
+test "many namespaces" {
+  let many = 5000
+  let context = fixture_context()
+  let panel = ui("Panel")
+  let node = (number : Int32) => {
+    @nodes.XamlTypeName::new("urn:n\{number}", "Node")
+  }
+  let children = object(panel, [
+    prop(panel, "Children", [got(Array::makei(many, i => object(node(i), [])))]),
+  ])
+  let declared = [
+    ..Array::makei(many, i => declare_ns("n\{i}", "urn:n\{i}")),
+    ..children,
+  ]
+  let chain : Array[@nodes.XamlNode] = []
+  for number in 0..<many {
+    chain.push(StartObject(node(number)))
+    chain.push(StartMember(Member(owner=node(number), name="Next")))
+  }
+  chain.push(Value(String("a")))
+  for _ in 0..<many {
+    chain.push(EndMember)
+    chain.push(EndObject)
+  }
+  for nodes in [children, declared, chain] {
+    for mode in [@writer.RoundTrip, SystemXaml] {
+      let output = write_all(nodes, context~, mode~)
+      let found = read_text(output, context, max_depth=many + 10)
+      assert_true(
+        comparable(found, context) == comparable(nodes, context),
+        msg="other nodes",
+      )
+    }
+  }
+}
+
+///|
+/// Each text needs an attribute, and the object before it would be an element.
+test "many members with white space" {
+  let members = StringBuilder()
+  for number in 0..<5000 {
+    members.write_string(" Q\{number}=\"{Label}\" P\{number}=\" a \"")
+  }
+  let source = document("<Panel xml:space=\"default\"\{members.to_string()}/>")
+  let context = fixture_context()
+  let nodes = read_text(source, context)
+  assert_true(write_all(nodes, context~) == source, msg="other text")
+  // No attribute before the text helps it.
+  let list = local_type("InlineList")
+  let nodes = object(
+    list,
+    [
+      ..Array::makei(5000, i => attached(ui("Dock"), "Q\{i}", [label])),
+      directive("_Items", [text("   ")]),
+    ],
+  )
+  expect_failure(
+    [..standard, ..nodes],
+    standard.length() + nodes.length() - 3,
+    ["white space"],
+    context~,
+  )
+}
+
+///|
+test "many members of a generic type" {
+  let many = 2000
+  let bag = with_members(
+    plain_type(local_type("Bag"), parameters=["T"]),
+    Array::makei(many, i => ("M\{i}", @schema.object_type)),
+  )
+  let context = fixture_context(more=[bag])
+  let name = local_type("Bag", type_arguments=[@schema.string_type])
+  let nodes = [
+    ..standard,
+    ..object(name, Array::makei(many, i => prop(name, "M\{i}", [text("v")]))),
+  ]
+  for mode in [@writer.RoundTrip, SystemXaml] {
+    let output = write_all(nodes, context~, mode~)
+    assert_true(read_text(output, context)[3:] == nodes[3:], msg="other nodes")
+  }
+  let dotted = Array::makei(many, i => " local:Bag.M\{i}=\"v\"").join("")
+  let text = document("<local:Bag x:TypeArguments=\"x:String\"\{dotted}/>")
+  assert_true(read_text(text, context)[3:] == nodes[3:], msg="other nodes")
+}

@@ -12,10 +12,16 @@ priv struct XmlOutput {
   declared : Array[Declaration]
   /// The places in `declared` of each prefix.
   places : Map[String, Array[Int32]]
+  /// The places in `declared` of each namespace.
+  namespaces : Map[String, Array[Int32]]
   /// The length of `declared` before each open element.
   scopes : Array[Int32]
   /// The namespace of each prefix in the document. `None` for a prefix with more than one.
   history : Map[String, String?]
+  /// The prefixes that the document had for each namespace before any other one.
+  first_prefixes : Map[String, Array[String]]
+  /// For each base, a number below which the document has all numbered prefixes.
+  numbers : Map[String, Int32]
 }
 
 ///|
@@ -43,8 +49,11 @@ fn XmlOutput::new() -> XmlOutput {
     open: [],
     declared: [],
     places: Map([]),
+    namespaces: Map([]),
     scopes: [],
     history: Map([]),
+    first_prefixes: Map([]),
+    numbers: Map([]),
   }
   output.bring_into_scope("xml", @schema.xml_namespace)
   // An unprefixed element without a default namespace has no namespace.
@@ -90,6 +99,9 @@ fn XmlOutput::end_element(
   let scope = self.scopes.pop().unwrap_or(0)
   while self.declared.length() > scope && self.declared.pop() is Some(entry) {
     if self.places.get(entry.prefix) is Some(places) {
+      ignore(places.pop())
+    }
+    if self.namespaces.get(entry.namespace_uri) is Some(places) {
       ignore(places.pop())
     }
   }
@@ -190,7 +202,9 @@ fn XmlOutput::bring_into_scope(
   prefix : String,
   namespace_uri : String,
 ) -> Unit {
-  self.places.get_or_init(prefix, () => []).push(self.declared.length())
+  let place = self.declared.length()
+  self.places.get_or_init(prefix, () => []).push(place)
+  self.namespaces.get_or_init(namespace_uri, () => []).push(place)
   self.declared.push({ prefix, namespace_uri, depth: self.scopes.length(), })
 }
 
@@ -201,11 +215,15 @@ fn XmlOutput::use_prefix(
   prefix : String,
   namespace_uri : String,
 ) -> Unit {
-  let only = match self.history.get(prefix) {
-    Some(earlier) if earlier != Some(namespace_uri) => None
-    _ => Some(namespace_uri)
+  match self.history.get(prefix) {
+    None => {
+      self.history.set(prefix, Some(namespace_uri))
+      self.first_prefixes.get_or_init(namespace_uri, () => []).push(prefix)
+    }
+    Some(earlier) if earlier != Some(namespace_uri) =>
+      self.history.set(prefix, None)
+    Some(_) => ()
   }
-  self.history.set(prefix, only)
 }
 
 ///|
@@ -227,13 +245,43 @@ fn XmlOutput::free_prefix(
   base : String,
   namespace_uri : String,
 ) -> String {
-  let mut prefix = base
-  let mut number = 0
-  while !self.is_free(prefix, namespace_uri) {
+  let mut number = self.numbers.get(base).unwrap_or(0)
+  while self.history.contains(numbered(base, number)) {
     number += 1
-    prefix = "\{base}\{number}"
   }
-  prefix
+  self.numbers.set(base, number)
+  for prefix in self.first_prefixes.get(namespace_uri).unwrap_or([]) {
+    if self.is_free(prefix, namespace_uri) &&
+      number_after(prefix, base) is Some(earlier) &&
+      earlier < number {
+      number = earlier
+    }
+  }
+  numbered(base, number)
+}
+
+///|
+fn numbered(base : String, number : Int32) -> String {
+  if number == 0 {
+    base
+  } else {
+    "\{base}\{number}"
+  }
+}
+
+///|
+/// The number for which `numbered` gives `prefix`.
+fn number_after(prefix : String, base : String) -> Int32? {
+  guard prefix.strip_prefix(base) is Some(digits) else { return None }
+  if digits.has_prefix("0") || digits.length() > 9 {
+    return None
+  }
+  let mut number = 0
+  for digit in digits {
+    guard digit is ('0'..<='9') else { return None }
+    number = number * 10 + (digit.to_int() - '0'.to_int())
+  }
+  Some(number)
 }
 
 ///|
@@ -241,6 +289,14 @@ fn XmlOutput::free_prefix(
 fn XmlOutput::is_shadowed(self : XmlOutput, place : Int32) -> Bool {
   self.places.get(self.declared[place].prefix).bind(places => places.last()) !=
   Some(place)
+}
+
+///|
+/// Whether one of `places` is a declaration on the innermost element.
+fn XmlOutput::is_innermost(self : XmlOutput, places : Array[Int32]?) -> Bool {
+  places is Some([.., last]) &&
+  self.scopes.last() is Some(scope) &&
+  last >= scope
 }
 
 ///|

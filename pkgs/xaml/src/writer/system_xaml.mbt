@@ -232,7 +232,7 @@ fn Writing::is_in_significant_collection(
     return true
   }
   guard definition.value_type is Some(value_type) else { return false }
-  is_significant(self.document.context.get_type(value_type))
+  is_significant(self.document.types.get_type(value_type))
 }
 
 ///|

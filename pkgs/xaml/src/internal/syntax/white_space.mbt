@@ -33,11 +33,11 @@ fn NextTag::visible_object(self : NextTag) -> NextObject? {
 /// `text`, the text before `next`, as content. `None` when it is white space that is not content.
 pub fn Content::text(
   self : Content,
-  context : @schema.SchemaContext,
+  types : TypeLookup,
   text : String,
   next : NextTag,
 ) -> String? {
-  if is_space(text) && !self.keeps_space(context, next) {
+  if is_space(text) && !self.keeps_space(types, next) {
     return None
   }
   if self.preserves_space {
@@ -63,7 +63,7 @@ pub fn Content::text(
 /// Whether white space alone before `next` is content.
 fn Content::keeps_space(
   self : Content,
-  context : @schema.SchemaContext,
+  types : TypeLookup,
   next : NextTag,
 ) -> Bool {
   let definition = self.type_.definition
@@ -75,7 +75,7 @@ fn Content::keeps_space(
     UnknownContent => return true
     Items => return own_type_is_significant
     ContentItems | Content =>
-      return content_member.map(t => holds_significant_space(context, t)) ==
+      return content_member.map(t => holds_significant_space(types, t)) ==
         Some(true)
     ExplicitItems(target) | Explicit(target) => {
       guard target.definition is Some(found) &&
@@ -83,7 +83,7 @@ fn Content::keeps_space(
         return true
       }
       if self.open is ExplicitItems(_) {
-        return holds_significant_space(context, found)
+        return holds_significant_space(types, found)
       }
       if found.is_collection_directive() {
         return target.name == items_directive && own_type_is_significant
@@ -98,7 +98,7 @@ fn Content::keeps_space(
       !next.is_empty &&
       (match (open_member, content_member) {
         (Some(target), _) | (None, Some(target)) =>
-          holds_significant_space(context, target)
+          holds_significant_space(types, target)
         (None, None) => own_type_is_significant
       })
     EndTag if self.preserves_space =>
@@ -106,7 +106,7 @@ fn Content::keeps_space(
         self.previous_trims is None
       } else if content_member is Some(target) {
         target.value_type == Some(@schema.string_type) ||
-        holds_significant_space(context, target)
+        holds_significant_space(types, target)
       } else {
         !self.forced_constructor &&
         definition is Some(t) &&
@@ -120,11 +120,11 @@ fn Content::keeps_space(
 /// Whether the type of `target` is a collection in which white space is significant. System.Xaml takes
 /// each unknown type for one (`TypeReflector.UnknownReflector`).
 fn holds_significant_space(
-  context : @schema.SchemaContext,
+  types : TypeLookup,
   target : @schema.XamlMember,
 ) -> Bool {
   guard target.value_type is Some(value_type) else { return false }
-  match context.get_type(value_type) {
+  match types.get_type(value_type) {
     Some(found) => found.is_whitespace_significant_collection()
     None => true
   }
@@ -133,28 +133,22 @@ fn holds_significant_space(
 ///|
 /// Whether white space between the elements in an element of this type can be content. An unknown type
 /// always gives true.
-pub fn NamedType::holds_space(
-  self : NamedType,
-  context : @schema.SchemaContext,
-) -> Bool {
+pub fn NamedType::holds_space(self : NamedType, types : TypeLookup) -> Bool {
   guard self.definition is Some(definition) else { return true }
   definition.is_whitespace_significant_collection() ||
   (
     definition.content_member() is Some(target) &&
-    holds_significant_space(context, target)
+    holds_significant_space(types, target)
   )
 }
 
 ///|
 /// Whether white space between the elements in the property element of this member can be content.
-pub fn NamedMember::holds_space(
-  self : NamedMember,
-  context : @schema.SchemaContext,
-) -> Bool {
+pub fn NamedMember::holds_space(self : NamedMember, types : TypeLookup) -> Bool {
   match self.definition {
     Some(definition) =>
       !definition.is_collection_directive() &&
-      holds_significant_space(context, definition)
+      holds_significant_space(types, definition)
     None => true
   }
 }

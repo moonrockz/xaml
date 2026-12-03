@@ -15,6 +15,8 @@ priv struct Writing {
   /// For each object with braces, whether an element can be read as the same nodes.
   keeps_nodes : Array[Bool]
   demands : Array[Demand]
+  /// The namespaces of the directives in the document.
+  directive_namespaces : Map[String, Unit]
   open : Array[OpenObject]
 }
 
@@ -66,7 +68,7 @@ fn write_document(
     mode,
     document,
     names: {
-      context: document.context,
+      types: document.types,
       local_scope: None,
       // Names are looked up by their namespaces, never by prefixes.
       namespace_of: _ => None,
@@ -76,6 +78,7 @@ fn write_document(
     braces: Array::make(count, NoBraces),
     keeps_nodes: Array::make(count, true),
     demands: Array::makei(count, _ => Demand::new()),
+    directive_namespaces: Map([]),
     open: [],
   }
   if mode is RoundTrip {
@@ -83,6 +86,14 @@ fn write_document(
     for object in document.objects {
       for declaration in object.declarations {
         output.use_prefix(declaration.0, declaration.1)
+      }
+      for m in object.members {
+        if m.target.name
+          is (Directive(namespace_uri~, ..)
+          | UnknownDirective(namespace_uri~, ..)) &&
+          !is_implicit(m.target) {
+          writing.directive_namespaces.set(namespace_uri, ())
+        }
       }
     }
     if document.objects.iter().any(has_name_without_namespace) {
@@ -120,7 +131,7 @@ fn Writing::advance(self : Writing, open : OpenObject) -> Unit raise Unwritable 
       tag.name = self.tag_name(open.element, object, m)
       open.is_member_indented = open.is_indented &&
         part.first_text is None &&
-        !m.target.holds_space(self.document.context) &&
+        !m.target.holds_space(self.document.types) &&
         !self.has_text(m)
     }
   }
@@ -179,7 +190,7 @@ fn Writing::can_indent(
     let m = object.members[part.index]
     part.has_tag ||
     (
-      !element.holds_space(self.document.context) &&
+      !element.holds_space(self.document.types) &&
       m.target.name != @syntax.unknown_content_directive &&
       !self.has_text(m)
     )
@@ -409,7 +420,7 @@ fn Writing::type_arguments_spelling(self : Writing) -> Spelling {
         None
       }
     },
-    namespaces=[@nodes.xaml_language_namespace],
+    namespaces=UriChoices::new([@nodes.xaml_language_namespace]),
     needs_prefix=self.mode is RoundTrip,
   )
 }

@@ -1,4 +1,4 @@
-// Types, members and values that the object writer and the object reader look up and describe.
+// Types, members and values that the readers and writers look up and describe.
 
 ///|
 /// The types and members of a schema context. It keeps the closed generic types, because the schema
@@ -34,6 +34,9 @@ pub fn TypeLookup::get_type(
   self : TypeLookup,
   name : @nodes.XamlTypeName,
 ) -> @schema.XamlType? {
+  if name.arity() == 0 {
+    return self.context.get_type(name)
+  }
   try self.resolve_type(name) catch {
     _ => None
   } noraise {

@@ -107,13 +107,13 @@ pub fn Content::end_object(self : Content, trims~ : Bool) -> Unit {
 /// Open the member that takes the object `value`, if none is open.
 pub fn Content::open_for_object(
   self : Content,
-  context : @schema.SchemaContext,
+  types : TypeLookup,
   value : FirstValue,
 ) -> Opening {
   match self.open {
-    Nothing => self.open_content(context, value, false)
+    Nothing => self.open_content(types, value, false)
     Explicit(target) =>
-      if needs_get_object(context, target, Some(value), false) {
+      if needs_get_object(types, target, Some(value), false) {
         self.open = ExplicitItems(target)
         OpensItemsOfMember
       } else {
@@ -128,7 +128,7 @@ pub fn Content::open_for_object(
 /// Open the member that takes text, if none is open. `next` is the tag after the text.
 pub fn Content::open_for_text(
   self : Content,
-  context : @schema.SchemaContext,
+  types : TypeLookup,
   next : NextTag,
 ) -> Opening {
   match self.open {
@@ -140,22 +140,23 @@ pub fn Content::open_for_text(
         is_markup_extension: false,
         has_key: false,
       }
-      if content_member is Some(target) && context.member_accepts_string(target) {
-        self.open_content_member(context, target, value, true)
+      if content_member is Some(target) &&
+        types.context.member_accepts_string(target) {
+        self.open_content_member(types, target, value, true)
       } else if !self.forced_constructor &&
         definition is Some(t) &&
         converts_from_text(t) {
         OpensInitialization
       } else {
-        self.open_content(context, value, true)
+        self.open_content(types, value, true)
       }
     }
     Explicit(target) =>
       // Text for the member's converter is its value. Otherwise System.Xaml has moved past the text
       // when it chooses, so the element that follows decides.
-      if !member_converts_from_text(context, target) &&
+      if !member_converts_from_text(types, target) &&
         needs_get_object(
-          context,
+          types,
           target,
           next.visible_object().map(next => next.value),
           false,
@@ -175,7 +176,7 @@ pub fn Content::open_for_text(
 /// property, else `x:_UnknownContent` (System.Xaml `XamlPullParser.P_ElementContent`).
 fn Content::open_content(
   self : Content,
-  context : @schema.SchemaContext,
+  types : TypeLookup,
   value : FirstValue,
   is_text : Bool,
 ) -> Opening {
@@ -185,7 +186,7 @@ fn Content::open_content(
       return OpensItems
     }
     if definition.content_member() is Some(target) {
-      return self.open_content_member(context, target, value, is_text)
+      return self.open_content_member(types, target, value, is_text)
     }
   }
   self.open = UnknownContent
@@ -195,12 +196,12 @@ fn Content::open_content(
 ///|
 fn Content::open_content_member(
   self : Content,
-  context : @schema.SchemaContext,
+  types : TypeLookup,
   target : @schema.XamlMember,
   value : FirstValue,
   is_text : Bool,
 ) -> Opening {
-  if needs_get_object(context, known_member(target), Some(value), is_text) {
+  if needs_get_object(types, known_member(target), Some(value), is_text) {
     self.open = ContentItems
     OpensContentItems(target)
   } else {
@@ -214,7 +215,7 @@ fn Content::open_content_member(
 /// holds, instead of assigned (System.Xaml `LogicStream_CheckForStartGetCollectionFromMember`).
 /// `value` is the first value, or `None` when its type is not known, and `is_text` whether it is text.
 fn needs_get_object(
-  context : @schema.SchemaContext,
+  types : TypeLookup,
   target : NamedMember,
   value : FirstValue?,
   is_text : Bool,
@@ -222,7 +223,7 @@ fn needs_get_object(
   guard target.definition is Some(definition) &&
     !definition.is_directive() &&
     definition.value_type is Some(value_type) &&
-    context.get_type(value_type) is Some(collection) &&
+    types.get_type(value_type) is Some(collection) &&
     (collection.is_collection() || collection.is_dictionary()) else {
     return false
   }
@@ -234,7 +235,7 @@ fn needs_get_object(
   }
   guard value is Some(value) else { return false }
   // A markup extension can give a collection, except `x:Array`, and an object with a key is an entry.
-  !context.is_assignable(value.type_name, value_type) &&
+  !types.context.is_assignable(value.type_name, value_type) &&
   (
     !value.is_markup_extension ||
     value.has_key ||
@@ -244,14 +245,11 @@ fn needs_get_object(
 
 ///|
 /// Whether text is converted for the member `target` itself, not for its items.
-fn member_converts_from_text(
-  context : @schema.SchemaContext,
-  target : NamedMember,
-) -> Bool {
+fn member_converts_from_text(types : TypeLookup, target : NamedMember) -> Bool {
   guard target.definition is Some(definition) else { return false }
-  context.member_type_converter(definition) is Some(_) ||
+  types.context.member_type_converter(definition) is Some(_) ||
   (
-    definition.value_type.bind(t => context.get_type(t)) is Some(t) &&
+    definition.value_type.bind(t => types.get_type(t)) is Some(t) &&
     converts_from_text(t)
   )
 }

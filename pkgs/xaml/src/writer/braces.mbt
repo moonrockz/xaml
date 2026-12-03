@@ -35,10 +35,9 @@ fn is_positional(m : MemberNode) -> Bool {
 ///|
 fn Writing::braces_form(self : Writing, object : ObjectNode) -> BracesForm {
   let type_ = object.type_
-  let can_be_named = type_namespaces(type_)
-    .iter()
-    .any(uri => self.type_name_in(type_, uri, Braces) is Some(_)) ||
-    self.is_declared(uri => self.type_name_in(type_, uri, Braces) is Some(_))
+  let can_be_named = self.has_fitting(self.type_namespaces(type_), uri => {
+    self.type_name_in(type_, uri, Braces) is Some(_)
+  })
   if object.kind is Got || !object.declarations.is_empty() || !can_be_named {
     return NoBraces
   }
