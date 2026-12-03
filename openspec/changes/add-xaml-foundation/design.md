@@ -642,6 +642,10 @@ Alternatives: strings for the three types (loses validation and equality), or mo
   `XamlContext.GetNoDotAttributeProperty` (`XamlContext.cs:163-218`).
 - Extra commas follow `MePullParser` and XamlX, which accept `{E a,}`; MAUI rejects it. The names in the
   bracket-pair cache ignore case (`XamlSchemaContext.BuildBracketCharacterCacheForType`).
+- A pair of equal characters, and one with a letter, a digit, white space, `=`, `,`, `'`, `"`, `{`, `}` or `\`,
+  fails `build()`. System.Xaml throws for it when it reads the first extension of the type
+  (`SpecialBracketCharacters.IsValidBracketCharacter`). Its characters are UTF-16 units, so one beyond U+FFFF
+  fails too.
 - Bracket pairs apply to one argument and not to the extensions in it. `MeScanner` keeps the pairs of the
   outer argument while it reads a nested extension that has no constructor with parameters. That changes
   only positional arguments that such an extension cannot take and names with a bracket in them, so every

@@ -376,11 +376,23 @@ pub fn XamlTypeDefinition::type_name(
 }
 
 ///|
+/// Whether `char` can be in a bracket pair, as System.Xaml `SpecialBracketCharacters.IsValidBracketCharacter` decides
+/// for its UTF-16 units.
+fn is_bracket(char : Char) -> Bool {
+  char.is_bmp() &&
+  !char.is_whitespace() &&
+  !"=,'\"{}\\".contains_char(char) &&
+  // Letters and digits can be in a name after its first character.
+  (char == '_' || !@nodes.is_object_name("a\{char}"))
+}
+
+///|
 /// Add a member that the type declares. `nullable` makes its value type nullable: text converts
 /// with the value type's converter and null is a value of it. `type_converter` and
 /// `value_serializer` take precedence over those of the value type. `bracket_pairs` are the
 /// opening and closing characters inside which markup extension text for the member is not split,
-/// as System.Xaml `MarkupExtensionBracketCharactersAttribute` (F41).
+/// as System.Xaml `MarkupExtensionBracketCharactersAttribute` (F41). The two differ, and neither is a letter, a
+/// digit, white space, beyond U+FFFF or one of `=`, `,`, `'`, `"`, `{`, `}` and `\`.
 ///
 /// For saving (design D20, D21): `save_reader` reads the value that saving compares and writes,
 /// beside the getter that loading uses, and needs the getter; `default_value` is the value that

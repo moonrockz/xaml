@@ -332,6 +332,7 @@ pub(all) enum SchemaConflict {
   DuplicateMember(@nodes.XamlTypeName, String)
   InvalidStaticMember(@nodes.XamlTypeName, String)
   SaveReaderWithoutGetter(@nodes.XamlTypeName, String)
+  InvalidBracketPair(@nodes.XamlTypeName, String, opening~ : Char, closing~ : Char)
   EnumeratorWithoutAdd(@nodes.XamlTypeName)
   MissingBaseView(@nodes.XamlTypeName, base~ : @nodes.XamlTypeName, operation~ : String)
   DuplicateDependencyOwner(@nodes.XamlTypeName)

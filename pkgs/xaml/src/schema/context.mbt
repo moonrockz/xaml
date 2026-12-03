@@ -44,6 +44,13 @@ pub(all) enum SchemaConflict {
   /// A member that registers a save reader and no getter, which saving needs to decide whether
   /// to write it (design D21).
   SaveReaderWithoutGetter(@nodes.XamlTypeName, String)
+  /// A member with a bracket pair that System.Xaml rejects (`SpecialBracketCharacters`).
+  InvalidBracketPair(
+    @nodes.XamlTypeName,
+    String,
+    opening~ : Char,
+    closing~ : Char
+  )
   /// A type that registers an item or entry enumerator without an add operation of its own or of a
   /// base type.
   EnumeratorWithoutAdd(@nodes.XamlTypeName)
@@ -143,6 +150,8 @@ pub fn SchemaConflict::message(self : SchemaConflict) -> String {
       "member \{m} of type \{qualified(t)} is a dependency property of \{property}, and the owner type of the type is in \{owner}"
     SaveReaderWithoutGetter(t, m) =>
       "member \{m} of type \{qualified(t)} registers a save reader without a getter"
+    InvalidBracketPair(t, m, opening~, closing~) =>
+      "member \{m} of type \{qualified(t)} cannot have the bracket pair \{opening} and \{closing}, which have to be two different characters up to U+FFFF, no letters, digits or white space, and none of = , ' \" { } \\"
     EnumeratorWithoutAdd(t) =>
       "type \{qualified(t)} registers an enumerator without an add operation"
     InvalidDefaultValue(t, m, input~, message~) =>
@@ -568,6 +577,14 @@ pub fn SchemaContextBuilder::build(
       }
       if entry.save_reader is Some(_) && entry.getter is None {
         conflicts.push(SaveReaderWithoutGetter(name, entry.name))
+      }
+      for pair in entry.bracket_pairs {
+        let (opening, closing) = pair
+        if opening == closing || !is_bracket(opening) || !is_bracket(closing) {
+          conflicts.push(
+            InvalidBracketPair(name, entry.name, opening~, closing~),
+          )
+        }
       }
     }
     for entry in definition.statics {

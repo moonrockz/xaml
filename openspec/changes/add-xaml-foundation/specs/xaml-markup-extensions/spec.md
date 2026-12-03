@@ -89,7 +89,12 @@ Bracket pairs SHALL be registered on members and inherited, as System.Xaml's
 `MarkupExtensionBracketCharactersAttribute`. A named argument SHALL use the pairs of the extension's
 member with the name as written; positional text SHALL use those of the members mapped to the parameters
 of the longest constructor, the last registered on a tie. Inside a pair the reader SHALL NOT split at
-commas or `=`; mismatched or unclosed pairs are errors.
+commas or `=`; mismatched or unclosed pairs are errors. `build()` SHALL reject the pairs that
+System.Xaml rejects.
+
+#### Scenario: Invalid pair
+- **WHEN** a member registers the pair `|` `|`, `a` `]`, `{` `}` or one with a character beyond U+FFFF
+- **THEN** `build()` fails with an error that names the type, the member and both characters, as System.Xaml throws for such a pair
 
 #### Scenario: Indexer with a comma
 - **WHEN** `<Probe Tag="{local:Bind Items[0,1], Mode=OneWay}"/>` is read, the longest constructor of `BindExtension` has arity 1 and maps its parameter to the member `Path`, and `Path` registers the pair `[` `]`

@@ -454,6 +454,42 @@ test "built-in type extension" {
 }
 
 ///|
+test "bracket pairs that System.Xaml rejects" {
+  let builder = (pairs : Array[(Char, Char)]) => {
+    @schema.SchemaContextBuilder::new().add_type(
+      @schema.XamlTypeDefinition::new(lns, "Bind").add_member(
+        "Path",
+        bracket_pairs=pairs,
+      ),
+    )
+  }
+  ignore(builder([('[', ']'), ('_', '-'), ('«', '»')]).build())
+  for
+    pair in [
+      ('|', '|'),
+      ('a', ']'),
+      ('[', 'é'),
+      ('1', ']'),
+      ('[', ' '),
+      ('=', ']'),
+      ('[', ','),
+      ('\'', ']'),
+      ('[', '"'),
+      ('{', '}'),
+      ('\\', ']'),
+      ('𐐀', '𐐁'),
+    ] {
+    let found = conflicts(builder([('[', ']'), pair]))
+    let (opening, closing) = pair
+    assert_eq(found, [
+      InvalidBracketPair(local_type("Bind"), "Path", opening~, closing~),
+    ])
+    assert_true(found[0].message().contains("Path"))
+    assert_true(found[0].message().contains("Bind"))
+  }
+}
+
+///|
 test "bracket pairs are registered on members and inherited" {
   let context = @schema.SchemaContextBuilder::new()
     .add_type(
