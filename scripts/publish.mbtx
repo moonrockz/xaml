@@ -12,8 +12,8 @@ import {
 ///
 /// For each module of `publish_list` the script runs `moon update`, then `moon publish` in the module
 /// directory, with retries for transient network failures. A version that mooncakes.io already holds counts as
-/// published, so a second release run for the same tag succeeds. The script prints one line per module and
-/// exits with 1 when a module failed.
+/// published, so a second release run for the same tag succeeds. The script prints one line per module. It stops
+/// with 1 at a module that failed, because the later ones can need it.
 ///
 /// Usage: `mise run release:publish`, or `moonx scripts/publish.mbtx`. It needs the credentials that
 /// `scripts/credentials.mbtx` writes.
@@ -130,7 +130,6 @@ async fn publish_module(dir : String, name : String) -> (Outcome, String) {
 
 ///|
 async fn publish_all() -> Unit {
-  let mut failed = 0
   for entry in publish_list {
     let (dir, name) = entry
     let (outcome, out) = publish_module(dir, name)
@@ -139,13 +138,10 @@ async fn publish_all() -> Unit {
       AlreadyPublished =>
         println("✅ \{name}: already published; nothing to do")
       Transient | Failed => {
-        failed += 1
-        eprintln("❌ \{name}: failed\n\{out}")
+        fail_with("\{name}: failed\n\{out}")
+        return
       }
     }
-  }
-  if failed > 0 {
-    fail_with("\{failed} module(s) were not published")
   }
 }
 

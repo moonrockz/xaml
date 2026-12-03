@@ -180,12 +180,6 @@ fn set_sibling_imports(
 }
 
 ///|
-/// `text` with each `"old"` replaced by `"new"`.
-fn replace_quoted(text : String, old : String, new : String) -> String {
-  text.replace(old="\"\{old}\"", new="\"\{new}\"")
-}
-
-///|
 /// The text that comes right before the version in a file of `version_files`.
 fn head_of(path : String) -> String {
   for entry in version_files {
@@ -399,12 +393,6 @@ impl @moonspec.World for VersionsWorld with fn configure(self, setup) {
   ) {
     let siblings = names.split(",").map(n => n.to_owned()).collect()
     self.result = set_sibling_imports(self.text, siblings, version)
-  })
-  setup.when2("I replace the quoted {string} with {string}", fn(
-    old : String,
-    new : String,
-  ) {
-    self.result = replace_quoted(self.text, old, new)
   })
   setup.then1("the result is:", fn(doc : @moonspec.DocString) raise {
     @expect.expect(self.result).to_equal(doc.content)

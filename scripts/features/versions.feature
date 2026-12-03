@@ -60,21 +60,6 @@ Feature: One version across the workspace
       }
       """
 
-  Scenario: A lib file version
-    Given the text:
-      """
-      pub fn version() -> String {
-        "0.1.0"
-      }
-      """
-    When I replace the quoted "0.1.0" with "0.0.1"
-    Then the result is:
-      """
-      pub fn version() -> String {
-        "0.0.1"
-      }
-      """
-
   Scenario: Mismatches are listed
     Given a file "pkgs/xaml/moon.mod" with the text:
       """
