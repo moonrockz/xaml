@@ -29,8 +29,8 @@ event members. This change adds both, following WPF (Owner, 2026-12-01).
     a dependency object (element or not) or any host value, as WPF and Avalonia type it as `object`
     (Owner, 2026-12-01), and clearing it leaves `original_source`. A `RoutingArgs` view of the routing
     state lets one handler serve events of any payload type, as WPF's `RoutedEventHandler` does.
-  - Raising: inside the shared nesting guard, the sender and every route element are checked against
-    the event's registry before `source` is set, so a registry mismatch leaves the arguments
+  - Raising: inside the shared nesting guard, the sender is checked against
+    the event's registry, which all elements of its tree have, before `source` is set, so a registry mismatch leaves the arguments
     unchanged; then every element's handler list is copied before any handler runs. Per element, class handlers of the most derived type run
     first, then base types', then instance handlers in the order added. A handler runs when the event
     is not handled or it was added with `handled_events_too`. As with WPF's

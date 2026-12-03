@@ -273,7 +273,8 @@ test "load an object" {
   extensions are assigned without conversion.
 - A member without a setter gets items through its getter. A dictionary item has the key `x:Key`, converted with
   the key type, or the value of the member that is the `x:Key` alias of its type.
-- An event member gives its nodes to the event adder, unchanged and in one call. Nothing in it is created.
+- An event member gives its nodes to the event adder, unchanged and in one call. Nothing in it is created. For
+  [routed events](../schema/README.mbt.md#events) there is an adder, which finds the handler by its name.
 - `xml:base` is an absolute URI on the root. Converters and markup extensions get it in their services.
 - `x:Class` is the full name of the type of the root, as [below](#a-root-object).
 - `x:Uid` and `xml:lang` set the alias members of the type and are ignored without one. The compile-time
@@ -526,7 +527,7 @@ test "an extension that waits for names" {
 | `max_depth?` | How deep object elements nest, 512 by default. The text reader applies it |
 | `max_extension_depth?` | How deep markup extensions nest in one attribute value, 128 by default. The text reader applies it |
 | `understood_namespaces?` | Namespaces that [markup compatibility](../reader/README.mbt.md#markup-compatibility) does not leave out. The text reader applies it |
-| `event_handlers?` | A handle that every event adder receives |
+| `event_handlers?` | A handle that every event adder receives, which is that of a [`HandlerTable`](../schema/README.mbt.md#events) for routed events |
 
 ### Errors
 

@@ -17,7 +17,8 @@ pub struct LoadSettings {
   /// Namespaces that the application understands although the schema context may register nothing in them. They are for
   /// the markup compatibility of the text reader.
   understood_namespaces : ReadOnlyArray[String]
-  /// What every event adder of the load receives as its last argument.
+  /// What every event adder of the load receives as its last argument. Those of routed events need the handle of a
+  /// `@schema.HandlerTable`.
   event_handlers : @nodes.XamlObject?
 }
 

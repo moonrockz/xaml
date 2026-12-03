@@ -290,7 +290,9 @@ its default stack for js, `moonrun` for wasm and wasm-gc):
 | The same with ten calls per level | 264 / 280 | 384 / 384 | 384 / 416 | 280 / 800 |
 | A handler sets logical content, whose inherited change raises | 384 / 384 | 480 / 496 | 528 / 560 | 432 / 1280 |
 
-So 128 stays, with about twice that much in the worst case.
+So 128 stays, with about twice that much in the worst case. A handler that the XAML loader added is the
+handler in the table behind the same function as one of `add_handler`, and a test raises through one to
+the limit on all four targets in debug and release builds.
 
 ### D8. Class handlers (Owner)
 
@@ -468,8 +470,9 @@ the adders it builds, and `HandlerTable` with its handle.
 - Adder invocation (review items 2R2 and 3R3): an event member's adder is the foundation's
   `EventAdder`,
   `(XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise`.
-  An `XamlWriteError` of the adder keeps its message and its span, and the writer adds the member and
-  its span to any other error.
+  An `InvalidNode` error of the adder keeps its message and its span, with the member's span when it has
+  none, and the node and index are those of the start member, because the adder does not know the index.
+  The writer adds the member, the type and the member's span to any other error.
   At the member's end member the object writer always calls it once, with the target's XAML type,
   the target, the member's unchanged top-level value nodes (nested objects as their start node,
   never constructed), its span and `LoadSettings.event_handlers`; the writer checks nothing about the
@@ -480,19 +483,18 @@ the adders it builds, and `HandlerTable` with its handle.
   2. Table: it unwraps the handle with `HandlerTable::from_handle` (below): `None` is the
      missing-table error, and a handle that the table's key does not unwrap is an error that names
      the member and the handler and states that `event_handlers` does not hold a handler table.
-  3. Element (review item 3X2): the target type and handle arrive as a pair, and for an inherited
+  3. Handler: it looks up (handler name, the event's `args_key_id()`).
+  4. Element (review item 3X2): the target type and handle arrive as a pair, and for an inherited
      member the type is the original runtime type, not the declaring type, as the foundation passes
      inherited adders the runtime type with its handle. The adder reaches the element through
      `XamlType::dependency_object` of that runtime type (`add-xaml-dependency-integration`), which
-     applies the runtime type's own link or base views, and checks that
-     `DependencyObject::owner_type().is_element()` holds and that `DependencyObject::registry_id()`
-     equals the event's `registry_id()` (review item 2R9; the error names the member, the handler,
-     the target type and both registry ids). A non-element error names the canonical member
-     (declaring type and name, such as `ButtonBase.Click`), the target type and the member's span
-     (review item 3R4).
-  4. Handler: it looks up (handler name, the event's `args_key_id()`) and attaches the handler with
+     applies the runtime type's own link or base views, and attaches the handler with
      `handled_events_too` false (WPF `UIElement.AddHandler(event, handler, false)`; Avalonia emits
-     the same).
+     the same). `add_handler` checks the element flag and the registry before it adds (D9), so the
+     adder does not repeat these checks, and they come after the lookup of the handler. The error
+     names the handler, the event, the owner type and both registry ids, and the writer adds the
+     canonical member (declaring type and name, such as `ButtonBase.Click`), the XAML type and the
+     member's span (review items 2R9, 3R4).
 - The object writer calls the adders of `Event` and `AttachedEvent` members in node-stream order;
   the foundation limits the missing-setter error to property assignments (`xaml-object-construction`,
   "Members without setters"). Both `parse` and `load` take this path.

@@ -130,6 +130,11 @@ fn ObjectFrame::add_event(
     site.span,
     event_handlers,
   ) catch {
+    // Its own place is nearer than the member.
+    @nodes.XamlWriteError::InvalidNode(message~, span=Some(_) as span, ..) =>
+      raise { ..site, span, }.error(message)
+    @nodes.XamlWriteError::InvalidNode(message~, ..) =>
+      raise site.error(message)
     error =>
       raise site.error(
         "cannot add \{name} of \{self.type_.name}: \{@schema.error_message(error)}",

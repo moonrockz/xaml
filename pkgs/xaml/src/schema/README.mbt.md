@@ -276,6 +276,9 @@ another type, here a panel that hears of the clicks in it. A type can have an ev
 - The table finds a handler by its name and by the key of its data. So one name can have a handler for each type of data, as a
   method with overloads, and one handler serves all events with its key.
 - A handler name is a name as in C#, which is the pattern of [MS-XAML-2017] 7.4.14. Upper and lower case differ.
+- A name that the table does not have, a handler for other data and an object that is no element are errors at the member. So is a
+  load without a table, when the document has an event.
+- A value that is no handler name, such as a markup extension, is an error at the value. Nothing in it is created.
 - `save` writes no handlers, as in WPF. `release_handlers` of an element removes those that a document has added, which a program on
   native and wasm needs for a handler that uses its own element.
 
@@ -388,6 +391,11 @@ MoonBit has no reflection and no inheritance between structs. So:
    that decide alone.
 4. A `Char` is a whole character, so half of a surrogate pair in an `x:Char` is an error.
 5. Where WPF asks a CLR getter for a collection that is null, so that the getter can make it, `create` has to make it before.
+6. Handlers are in a `HandlerTable`. In WPF they are methods of the root object, whose types have to match the event.
+7. An event is registered as a member of one type or more. WPF finds every routed event by its name and owner type.
+
+A markup extension cannot give a handler, as it can in WPF when it returns a delegate. Documents with events need no `x:Class`, as in
+System.Xaml. [MS-XAML-2017] 6.2.1.2 demands one.
 
 Bindings and resource references do not exist yet, so nothing of them is saved. Values themselves differ from WPF in
 [one case](../../../dependency-object/src/README.mbt.md#differences-from-wpf): a current value over an inherited one stays, and is then

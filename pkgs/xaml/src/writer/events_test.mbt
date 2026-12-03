@@ -250,3 +250,36 @@ test "an inherited event adder without a base view" {
   ignore(load(context, "<Button Tapped=\"OnTap\"/>"))
   assert_eq(trace, ["{urn:ui}Button {urn:ui}Button"])
 }
+
+///|
+test "an adder that fails at a value" {
+  let fail_at = (with_span : Bool) => {
+    context_of([
+      recorded_type([], ui("Button")).add_event_member("Tapped", adder=(
+        _,
+        _,
+        nodes,
+        _,
+        _,
+      ) => {
+        let (node, span) = nodes[0]
+        let span = if with_span { span } else { None }
+        raise @nodes.XamlWriteError::InvalidNode(
+          node~,
+          index=0,
+          message="no handler here",
+          span~,
+        )
+      }),
+    ])
+  }
+  let text = "<Button Tapped=\"OnTap\"/>"
+  expect_load_error(fail_at(true), text, ["no handler here"], "OnTap")
+  // Without a place the member is the place.
+  expect_load_error(
+    fail_at(false),
+    text,
+    ["no handler here"],
+    "Tapped=\"OnTap\"",
+  )
+}

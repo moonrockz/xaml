@@ -6,6 +6,9 @@
 /// with its own span (a nested object as its start object or get object node), the start member's
 /// span, and the erased `event_handlers` handle of the load settings, passed unchanged (design D3).
 /// It receives every value of the member in one call and diagnoses extra values itself.
+///
+/// The object writer keeps the message and the span of an `InvalidNode` error, such as one at a value. To the message of any other
+/// error it adds the member and its span.
 pub type EventAdder = (
   XamlType,
   @nodes.XamlObject,

@@ -11,6 +11,8 @@ This repository brings XAML to the MoonBit ecosystem:
 - **Dependency objects**: dependency objects and dependency properties with metadata, default values,
   change notification, coercion and value inheritance in a logical tree (in the style of WPF `DependencyObject` and
   `DependencyProperty`).
+- **Routed events**: events that go up or down the logical tree, with handlers for elements and for types (in the style of WPF
+  `EventManager`).
 
 MoonBit has no runtime reflection, so object construction uses an explicit XAML schema context of
 registered types, members, constructors and type converters. See [CONTEXT.md](CONTEXT.md) for the terms.
@@ -26,8 +28,9 @@ A document can also [fill an object that exists](pkgs/xaml/src/README.mbt.md#fil
 [`add-xaml-foundation`](openspec/changes/add-xaml-foundation/proposal.md) has the specifications.
 
 [Dependency objects](pkgs/dependency-object/src/README.mbt.md) have values with coercion and change
-notification, and a logical tree in which values are inherited. XAML documents can
-[create them and set their properties](pkgs/xaml/src/schema/README.mbt.md).
+notification, a logical tree in which values are inherited, and
+[routed events](pkgs/dependency-object/src/events/README.mbt.md). XAML documents can
+[create them, set their properties and add handlers](pkgs/xaml/src/schema/README.mbt.md).
 
 | Module | Path | Status |
 | --- | --- | --- |
