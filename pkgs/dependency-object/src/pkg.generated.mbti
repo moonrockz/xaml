@@ -161,6 +161,7 @@ pub struct PropertyInfo {
 }
 pub fn PropertyInfo::clear_value(Self, DependencyObject) -> Unit raise
 pub fn PropertyInfo::clear_with_key(Self, DependencyObject, PropertyKeyInfo) -> Unit raise
+pub fn PropertyInfo::coerce_value(Self, DependencyObject) -> Unit raise
 pub fn PropertyInfo::equal_values(Self, AnyValue, AnyValue) -> Bool
 pub fn PropertyInfo::get_value(Self, DependencyObject) -> AnyValue raise DependencyError
 pub fn PropertyInfo::is_attached(Self) -> Bool

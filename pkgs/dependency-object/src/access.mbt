@@ -105,6 +105,16 @@ pub fn PropertyInfo::clear_value(
 }
 
 ///|
+/// Coerce the value on `object` again, as `DependencyObject::coerce_value` does.
+pub fn PropertyInfo::coerce_value(
+  self : PropertyInfo,
+  object : DependencyObject,
+) -> Unit raise {
+  self.check_object(object)
+  object.change(self, Coerce)
+}
+
+///|
 /// Set the local value of a read-only property on `object`. `key` has to be the key of this property.
 pub fn PropertyInfo::set_with_key(
   self : PropertyInfo,
@@ -209,8 +219,7 @@ pub fn[T] DependencyObject::coerce_value(
   self : DependencyObject,
   property : DependencyProperty[T],
 ) -> Unit raise {
-  property.info.check_object(self)
-  self.change(property.info, Coerce)
+  property.info.coerce_value(self)
 }
 
 ///|

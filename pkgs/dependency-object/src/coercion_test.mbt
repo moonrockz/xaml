@@ -307,3 +307,15 @@ test "a current value equal to the base coerces the base" {
     ),
   )
 }
+
+///|
+test "coerce a value whose type is not known" {
+  let range = Range::new()
+  range.object.set_value(range.value, 15.0)
+  range.object.set_value(range.maximum, 20.0)
+  range.value.info().coerce_value(range.object)
+  debug_inspect(range.values(), content="(15, Some(15))")
+  let other = Range::new()
+  let message = failure(() => other.value.info().coerce_value(range.object))
+  assert_eq(failure(() => range.object.coerce_value(other.value)), message)
+}

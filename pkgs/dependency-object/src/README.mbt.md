@@ -165,8 +165,8 @@ test "a type with other metadata" {
 | `local_values` | gives all properties that have such a value |
 | `set_with_key`, `clear_with_key` | change a read-only property |
 
-These are methods of `DependencyObject` with a `DependencyProperty[T]`. `PropertyInfo` has most of them with `AnyValue`s,
-for code that does not know the type. Both fail in the same cases.
+These are methods of `DependencyObject` with a `DependencyProperty[T]`. `PropertyInfo` has all but `local_values` too, with
+`AnyValue`s, for code that does not know the type. Both fail in the same cases.
 
 The effective value is the result of three steps:
 

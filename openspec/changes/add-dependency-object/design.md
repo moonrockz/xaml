@@ -193,7 +193,7 @@ lookup, property paths and XAML.
   primitive conversions of `add-xaml-dependency-integration`, routed events without data (`Unit`) and property
   paths use these shared keys.
 - Call: erased reads and writes through `PropertyInfo` (`get_value`, `set_value`, `set_current_value`,
-  `clear_value` and the key forms) apply exactly the rules of the typed functions, including the
+  `coerce_value`, `clear_value` and the key forms) apply exactly the rules of the typed functions, including the
   read-only authorization and the registry check (review D7).
 - Read-only authorization through the erased API (2D1). Typed and erased `set_current_value` fail on
   read-only properties. The erased `set_with_key(info, obj, key, value)` and `clear_with_key(info,

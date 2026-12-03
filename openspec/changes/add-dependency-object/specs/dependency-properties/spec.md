@@ -354,7 +354,7 @@ give the value back as `T` only through that key. `PropertyInfo::equal_values` S
 
 ### Requirement: Erased property access
 
-Erased get, set, set current value and clear SHALL use `AnyValue`, SHALL fail when the value's key
+Erased get, set, set current value, clear and coerce SHALL use `AnyValue`, SHALL fail when the value's key
 is not the property's value key, and SHALL apply the typed read-only, validation and registry rules;
 erased `set_current_value` SHALL fail on a read-only property. Erased `set_with_key` and
 `clear_with_key` SHALL accept only the property's own `PropertyKeyInfo`; another property's key, or
@@ -367,6 +367,10 @@ a key used with a writable property, SHALL fail and leave the value unchanged.
 #### Scenario: Erased read
 - **WHEN** the erased handle of `Width` reads an object whose `Width` is 10.0
 - **THEN** unwrapping the result with the `Double` value key returns 10.0
+
+#### Scenario: Erased coercion
+- **WHEN** `Value` has local value 15 and was coerced to `Maximum` 10, `Maximum` is raised to 20, and `coerce_value` is called through the erased handle of `Value`
+- **THEN** `get_value(Value)` returns 15, as after the typed `coerce_value`
 
 #### Scenario: Erased write to a read-only property
 - **WHEN** `set_value` and `set_current_value` are called through the erased handle of the read-only `IsPressed` without its key
