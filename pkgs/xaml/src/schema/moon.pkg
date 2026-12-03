@@ -1,0 +1,25 @@
+// XAML schema context: explicit registrations of XAML types, members, directives and converters. It is the only package of this
+// module that uses dependency objects. The others reach them through the registered functions.
+import {
+  "moonrockz/dependency-object" @dependency,
+  "moonrockz/dependency-object/events",
+  "moonrockz/dependency-object/path",
+  "moonrockz/xaml/nodes",
+  "moonbitlang/core/string",
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/double",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/list",
+}
+
+import {
+  "moonrockz/xaml",
+  "moonrockz/xaml/internal/fixtures",
+  "moonrockz/xaml/reader",
+  "moonrockz/xaml/writer",
+} for "test"
+
+// Derived trait methods are reached through the traits (`==`, `compare`), not as methods, so the
+// deprecated implicit promotion of derived methods (warning 79) does not matter here.
+
+warnings = "-79"

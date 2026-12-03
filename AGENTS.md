@@ -41,6 +41,9 @@ scaffold packages implement their documented contracts.
 ## XAML library
 
 `pkgs/xaml` is the `moonrockz/xaml` module. Its README defines the intended package boundaries.
+`pkgs/dependency-object` is the `moonrockz/dependency-object` module. It imports nothing from `moonrockz/xaml`, whose package
+`schema` is the only one there that imports it.
+`pkgs/dependency-object-probes` has its tests that need code for one target, and is never published.
 Implement capabilities with acceptance examples. Never add a successful stub reader or a no-op writer.
 
 - Follow [MS-XAML-2017] for language behavior. Compare with System.Xaml and WPF where they apply,
@@ -85,4 +88,6 @@ Use Beads for all work. Database `xaml` syncs only with `git+https://github.com/
 - Claim before starting with `bd update <id> --claim`; close when complete; sync at session end.
 - Each OpenSpec change has an owning epic. Each numbered task group has a child task.
 - `add-xaml-foundation` is owned by epic `xaml-nm4`.
+- `add-dependency-object` is owned by epic `xaml-agg`, `add-xaml-dependency-integration` by `xaml-ate`,
+  `add-routed-events` by `xaml-a72` and `add-property-paths` by `xaml-bw4`.
 - Sync Beads data with `bd dolt pull` and `bd dolt push`; the data lives in this repository under `refs/dolt/data`.

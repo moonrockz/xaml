@@ -1,0 +1,91 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/dependency-object/events"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/dependency-object",
+}
+
+// Values
+pub fn[A] add_handler(@dependency-object.DependencyObject, RoutedEvent[A], (@dependency-object.DependencyObject, RoutedEventArgs[A]) -> Unit raise, handled_events_too? : Bool) -> @dependency-object.HandlerToken raise @dependency-object.DependencyError
+
+pub fn add_routing_handler(@dependency-object.DependencyObject, RoutedEventInfo, (@dependency-object.DependencyObject, RoutingArgs) -> Unit raise, handled_events_too? : Bool) -> @dependency-object.HandlerToken raise @dependency-object.DependencyError
+
+pub fn lookup_routed_event(@dependency-object.OwnerType, String, registry? : @dependency-object.PropertyRegistry) -> RoutedEventInfo? raise @dependency-object.DependencyError
+
+pub fn[A] raise_event(@dependency-object.DependencyObject, RoutedEventArgs[A]) -> Unit raise
+
+pub fn[A] register_class_handler(@dependency-object.OwnerType, RoutedEvent[A], (@dependency-object.DependencyObject, RoutedEventArgs[A]) -> Unit raise, handled_events_too? : Bool, registry? : @dependency-object.PropertyRegistry) -> Unit raise @dependency-object.DependencyError
+
+pub fn register_class_routing_handler(@dependency-object.OwnerType, RoutedEventInfo, (@dependency-object.DependencyObject, RoutingArgs) -> Unit raise, handled_events_too? : Bool, registry? : @dependency-object.PropertyRegistry) -> Unit raise @dependency-object.DependencyError
+
+pub fn[A] register_routed_event(String, RoutingStrategy, @dependency-object.OwnerType, @dependency-object.ValueKey[A], registry? : @dependency-object.PropertyRegistry) -> RoutedEvent[A] raise @dependency-object.DependencyError
+
+pub fn release_class_handlers(@dependency-object.PropertyRegistry) -> Unit raise @dependency-object.DependencyError
+
+pub fn release_handlers(@dependency-object.DependencyObject) -> Unit
+
+pub fn remove_handler(@dependency-object.DependencyObject, @dependency-object.HandlerToken) -> Bool
+
+// Errors
+
+// Types and methods
+pub(all) enum EventSource {
+  Object(@dependency-object.DependencyObject)
+  Value(@dependency-object.AnyValue)
+}
+
+pub struct RoutedEvent[A] {
+  // private fields
+}
+pub fn[A] RoutedEvent::add_owner(Self[A], @dependency-object.OwnerType, registry? : @dependency-object.PropertyRegistry) -> Self[A] raise @dependency-object.DependencyError
+pub fn[A] RoutedEvent::info(Self[A]) -> RoutedEventInfo
+
+pub struct RoutedEventArgs[A] {
+  data : A
+  // private fields
+}
+pub fn[A] RoutedEventArgs::event(Self[A]) -> RoutedEventInfo?
+pub fn[A] RoutedEventArgs::handled(Self[A]) -> Bool
+pub fn[A] RoutedEventArgs::new(A, event? : RoutedEvent[A], source? : EventSource) -> Self[A]
+pub fn[A] RoutedEventArgs::original_source(Self[A]) -> EventSource?
+pub fn[A] RoutedEventArgs::routing(Self[A]) -> RoutingArgs
+pub fn[A] RoutedEventArgs::set_event(Self[A], RoutedEvent[A]) -> Unit raise @dependency-object.DependencyError
+pub fn[A] RoutedEventArgs::set_handled(Self[A], Bool) -> Unit raise @dependency-object.DependencyError
+pub fn[A] RoutedEventArgs::set_source(Self[A], EventSource?) -> Unit raise @dependency-object.DependencyError
+pub fn[A] RoutedEventArgs::source(Self[A]) -> EventSource?
+
+pub struct RoutedEventInfo {
+  // private fields
+}
+pub fn RoutedEventInfo::args_key_id(Self) -> @dependency-object.ValueKeyId
+pub fn RoutedEventInfo::name(Self) -> String
+pub fn RoutedEventInfo::owner_type(Self) -> @dependency-object.OwnerType
+pub fn RoutedEventInfo::registry_id(Self) -> @dependency-object.RegistryId
+pub fn RoutedEventInfo::strategy(Self) -> RoutingStrategy
+pub fn[A] RoutedEventInfo::typed(Self, @dependency-object.ValueKey[A]) -> RoutedEvent[A] raise @dependency-object.DependencyError
+pub impl Eq for RoutedEventInfo
+pub impl Hash for RoutedEventInfo
+pub impl Show for RoutedEventInfo
+pub impl @debug.Debug for RoutedEventInfo
+
+pub struct RoutingArgs {
+  // private fields
+}
+pub fn RoutingArgs::event(Self) -> RoutedEventInfo?
+pub fn RoutingArgs::handled(Self) -> Bool
+pub fn RoutingArgs::original_source(Self) -> EventSource?
+pub fn RoutingArgs::set_handled(Self, Bool) -> Unit raise @dependency-object.DependencyError
+pub fn RoutingArgs::set_source(Self, EventSource?) -> Unit raise @dependency-object.DependencyError
+pub fn RoutingArgs::source(Self) -> EventSource?
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum RoutingStrategy {
+  Bubble
+  Tunnel
+  Direct
+}
+
+// Type aliases
+
+// Traits

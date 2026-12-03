@@ -1,0 +1,712 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/xaml/schema"
+
+import {
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/list",
+  "moonrockz/dependency-object",
+  "moonrockz/dependency-object/events",
+  "moonrockz/dependency-object/path",
+  "moonrockz/xaml/nodes",
+}
+
+// Values
+pub let array_extension_type : @nodes.XamlTypeName
+
+pub fn array_value(XamlArray) -> @nodes.XamlValue
+
+pub let array_value_type : @nodes.XamlTypeName
+
+pub fn as_array(@nodes.XamlValue) -> XamlArray?
+
+pub fn as_decimal(@nodes.XamlValue) -> XamlDecimal?
+
+pub fn as_dependency_object(@nodes.XamlValue) -> @dependency-object.DependencyObject?
+
+pub fn as_enum_value(@nodes.XamlValue) -> XamlEnumValue?
+
+pub fn as_name_scope(@nodes.XamlValue) -> NameScope?
+
+pub fn as_time_span(@nodes.XamlValue) -> XamlTimeSpan?
+
+pub fn as_type_name(@nodes.XamlValue) -> @nodes.XamlTypeName?
+
+pub fn as_uri(@nodes.XamlValue) -> XamlUri?
+
+pub let bool_conversion : PropertyConversion[Bool]
+
+pub let boolean_type : @nodes.XamlTypeName
+
+pub let byte_conversion : PropertyConversion[Byte]
+
+pub let byte_type : @nodes.XamlTypeName
+
+pub let char_conversion : PropertyConversion[Char]
+
+pub let char_type : @nodes.XamlTypeName
+
+pub fn clr_namespace_uri(String, String) -> String
+
+pub let decimal_conversion : PropertyConversion[XamlDecimal]
+
+pub let decimal_type : @nodes.XamlTypeName
+
+pub fn decimal_value(XamlDecimal) -> @nodes.XamlValue
+
+pub let decimal_value_key : @dependency-object.ValueKey[XamlDecimal]
+
+pub let dependency_object_key : @nodes.ObjectKey[@dependency-object.DependencyObject]
+
+pub let directive_arguments : String
+
+pub let directive_initialization : String
+
+pub let directive_items : String
+
+pub let directive_key : String
+
+pub let directive_name : String
+
+pub let directive_positional_parameters : String
+
+pub let directive_uid : String
+
+pub let directive_unknown_content : String
+
+pub let double_conversion : PropertyConversion[Double]
+
+pub let double_type : @nodes.XamlTypeName
+
+pub let element_collection_type : @nodes.XamlTypeName
+
+pub fn element_collection_value(@dependency-object.ElementCollection) -> @nodes.XamlValue
+
+pub fn enum_value(XamlEnumValue) -> @nodes.XamlValue
+
+pub fn error_message(Error) -> String
+
+pub let float_conversion : PropertyConversion[Float]
+
+pub let int16_conversion : PropertyConversion[Int16]
+
+pub let int16_type : @nodes.XamlTypeName
+
+pub let int32_type : @nodes.XamlTypeName
+
+pub let int64_conversion : PropertyConversion[Int64]
+
+pub let int64_type : @nodes.XamlTypeName
+
+pub let int_conversion : PropertyConversion[Int32]
+
+pub let member_definition_type : @nodes.XamlTypeName
+
+pub let moonrockz_namespace : String
+
+pub let name_scope_type : @nodes.XamlTypeName
+
+pub fn name_scope_value(NameScope) -> @nodes.XamlValue
+
+pub fn normalize_clr_namespace(String, local_scope? : String) -> String raise NamespaceError
+
+pub let null_extension_type : @nodes.XamlTypeName
+
+pub let null_value_key : @dependency-object.ValueKey[Unit]
+
+pub let object_list_type : @nodes.XamlTypeName
+
+pub let object_type : @nodes.XamlTypeName
+
+pub let property_definition_type : @nodes.XamlTypeName
+
+pub let property_path_key : @nodes.ObjectKey[@path.PropertyPath]
+
+pub fn property_path_type(String, String, registry? : @dependency-object.PropertyRegistry) -> XamlTypeDefinition
+
+pub let reference_type : @nodes.XamlTypeName
+
+pub let single_type : @nodes.XamlTypeName
+
+pub let static_extension_type : @nodes.XamlTypeName
+
+pub let string_conversion : PropertyConversion[String]
+
+pub let string_type : @nodes.XamlTypeName
+
+pub let time_span_conversion : PropertyConversion[XamlTimeSpan]
+
+pub let time_span_type : @nodes.XamlTypeName
+
+pub fn time_span_value(XamlTimeSpan) -> @nodes.XamlValue
+
+pub let time_span_value_key : @dependency-object.ValueKey[XamlTimeSpan]
+
+pub let type_extension_type : @nodes.XamlTypeName
+
+pub fn type_parameter(String) -> @nodes.XamlTypeName
+
+pub let type_parameter_namespace : String
+
+pub fn type_value(@nodes.XamlTypeName) -> @nodes.XamlValue
+
+pub let type_value_type : @nodes.XamlTypeName
+
+pub let uri_conversion : PropertyConversion[XamlUri]
+
+pub let uri_type : @nodes.XamlTypeName
+
+pub fn uri_value(XamlUri) -> @nodes.XamlValue
+
+pub let uri_value_key : @dependency-object.ValueKey[XamlUri]
+
+pub fn value_type_name(@nodes.XamlValue) -> @nodes.XamlTypeName?
+
+pub let xaml_language_namespace_2009 : String
+
+pub let xaml_object_key : @dependency-object.ValueKey[@nodes.XamlObject]
+
+pub let xaml_value_key : @dependency-object.ValueKey[@nodes.XamlValue]
+
+pub let xml_namespace : String
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ArgumentsError {
+  NoMatchingConstructor(type_name~ : @nodes.XamlTypeName, factory_method~ : String?, argument_types~ : ReadOnlyArray[@nodes.XamlTypeName?])
+  AmbiguousConstructor(type_name~ : @nodes.XamlTypeName, factory_method~ : String?, candidates~ : ReadOnlyArray[ReadOnlyArray[@nodes.XamlTypeName]])
+  InvalidDescriptor(type_name~ : @nodes.XamlTypeName, factory_method~ : (@nodes.XamlTypeName, String)?)
+  WrongDescriptorArgumentCount(type_name~ : @nodes.XamlTypeName, factory_method~ : (@nodes.XamlTypeName, String)?, count~ : Int32)
+  WrongDescriptorArgumentType(type_name~ : @nodes.XamlTypeName, factory_method~ : (@nodes.XamlTypeName, String)?, argument_type~ : @nodes.XamlTypeName?, parameter_type~ : @nodes.XamlTypeName)
+  InvalidResult(type_name~ : @nodes.XamlTypeName, factory_method~ : String?, result_type~ : @nodes.XamlTypeName?)
+}
+pub fn ArgumentsError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ConversionError {
+  ConversionFailed(subject~ : ConversionSubject, input~ : String, message~ : String)
+}
+pub fn ConversionError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror NamespaceError {
+  MalformedClrNamespace(namespace_uri~ : String)
+  AmbiguousType(name~ : String, namespace_uri~ : String, scopes~ : ReadOnlyArray[String])
+}
+pub fn NamespaceError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror SchemaError {
+  Conflicts(ReadOnlyArray[SchemaConflict])
+}
+pub fn SchemaError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror TypeResolutionError {
+  UnknownType(@nodes.XamlTypeName)
+  ArityMismatch(name~ : @nodes.XamlTypeName, expected~ : ReadOnlyArray[Int32], given~ : Int32)
+}
+pub fn TypeResolutionError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ValueError {
+  ValueError(String)
+}
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum AliasedDirective {
+  Name
+  Key
+  Uid
+  Lang
+}
+pub fn AliasedDirective::from_directive(String, String) -> Self?
+pub fn AliasedDirective::member_name(Self) -> @nodes.XamlMemberName
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct AllowedLocations {
+  attribute : Bool
+  element : Bool
+}
+
+pub struct ConstructorMatch {
+  selected : XamlConstructor
+  arguments : ReadOnlyArray[@nodes.XamlValue]
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ConversionDestination {
+  Text
+  MarkupExtension
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ConversionSubject {
+  OfMember(@nodes.XamlMemberName)
+  OfType(@nodes.XamlTypeName)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum EnumBacking {
+  SByte
+  Byte
+  Int16
+  UInt16
+  Int32
+  UInt32
+  Int64
+  UInt64
+}
+
+pub struct HandlerTable {
+  // private fields
+}
+pub fn[A] HandlerTable::add(Self, String, @dependency-object.ValueKey[A], (@dependency-object.DependencyObject, @events.RoutedEventArgs[A]) -> Unit raise) -> Unit raise ValueError
+pub fn HandlerTable::add_routing(Self, String, (@dependency-object.DependencyObject, @events.RoutingArgs) -> Unit raise) -> Unit raise ValueError
+pub fn HandlerTable::from_handle(@nodes.XamlObject) -> Self?
+pub fn HandlerTable::new() -> Self
+pub fn HandlerTable::to_handle(Self) -> @nodes.XamlObject
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InstanceDescriptor {
+  factory_method : (@nodes.XamlTypeName, String)?
+  arguments : ReadOnlyArray[@nodes.XamlValue]
+  complete : Bool
+}
+
+pub struct NameResolver {
+  // private fields
+}
+pub fn NameResolver::fixup_token(Self, ArrayView[String], can_assign_directly? : Bool) -> @nodes.XamlObject? raise
+pub fn NameResolver::new(resolve~ : (String) -> ResolvedName? raise, fixup_token~ : (ReadOnlyArray[String], Bool) -> @nodes.XamlObject? raise) -> Self
+pub fn NameResolver::resolve(Self, String) -> ResolvedName? raise
+
+pub struct NameScope {
+  // private fields
+}
+pub fn NameScope::find(Self, String) -> @nodes.XamlValue?
+pub fn NameScope::new() -> Self
+pub fn NameScope::register(Self, String, @nodes.XamlValue) -> Unit raise ValueError
+
+pub(all) enum NameScopeAccess {
+  Operations(lookup~ : (@nodes.XamlObject, String) -> @nodes.XamlValue? raise, register~ : (@nodes.XamlObject, String, @nodes.XamlValue) -> Unit raise)
+  Property(XamlMember)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NamespaceDeclaration {
+  prefix : String
+  namespace_uri : String
+}
+
+pub struct PropertyConversion[T] {
+  value_type : @nodes.XamlTypeName
+  nullable : Bool
+  // private fields
+}
+pub fn PropertyConversion::dependency_object(@nodes.XamlTypeName) -> Self[@dependency-object.DependencyObject]
+pub fn[T] PropertyConversion::new(@nodes.XamlTypeName, (@nodes.XamlValue) -> T raise, (T) -> @nodes.XamlValue raise) -> Self[T]
+pub fn[T] PropertyConversion::object(@nodes.XamlTypeName, @nodes.ObjectKey[T]) -> Self[T]
+pub fn[T] PropertyConversion::optional(Self[T]) -> Self[T?]
+pub fn PropertyConversion::value(@nodes.XamlTypeName) -> Self[@nodes.XamlValue]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResolvedName {
+  value : @nodes.XamlValue
+  fully_initialized : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SchemaConflict {
+  DuplicateType(namespace_uri~ : String, name~ : String, arity~ : Int32)
+  DuplicateClrType(scope~ : String, clr_namespace~ : String, name~ : String, arity~ : Int32)
+  InvalidClrNamespace(name~ : String, scope~ : String, clr_namespace~ : String)
+  EmptyNamespaceUri(name~ : String)
+  InvalidPrefix(prefix~ : String, namespace_uri~ : String)
+  InvalidSubsumption(newer~ : String, older~ : String)
+  DuplicateSubsumption(older~ : String, newer~ : ReadOnlyArray[String])
+  SubsumptionCycle(ReadOnlyArray[String])
+  PreferredNamespaceConflict(name~ : String, preferred~ : String, mapped~ : String)
+  UnknownTypeParameter(@nodes.XamlTypeName, String)
+  DuplicateMember(@nodes.XamlTypeName, String)
+  InvalidStaticMember(@nodes.XamlTypeName, String)
+  SaveReaderWithoutGetter(@nodes.XamlTypeName, String)
+  InvalidBracketPair(@nodes.XamlTypeName, String, opening~ : Char, closing~ : Char)
+  EnumeratorWithoutAdd(@nodes.XamlTypeName)
+  MissingBaseView(@nodes.XamlTypeName, base~ : @nodes.XamlTypeName, operation~ : String)
+  DuplicateDependencyOwner(@nodes.XamlTypeName)
+  MemberWithoutDependencyObject(@nodes.XamlTypeName, String)
+  AttachedMemberWithoutOwner(@nodes.XamlTypeName, String)
+  PropertyRegistryMismatch(@nodes.XamlTypeName, String, property~ : @dependency-object.RegistryId, owner~ : @dependency-object.RegistryId)
+  InvalidDefaultValue(@nodes.XamlTypeName, String, input~ : String, message~ : String)
+  DuplicateDirective(namespace_uri~ : String, name~ : String)
+  UnknownBaseType(@nodes.XamlTypeName, base~ : @nodes.XamlTypeName)
+  BaseTypeCycle(@nodes.XamlTypeName)
+  UnknownMember(@nodes.XamlTypeName, String)
+  UnknownAttachedMember(@nodes.XamlTypeName, String, owner~ : @nodes.XamlTypeName)
+  UsableDuringInitializationOnMarkupExtension(@nodes.XamlTypeName)
+  InvalidEnumValue(@nodes.XamlTypeName, String)
+  DuplicateConstructor(@nodes.XamlTypeName, factory_method~ : String?, parameter_types~ : ReadOnlyArray[@nodes.XamlTypeName])
+  DuplicatePositionalArity(@nodes.XamlTypeName, Int32)
+}
+pub fn SchemaConflict::message(Self) -> String
+
+pub struct SchemaContext {
+  // private fields
+}
+pub fn SchemaContext::accepts(Self, @nodes.XamlTypeName, @nodes.XamlValue, nullable? : Bool) -> Bool
+pub fn SchemaContext::attached_member(Self, @nodes.XamlTypeName, String) -> XamlMember?
+pub fn SchemaContext::can_convert_member_value(Self, XamlMember, @nodes.XamlValue, context? : ServiceContext) -> Bool
+pub fn SchemaContext::check_result(Self, XamlType, XamlConstructor, @nodes.XamlValue) -> Unit raise ArgumentsError
+pub fn SchemaContext::compatible_namespace(Self, String, local_scope? : String, is_understood? : (String) -> Bool) -> String?
+pub fn SchemaContext::convert_member_value(Self, XamlMember, @nodes.XamlValue, context? : ServiceContext) -> @nodes.XamlValue raise ConversionError
+pub fn SchemaContext::descriptor_constructor(Self, XamlType, InstanceDescriptor) -> XamlConstructor raise ArgumentsError
+pub fn SchemaContext::directive(Self, String, String) -> XamlMember?
+pub fn SchemaContext::get_type(Self, @nodes.XamlTypeName) -> XamlType?
+pub fn SchemaContext::is_assignable(Self, @nodes.XamlTypeName, @nodes.XamlTypeName) -> Bool
+pub fn SchemaContext::is_instance_of(Self, @nodes.XamlValue, @nodes.XamlTypeName) -> Bool
+pub fn SchemaContext::is_known_namespace(Self, String) -> Bool
+pub fn SchemaContext::lookup_type(Self, String, String, arity? : Int32) -> XamlType?
+pub fn SchemaContext::lookup_type_in(Self, String, String, arity? : Int32, local_scope? : String) -> XamlType? raise NamespaceError
+pub fn SchemaContext::lookup_type_in_braces(Self, String, String, arity? : Int32, local_scope? : String) -> XamlType? raise NamespaceError
+pub fn SchemaContext::member_accepts_string(Self, XamlMember) -> Bool
+pub fn SchemaContext::member_rule(Self, @nodes.XamlMemberName) -> @nodes.MemberRule
+pub fn SchemaContext::member_type_converter(Self, XamlMember) -> TypeConverter?
+pub fn SchemaContext::member_value_serializer(Self, XamlMember) -> ValueSerializer?
+pub fn SchemaContext::preferred_prefix(Self, String) -> String?
+pub fn SchemaContext::resolve_attached_member(Self, String, String) -> XamlMember?
+pub fn SchemaContext::resolve_member(Self, @nodes.XamlMemberName) -> XamlMember?
+pub fn SchemaContext::resolve_type(Self, @nodes.XamlTypeName) -> XamlType raise TypeResolutionError
+pub fn SchemaContext::select_constructor(Self, XamlType, ArrayView[@nodes.XamlValue], factory_method? : String) -> ConstructorMatch raise ArgumentsError
+pub fn SchemaContext::types_in(Self, String) -> Array[XamlType]
+pub fn SchemaContext::xaml_object(Self, @dependency-object.DependencyObject) -> @nodes.XamlObject raise ValueError
+pub fn SchemaContext::xaml_type_for_owner(Self, @dependency-object.OwnerType) -> XamlType?
+
+pub struct SchemaContextBuilder {
+  // private fields
+}
+pub fn SchemaContextBuilder::add_directive(Self, String, String, value_type? : @nodes.XamlTypeName, item_type? : @nodes.XamlTypeName, allowed_locations? : AllowedLocations) -> Self
+pub fn SchemaContextBuilder::add_namespace_subsumption(Self, newer~ : String, older~ : String) -> Self
+pub fn SchemaContextBuilder::add_preferred_prefix(Self, String, String) -> Self
+pub fn SchemaContextBuilder::add_type(Self, XamlTypeDefinition) -> Self
+pub fn SchemaContextBuilder::build(Self) -> SchemaContext raise SchemaError
+pub fn SchemaContextBuilder::new() -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum SerializationVisibility {
+  Visible
+  Hidden
+  Content
+}
+
+pub struct ServiceContext {
+  schema_context : SchemaContext
+  target_object : @nodes.XamlObject?
+  target_member : XamlMember?
+  root_object : @nodes.XamlObject?
+  resolve_type : ((String) -> @nodes.XamlTypeName?)?
+  resolve_prefix : ((String) -> String?)?
+  prefixes : (() -> ReadOnlyArray[NamespaceDeclaration])?
+  name_resolver : NameResolver?
+  parents : @list.List[@nodes.XamlObject]
+  base_uri : XamlUri?
+  lookup_prefix : ((String) -> String)?
+  name_provider : ((@nodes.XamlObject) -> String)?
+}
+pub fn ServiceContext::for_load(SchemaContext, resolve_prefix~ : (String) -> String?, prefixes~ : () -> ReadOnlyArray[NamespaceDeclaration], resolve_type? : (String) -> @nodes.XamlTypeName?, target_object? : @nodes.XamlObject, target_member? : XamlMember, root_object? : @nodes.XamlObject, name_resolver? : NameResolver, parents? : @list.List[@nodes.XamlObject], base_uri? : XamlUri) -> Self
+pub fn ServiceContext::for_save(SchemaContext, lookup_prefix~ : (String) -> String, name_provider~ : (@nodes.XamlObject) -> String) -> Self
+pub fn ServiceContext::new(SchemaContext) -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum StaticMemberKind {
+  Field
+  Property
+}
+
+pub struct TypeConverter {
+  // private fields
+}
+pub fn TypeConverter::can_convert_from(Self, context? : ServiceContext, @nodes.XamlTypeName) -> Bool
+pub fn TypeConverter::can_convert_to(Self, context? : ServiceContext, ConversionDestination) -> Bool
+pub fn TypeConverter::convert_from(Self, context? : ServiceContext, @nodes.XamlValue) -> @nodes.XamlValue raise
+pub fn TypeConverter::convert_to(Self, ServiceContext, @nodes.XamlValue, ConversionDestination) -> @nodes.XamlValue raise
+pub fn TypeConverter::from_text((ServiceContext?, String) -> @nodes.XamlValue raise, format? : (ServiceContext, @nodes.XamlValue) -> String raise) -> Self
+pub fn TypeConverter::new(convert_from~ : (ServiceContext?, @nodes.XamlValue) -> @nodes.XamlValue raise, can_convert_from? : (ServiceContext?, @nodes.XamlTypeName) -> Bool, convert_to? : (ServiceContext, @nodes.XamlValue, ConversionDestination) -> @nodes.XamlValue raise, can_convert_to? : (ServiceContext?, ConversionDestination) -> Bool) -> Self
+
+pub struct ValueSerializer {
+  // private fields
+}
+pub fn ValueSerializer::can_convert_from_string(Self, ServiceContext, String) -> Bool
+pub fn ValueSerializer::can_convert_to_string(Self, ServiceContext, @nodes.XamlValue) -> Bool
+pub fn ValueSerializer::convert_from_string(Self, ServiceContext, String) -> @nodes.XamlValue raise
+pub fn ValueSerializer::convert_to_string(Self, ServiceContext, @nodes.XamlValue) -> String raise
+pub fn ValueSerializer::new(convert_to_string~ : (ServiceContext, @nodes.XamlValue) -> String raise, can_convert_to_string? : (ServiceContext, @nodes.XamlValue) -> Bool, convert_from_string? : (ServiceContext, String) -> @nodes.XamlValue raise, can_convert_from_string? : (ServiceContext, String) -> Bool) -> Self
+
+#derive(@debug.Debug)
+pub struct XamlArray {
+  item_type : @nodes.XamlTypeName
+  items : ReadOnlyArray[@nodes.XamlValue]
+}
+pub fn XamlArray::new(@nodes.XamlTypeName, ArrayView[@nodes.XamlValue]) -> Self
+pub impl Eq for XamlArray
+pub impl Hash for XamlArray
+
+pub struct XamlConstructor {
+  factory_method : String?
+  parameters : ReadOnlyArray[XamlParameter]
+  // private fields
+}
+pub fn XamlConstructor::arity(Self) -> Int32
+pub fn XamlConstructor::invoke(Self, ArrayView[@nodes.XamlTypeName], ArrayView[@nodes.XamlValue]) -> @nodes.XamlValue raise
+pub fn XamlConstructor::parameter_types(Self) -> ReadOnlyArray[@nodes.XamlTypeName]
+
+pub struct XamlDecimal {
+  // private fields
+}
+pub fn XamlDecimal::coefficient(Self) -> @bigint.BigInt
+pub fn XamlDecimal::new(@bigint.BigInt, Int32) -> Self raise ValueError
+pub fn XamlDecimal::scale(Self) -> Int32
+pub impl Eq for XamlDecimal
+pub impl Hash for XamlDecimal
+pub impl Show for XamlDecimal
+pub impl @debug.Debug for XamlDecimal
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct XamlEnumValue {
+  type_name : @nodes.XamlTypeName
+  bits : UInt64
+}
+
+pub struct XamlEnumeration {
+  backing : EnumBacking
+  flags : Bool
+  values : ReadOnlyArray[(String, UInt64)]
+}
+pub fn XamlEnumeration::format(Self, String, UInt64) -> String raise ValueError
+pub fn XamlEnumeration::parse(Self, String, String) -> UInt64 raise ValueError
+pub fn XamlEnumeration::value_of(Self, String) -> UInt64?
+
+pub struct XamlMember {
+  name : String
+  kind : XamlMemberKind
+  declaring_type : @nodes.XamlTypeName?
+  namespace_uri : String
+  value_type : @nodes.XamlTypeName?
+  nullable : Bool
+  bracket_pairs : ReadOnlyArray[(Char, Char)]
+  default_value : @nodes.XamlValue?
+  visibility : SerializationVisibility
+  depends_on : ReadOnlyArray[String]
+  constructor_argument : String?
+  dependency_property : @dependency-object.PropertyInfo?
+  routed_event : @events.RoutedEventInfo?
+  allowed_locations : AllowedLocations
+  item_type : @nodes.XamlTypeName?
+  // private fields
+}
+pub fn XamlMember::event_adder(Self) -> ((XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise)?
+pub fn XamlMember::getter(Self) -> ((@nodes.XamlObject) -> @nodes.XamlValue raise)?
+pub fn XamlMember::is_attached(Self) -> Bool
+pub fn XamlMember::is_collection_directive(Self) -> Bool
+pub fn XamlMember::is_directive(Self) -> Bool
+pub fn XamlMember::is_event(Self) -> Bool
+pub fn XamlMember::member_name(Self) -> @nodes.XamlMemberName
+pub fn XamlMember::paired_event(Self) -> Self?
+pub fn XamlMember::save_reader(Self) -> ((@nodes.XamlObject) -> @nodes.XamlValue? raise)?
+pub fn XamlMember::setter(Self) -> ((@nodes.XamlObject, @nodes.XamlValue) -> Unit raise)?
+pub fn XamlMember::should_serialize(Self) -> ((@nodes.XamlObject) -> Bool raise)?
+pub fn XamlMember::type_converter(Self) -> TypeConverter?
+pub fn XamlMember::value_cardinality(Self) -> @nodes.ValueCardinality
+pub fn XamlMember::value_serializer(Self) -> ValueSerializer?
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum XamlMemberKind {
+  Property
+  Attached
+  Directive
+  Event
+  AttachedEvent
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct XamlParameter {
+  name : String
+  type_name : @nodes.XamlTypeName
+  nullable : Bool
+}
+pub fn XamlParameter::new(String, @nodes.XamlTypeName, nullable? : Bool) -> Self
+
+pub struct XamlStaticMember {
+  name : String
+  kind : StaticMemberKind
+  declaring_type : @nodes.XamlTypeName
+  value_type : @nodes.XamlTypeName?
+  // private fields
+}
+pub fn XamlStaticMember::value(Self) -> @nodes.XamlValue raise
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct XamlTimeSpan {
+  // private fields
+}
+pub fn XamlTimeSpan::new(Int64) -> Self
+pub fn XamlTimeSpan::ticks(Self) -> Int64
+
+pub struct XamlType {
+  name : @nodes.XamlTypeName
+  namespaces : ReadOnlyArray[String]
+  clr_namespace : String?
+  scope : String?
+  type_parameters : ReadOnlyArray[String]
+  base_type : @nodes.XamlTypeName?
+  content_property : String?
+  item_type : @nodes.XamlTypeName?
+  key_type : @nodes.XamlTypeName?
+  enumeration : XamlEnumeration?
+  // private fields
+}
+pub fn XamlType::aliased_member(Self, AliasedDirective) -> XamlMember?
+pub fn XamlType::any_value_converter(Self) -> ((@nodes.XamlValue) -> @dependency-object.AnyValue raise)?
+pub fn XamlType::attached_member(Self, String) -> XamlMember?
+pub fn XamlType::attached_member_store(Self) -> ((@nodes.XamlObject) -> ReadOnlyArray[(@nodes.XamlMemberName, @nodes.XamlValue)] raise)?
+pub fn XamlType::begin_init(Self) -> ((@nodes.XamlObject) -> Unit raise)?
+pub fn XamlType::can_convert_from(Self, @nodes.XamlValue, context? : ServiceContext) -> Bool
+pub fn XamlType::constructors(Self) -> Array[XamlConstructor]
+pub fn XamlType::constructors_of_arity(Self, Int32) -> Array[XamlConstructor]
+pub fn XamlType::content_member(Self) -> XamlMember?
+pub fn XamlType::convert_from(Self, @nodes.XamlValue, context? : ServiceContext) -> @nodes.XamlValue raise ConversionError
+pub fn XamlType::declared_dependency_owner(Self) -> @dependency-object.OwnerType?
+pub fn XamlType::default_constructor(Self) -> XamlConstructor?
+pub fn XamlType::dependency_object(Self, @nodes.XamlObject) -> @dependency-object.DependencyObject?
+pub fn XamlType::dependency_owner(Self) -> @dependency-object.OwnerType?
+pub fn XamlType::end_init(Self) -> ((@nodes.XamlObject) -> Unit raise)?
+pub fn XamlType::entry_adder(Self) -> ((@nodes.XamlObject, @nodes.XamlValue, @nodes.XamlValue) -> Unit raise)?
+pub fn XamlType::entry_enumerator(Self) -> ((@nodes.XamlObject) -> ReadOnlyArray[(@nodes.XamlValue, @nodes.XamlValue)] raise)?
+pub fn XamlType::factory_methods(Self, String) -> Array[XamlConstructor]
+pub fn XamlType::find_member(Self, String) -> XamlMember?
+pub fn XamlType::full_name(Self) -> String?
+pub fn[T] XamlType::has_object_key(Self, @nodes.ObjectKey[T]) -> Bool
+pub fn XamlType::instance_descriptor(Self) -> ((@nodes.XamlObject) -> InstanceDescriptor raise)?
+pub fn XamlType::is_abstract(Self) -> Bool
+pub fn XamlType::is_collection(Self) -> Bool
+pub fn XamlType::is_dictionary(Self) -> Bool
+pub fn XamlType::is_keyed_instance(Self, @nodes.XamlObject) -> Bool
+pub fn XamlType::is_markup_extension(Self) -> Bool
+pub fn XamlType::is_name_scope(Self) -> Bool
+pub fn XamlType::is_usable_during_initialization(Self) -> Bool
+pub fn XamlType::is_whitespace_significant_collection(Self) -> Bool
+pub fn XamlType::item_adder(Self) -> ((@nodes.XamlObject, @nodes.XamlValue) -> Unit raise)?
+pub fn XamlType::item_enumerator(Self) -> ((@nodes.XamlObject) -> ReadOnlyArray[@nodes.XamlValue] raise)?
+pub fn XamlType::longest_constructor(Self) -> XamlConstructor?
+pub fn XamlType::members(Self) -> Iter[XamlMember]
+pub fn XamlType::name_scope(Self) -> NameScopeAccess?
+pub fn XamlType::object_key_id(Self) -> Int32?
+pub fn XamlType::own_member(Self, XamlMember) -> XamlMember?
+pub fn XamlType::parse_function(Self) -> ((String) -> @nodes.XamlValue raise)?
+pub fn XamlType::positional_signature(Self, Int32) -> XamlConstructor?
+pub fn XamlType::static_member(Self, String) -> XamlStaticMember?
+pub fn XamlType::trims_surrounding_whitespace(Self) -> Bool
+pub fn XamlType::type_converter(Self) -> TypeConverter?
+pub fn XamlType::value_provider(Self) -> ((@nodes.XamlObject, ServiceContext) -> @nodes.XamlValue raise)?
+pub fn XamlType::value_serializer(Self) -> ValueSerializer?
+
+pub struct XamlTypeDefinition {
+  // private fields
+}
+pub fn XamlTypeDefinition::abstract_type(Self) -> Self
+pub fn[T] XamlTypeDefinition::add_attached_dependency_member(Self, String, @dependency-object.DependencyProperty[T], PropertyConversion[T], type_converter? : TypeConverter, value_serializer? : ValueSerializer, bracket_pairs? : ArrayView[(Char, Char)], should_serialize? : (@dependency-object.DependencyObject) -> Bool raise, visibility? : SerializationVisibility) -> Self
+pub fn XamlTypeDefinition::add_attached_member(Self, String, value_type? : @nodes.XamlTypeName, nullable? : Bool, setter? : (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise, getter? : (@nodes.XamlObject) -> @nodes.XamlValue raise, save_reader? : (@nodes.XamlObject) -> @nodes.XamlValue? raise, type_converter? : TypeConverter, value_serializer? : ValueSerializer, bracket_pairs? : ArrayView[(Char, Char)], default_value? : @nodes.XamlValue, should_serialize? : (@nodes.XamlObject) -> Bool raise, visibility? : SerializationVisibility) -> Self
+pub fn XamlTypeDefinition::add_constructor(Self, ArrayView[XamlParameter], (ReadOnlyArray[@nodes.XamlTypeName], ReadOnlyArray[@nodes.XamlValue]) -> @nodes.XamlValue raise) -> Self
+pub fn[T] XamlTypeDefinition::add_dependency_member(Self, String, @dependency-object.DependencyProperty[T], PropertyConversion[T], type_converter? : TypeConverter, value_serializer? : ValueSerializer, bracket_pairs? : ArrayView[(Char, Char)], should_serialize? : (@dependency-object.DependencyObject) -> Bool raise, visibility? : SerializationVisibility, depends_on? : ArrayView[String], constructor_argument? : String) -> Self
+pub fn XamlTypeDefinition::add_event_member(Self, String, adder~ : (XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise, attached? : Bool) -> Self
+pub fn XamlTypeDefinition::add_factory_method(Self, String, ArrayView[XamlParameter], (ReadOnlyArray[@nodes.XamlTypeName], ReadOnlyArray[@nodes.XamlValue]) -> @nodes.XamlValue raise) -> Self
+pub fn XamlTypeDefinition::add_member(Self, String, value_type? : @nodes.XamlTypeName, nullable? : Bool, setter? : (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise, getter? : (@nodes.XamlObject) -> @nodes.XamlValue raise, save_reader? : (@nodes.XamlObject) -> @nodes.XamlValue? raise, type_converter? : TypeConverter, value_serializer? : ValueSerializer, bracket_pairs? : ArrayView[(Char, Char)], default_value? : @nodes.XamlValue, should_serialize? : (@nodes.XamlObject) -> Bool raise, visibility? : SerializationVisibility, depends_on? : ArrayView[String], constructor_argument? : String) -> Self
+pub fn XamlTypeDefinition::add_namespace(Self, String) -> Self
+pub fn XamlTypeDefinition::add_paired_event_member(Self, String, adder~ : (XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise) -> Self
+pub fn XamlTypeDefinition::add_routed_event_member(Self, String, @events.RoutedEventInfo) -> Self
+pub fn XamlTypeDefinition::add_static_member(Self, String, kind? : StaticMemberKind, value_type? : @nodes.XamlTypeName, value? : @nodes.XamlValue, getter? : () -> @nodes.XamlValue raise) -> Self
+pub fn XamlTypeDefinition::aliased_member(Self, AliasedDirective, String) -> Self
+pub fn XamlTypeDefinition::any_value_converter(Self, (@nodes.XamlValue) -> @dependency-object.AnyValue raise) -> Self
+pub fn XamlTypeDefinition::attached_member_store(Self, (@nodes.XamlObject) -> ReadOnlyArray[(@nodes.XamlMemberName, @nodes.XamlValue)] raise) -> Self
+pub fn XamlTypeDefinition::base_type(Self, @nodes.XamlTypeName) -> Self
+pub fn[D, B] XamlTypeDefinition::base_view(Self, @nodes.ObjectKey[D], @nodes.ObjectKey[B], (D) -> B) -> Self
+pub fn XamlTypeDefinition::clear_alias(Self, AliasedDirective) -> Self
+pub fn XamlTypeDefinition::clear_content_property(Self) -> Self
+pub fn XamlTypeDefinition::clr_namespace(Self, String, String) -> Self
+pub fn XamlTypeDefinition::collection(Self, (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise, item_type? : @nodes.XamlTypeName) -> Self
+pub fn XamlTypeDefinition::content_property(Self, String) -> Self
+pub fn XamlTypeDefinition::dependency_objects(Self, @dependency-object.OwnerType, create? : () -> @dependency-object.DependencyObject raise) -> Self
+pub fn XamlTypeDefinition::dependency_owner(Self, @dependency-object.OwnerType, object? : (@nodes.XamlObject) -> @dependency-object.DependencyObject?) -> Self
+pub fn XamlTypeDefinition::dictionary(Self, (@nodes.XamlObject, @nodes.XamlValue, @nodes.XamlValue) -> Unit raise, key_type? : @nodes.XamlTypeName, item_type? : @nodes.XamlTypeName) -> Self
+pub fn XamlTypeDefinition::entry_enumerator(Self, (@nodes.XamlObject) -> ReadOnlyArray[(@nodes.XamlValue, @nodes.XamlValue)] raise) -> Self
+pub fn XamlTypeDefinition::enumeration(Self, EnumBacking, ArrayView[(String, Int64)], flags? : Bool) -> Self
+pub fn XamlTypeDefinition::initialization(Self, begin~ : (@nodes.XamlObject) -> Unit raise, end~ : (@nodes.XamlObject) -> Unit raise) -> Self
+pub fn XamlTypeDefinition::instance_descriptor(Self, (@nodes.XamlObject) -> InstanceDescriptor raise) -> Self
+pub fn XamlTypeDefinition::item_enumerator(Self, (@nodes.XamlObject) -> ReadOnlyArray[@nodes.XamlValue] raise) -> Self
+pub fn XamlTypeDefinition::markup_extension(Self, (@nodes.XamlObject, ServiceContext) -> @nodes.XamlValue raise) -> Self
+pub fn XamlTypeDefinition::name_scope(Self, lookup~ : (@nodes.XamlObject, String) -> @nodes.XamlValue? raise, register~ : (@nodes.XamlObject, String, @nodes.XamlValue) -> Unit raise) -> Self
+pub fn XamlTypeDefinition::name_scope_property(Self, String, attached_owner? : @nodes.XamlTypeName) -> Self
+pub fn XamlTypeDefinition::new(String, String, type_parameters? : Array[String], base_type? : @nodes.XamlTypeName, content_property? : String, type_converter? : TypeConverter) -> Self
+pub fn XamlTypeDefinition::new_clr(String, String, String, type_parameters? : Array[String], base_type? : @nodes.XamlTypeName, content_property? : String, type_converter? : TypeConverter) -> Self
+pub fn[T] XamlTypeDefinition::object_key(Self, @nodes.ObjectKey[T]) -> Self
+pub fn XamlTypeDefinition::parse_function(Self, (String) -> @nodes.XamlValue raise) -> Self
+pub fn XamlTypeDefinition::trim_surrounding_whitespace(Self) -> Self
+pub fn XamlTypeDefinition::type_name(Self) -> @nodes.XamlTypeName
+pub fn XamlTypeDefinition::usable_during_initialization(Self, Bool) -> Self
+pub fn XamlTypeDefinition::value_serializer(Self, ValueSerializer) -> Self
+pub fn XamlTypeDefinition::whitespace_significant_collection(Self) -> Self
+
+pub struct XamlUri {
+  // private fields
+}
+pub fn XamlUri::is_absolute(Self) -> Bool
+pub fn XamlUri::parse(String) -> Self raise ValueError
+pub fn XamlUri::text(Self) -> String
+pub impl Eq for XamlUri
+pub impl Hash for XamlUri
+pub impl Show for XamlUri
+pub impl @debug.Debug for XamlUri
+
+// Type aliases
+pub type AnyValueConverter = (@nodes.XamlValue) -> @dependency-object.AnyValue raise
+
+pub type AttachedMemberStore = (@nodes.XamlObject) -> ReadOnlyArray[(@nodes.XamlMemberName, @nodes.XamlValue)] raise
+
+pub type ConstructorFunction = (ReadOnlyArray[@nodes.XamlTypeName], ReadOnlyArray[@nodes.XamlValue]) -> @nodes.XamlValue raise
+
+pub type DependencyLink = (@nodes.XamlObject) -> @dependency-object.DependencyObject?
+
+pub type EntryAdder = (@nodes.XamlObject, @nodes.XamlValue, @nodes.XamlValue) -> Unit raise
+
+pub type EntryEnumerator = (@nodes.XamlObject) -> ReadOnlyArray[(@nodes.XamlValue, @nodes.XamlValue)] raise
+
+pub type EventAdder = (XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise
+
+pub type InitializationCallback = (@nodes.XamlObject) -> Unit raise
+
+pub type InstanceDescriber = (@nodes.XamlObject) -> InstanceDescriptor raise
+
+pub type ItemAdder = (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise
+
+pub type ItemEnumerator = (@nodes.XamlObject) -> ReadOnlyArray[@nodes.XamlValue] raise
+
+pub type MemberGetter = (@nodes.XamlObject) -> @nodes.XamlValue raise
+
+pub type MemberSetter = (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise
+
+pub type NameScopeLookup = (@nodes.XamlObject, String) -> @nodes.XamlValue? raise
+
+pub type NameScopeRegister = (@nodes.XamlObject, String, @nodes.XamlValue) -> Unit raise
+
+pub type ParseFunction = (String) -> @nodes.XamlValue raise
+
+pub type SaveReader = (@nodes.XamlObject) -> @nodes.XamlValue? raise
+
+pub type ShouldSerialize = (@nodes.XamlObject) -> Bool raise
+
+pub type ShouldSerializeProperty = (@dependency-object.DependencyObject) -> Bool raise
+
+pub type ValueProvider = (@nodes.XamlObject, ServiceContext) -> @nodes.XamlValue raise
+
+// Traits

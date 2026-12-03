@@ -32,8 +32,13 @@ let usage : String = "Usage: versions.mbtx check [X.Y.Z] | set X.Y.Z"
 /// The text ends with the opening quote. Only a string with this text before it counts, so another
 /// version-like string in the same file (for example a specification version) is not touched.
 let version_files : Array[(String, String)] = [
-  ("pkgs/xaml/src/lib.mbt", "pub fn version() -> String {\n  \""),
+  ("pkgs/dependency-object/src/lib.mbt", version_head),
+  ("pkgs/xaml/src/lib.mbt", version_head),
 ]
+
+///|
+/// The text before the version in `fn version`.
+let version_head : String = "pub fn version() -> String {\n  \""
 
 ///|
 fn fail_with(message : String) -> Unit {
@@ -172,12 +177,6 @@ fn set_sibling_imports(
   version : String,
 ) -> String {
   splice(text, sibling_places(text, siblings), version)
-}
-
-///|
-/// `text` with each `"old"` replaced by `"new"`.
-fn replace_quoted(text : String, old : String, new : String) -> String {
-  text.replace(old="\"\{old}\"", new="\"\{new}\"")
 }
 
 ///|
@@ -394,12 +393,6 @@ impl @moonspec.World for VersionsWorld with fn configure(self, setup) {
   ) {
     let siblings = names.split(",").map(n => n.to_owned()).collect()
     self.result = set_sibling_imports(self.text, siblings, version)
-  })
-  setup.when2("I replace the quoted {string} with {string}", fn(
-    old : String,
-    new : String,
-  ) {
-    self.result = replace_quoted(self.text, old, new)
   })
   setup.then1("the result is:", fn(doc : @moonspec.DocString) raise {
     @expect.expect(self.result).to_equal(doc.content)

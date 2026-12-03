@@ -1,0 +1,34 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/xaml/reader"
+
+import {
+  "moonrockz/xaml/nodes",
+  "moonrockz/xaml/schema",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct ObjectReaderSettings {
+  require_explicit_content_visibility : Bool
+  construction_first : Bool
+}
+pub fn ObjectReaderSettings::new(require_explicit_content_visibility? : Bool, construction_first? : Bool) -> Self
+
+pub struct XamlObjectReader {
+  // private fields
+}
+pub fn XamlObjectReader::new(@nodes.XamlValue, @schema.SchemaContext, settings? : ObjectReaderSettings) -> Self
+pub impl @nodes.XamlReader for XamlObjectReader
+
+pub struct XamlTextReader {
+  // private fields
+}
+pub fn XamlTextReader::new(String, @schema.SchemaContext, local_scope? : String, max_depth? : Int32, max_extension_depth? : Int32, understood_namespaces? : ReadOnlyArray[String]) -> Self
+pub impl @nodes.XamlReader for XamlTextReader
+
+// Type aliases
+
+// Traits

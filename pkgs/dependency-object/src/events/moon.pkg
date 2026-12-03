@@ -1,0 +1,10 @@
+// Routed events on the elements of `moonrockz/dependency-object`.
+import {
+  "moonrockz/dependency-object" @dependency,
+  "moonbitlang/core/debug",
+}
+
+// Derived trait methods are reached through the traits (`==`, `compare`), not as methods, so the
+// deprecated implicit promotion of derived methods (warning 79) does not matter here.
+
+warnings = "-79"

@@ -1,0 +1,14 @@
+// Property paths on the objects of `moonrockz/dependency-object` and on registered values.
+import {
+  "moonrockz/dependency-object" @dependency,
+  "moonbitlang/core/debug",
+}
+
+import {
+  "moonbitlang/core/string",
+} for "test"
+
+// Derived trait methods are reached through the traits (`==`, `compare`), not as methods, so the
+// deprecated implicit promotion of derived methods (warning 79) does not matter here.
+
+warnings = "-79"

@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/dependency-object-probes"
+
+// Values
+pub fn check_freed(() -> Unit raise) -> Unit raise
+
+// Errors
+
+// Types and methods
+pub struct Marker {
+  // private fields
+}
+pub fn Marker::new() -> Self
+
+// Type aliases
+
+// Traits

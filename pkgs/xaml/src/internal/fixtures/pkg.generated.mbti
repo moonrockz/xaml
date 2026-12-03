@@ -1,0 +1,105 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/xaml/internal/fixtures"
+
+import {
+  "moonbitlang/core/ref",
+  "moonrockz/xaml/nodes",
+  "moonrockz/xaml/schema",
+}
+
+// Values
+pub fn as_extension(@schema.XamlTypeDefinition) -> @schema.XamlTypeDefinition
+
+pub fn as_list(@schema.XamlTypeDefinition, item? : @nodes.XamlTypeName) -> @schema.XamlTypeDefinition
+
+pub fn as_scope(@schema.XamlTypeDefinition) -> @schema.XamlTypeDefinition
+
+pub fn attached_name(String) -> @nodes.XamlMemberName
+
+pub fn described_by(Array[String], complete? : Bool, factory_method? : (@nodes.XamlTypeName, String)) -> (@nodes.XamlObject) -> @schema.InstanceDescriptor raise
+
+pub fn element(@nodes.XamlValue) -> Element raise
+
+pub let element_key : @nodes.ObjectKey[Element]
+
+pub fn element_maker(@nodes.XamlTypeName, Array[(String, @nodes.XamlTypeName)]) -> (ReadOnlyArray[@nodes.XamlTypeName], ReadOnlyArray[@nodes.XamlValue]) -> @nodes.XamlValue raise
+
+pub fn element_of(@nodes.XamlObject) -> Element raise
+
+pub fn expect_same_graph(@nodes.XamlValue, @nodes.XamlValue, String) -> Unit raise
+
+pub fn immutable_type(String, Array[(String, @nodes.XamlTypeName)]) -> @schema.XamlTypeDefinition
+
+pub fn kept_getter(String) -> (@nodes.XamlObject) -> @nodes.XamlValue raise
+
+pub fn kept_setter(String) -> (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise
+
+pub fn kept_type(@nodes.XamlTypeName, Array[(String, @nodes.XamlTypeName)], content? : String, base? : @nodes.XamlTypeName, type_converter? : @schema.TypeConverter) -> @schema.XamlTypeDefinition
+
+pub fn local_type(String) -> @nodes.XamlTypeName
+
+pub let local_uri : String
+
+pub fn new_element(@nodes.XamlTypeName, values? : Array[(String, @nodes.XamlValue)], items? : Array[@nodes.XamlValue], entries? : Array[(@nodes.XamlValue, @nodes.XamlValue)], attached? : Array[(@nodes.XamlMemberName, @nodes.XamlValue)]) -> @nodes.XamlValue
+
+pub fn own_container(String, @nodes.XamlTypeName) -> (@nodes.XamlObject) -> @nodes.XamlValue raise
+
+pub fn parameters_of(Array[(String, @nodes.XamlTypeName)]) -> Array[@schema.XamlParameter]
+
+pub fn point(Double, Double) -> @nodes.XamlValue
+
+pub fn point_converter(separator? : String) -> @schema.TypeConverter
+
+pub fn point_text(@nodes.XamlValue, String) -> String raise
+
+pub fn point_type() -> @nodes.XamlTypeName
+
+pub fn random(@ref.Ref[UInt32], Int32) -> Int32
+
+pub fn saved_context(Array[@schema.XamlTypeDefinition]) -> @schema.SchemaContext raise
+
+pub fn saved_dictionary(@nodes.XamlTypeName, key? : @nodes.XamlTypeName, item? : @nodes.XamlTypeName) -> @schema.XamlTypeDefinition
+
+pub fn saved_list(@nodes.XamlTypeName, item? : @nodes.XamlTypeName, base? : @nodes.XamlTypeName) -> @schema.XamlTypeDefinition
+
+pub fn saved_type(@nodes.XamlTypeName, Array[(String, @nodes.XamlTypeName)], content? : String, base? : @nodes.XamlTypeName, type_converter? : @schema.TypeConverter) -> @schema.XamlTypeDefinition
+
+pub fn store_value(String) -> (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise
+
+pub fn stored_value(String) -> (@nodes.XamlObject) -> @nodes.XamlValue raise
+
+pub let ui : String
+
+pub fn ui_dictionary(String, Array[(@nodes.XamlValue, @nodes.XamlValue)]) -> @nodes.XamlValue
+
+pub fn ui_element(String, Array[(String, @nodes.XamlValue)]) -> @nodes.XamlValue
+
+pub fn ui_list(String, Array[@nodes.XamlValue]) -> @nodes.XamlValue
+
+pub fn ui_type(String) -> @nodes.XamlTypeName
+
+pub fn with_arguments(@schema.XamlTypeDefinition, Array[(String, @nodes.XamlTypeName)]) -> @schema.XamlTypeDefinition
+
+pub fn with_attached(String, Array[(String, @nodes.XamlValue)], values? : Array[(String, @nodes.XamlValue)], items? : Array[@nodes.XamlValue]) -> @nodes.XamlValue
+
+pub fn with_constructor(@schema.XamlTypeDefinition, String, Array[(String, @nodes.XamlTypeName)]) -> @schema.XamlTypeDefinition
+
+pub fn with_container(@schema.XamlTypeDefinition, String, @nodes.XamlTypeName) -> @schema.XamlTypeDefinition
+
+pub fn with_store(@schema.XamlTypeDefinition) -> @schema.XamlTypeDefinition
+
+// Errors
+
+// Types and methods
+pub struct Element {
+  id : Int32
+  type_name : @nodes.XamlTypeName
+  values : Map[String, @nodes.XamlValue]
+  items : Array[(@nodes.XamlValue, @nodes.XamlValue)]
+  attached : Array[(@nodes.XamlMemberName, @nodes.XamlValue)]
+  names : @schema.NameScope
+}
+
+// Type aliases
+
+// Traits

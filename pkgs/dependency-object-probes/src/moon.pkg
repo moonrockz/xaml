@@ -1,0 +1,17 @@
+// Tests that the objects of `moonrockz/dependency-object` are freed, for which each target has its own way, and that the module
+// needs no other.
+import {
+  "moonrockz/dependency-object" @dependency,
+  "moonrockz/dependency-object/events",
+  "moonrockz/dependency-object/path",
+  "moonrockz/dependency-object-probes" @probes,
+} for "test"
+
+options(
+  "native-stub": [ "marker.c" ],
+  targets: {
+    "marker_collected.mbt": [ "js", "wasm-gc" ],
+    "marker_native.mbt": [ "native" ],
+    "marker_wasm.mbt": [ "wasm" ],
+  },
+)
