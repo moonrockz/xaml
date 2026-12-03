@@ -266,7 +266,7 @@ test "elements of a loop that has no source" {
   c.remove_logical_child(a)
   a.remove_logical_child(b)
   assert_eq(failure(() => c.add_logical_child(b)), is_loop)
-  // No element of this loop inherits, so the search for a source ends at its limit.
+  // No element of this loop inherits.
   let leaf = fonts.element("leaf")
   c.add_logical_child(leaf)
   leaf.set_value(fonts.size, 30.0)

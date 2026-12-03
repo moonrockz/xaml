@@ -8,14 +8,15 @@ priv struct Tracked {
 }
 
 ///|
-/// Fail unless each element has the value that its type gives to what it or its ancestors have. Parents come before their
-/// children in `order`.
+/// Fail unless each element has the value that its type gives to what it or its ancestors have. This depends on the tree and not
+/// on the operations that made it. Parents come before their children in `order`.
 fn Tracked::check(
   self : Tracked,
   elements : Array[@dependency.DependencyObject],
   order : Array[Int32],
   default_of : (Int32) -> Double,
   coerce : (Int32, Double) -> Double,
+  inherits : (Int32) -> Bool,
 ) -> Unit raise {
   // What each element supplies to its children.
   let supplied : Array[Double?] = Array::make(elements.length(), None)
@@ -23,11 +24,12 @@ fn Tracked::check(
     let element = elements[i]
     let value = element.get_value(self.property)
     let local_value = element.read_local_value(self.property)
-    let inherited = if element.logical_parent() is Some(parent) {
+    let above = if element.logical_parent() is Some(parent) {
       supplied[elements.search(parent).unwrap()]
     } else {
       None
     }
+    let inherited = if inherits(i) { above } else { None }
     let default_value = default_of(i)
     let expected = match (self.locals[i], local_value, inherited) {
       (Some(base), Some(current), _) if current != base => current
@@ -43,7 +45,11 @@ fn Tracked::check(
         "\{self.property.info()} of \{i} is \{value}, expected \{expected}, last \{self.last[i]}",
       )
     }
-    if local_value is Some(_) || inherited is Some(_) || value != default_value {
+    if !inherits(i) {
+      supplied[i] = above
+    } else if local_value is Some(_) ||
+      inherited is Some(_) ||
+      value != default_value {
       supplied[i] = Some(value)
     }
   }
@@ -70,6 +76,17 @@ test "random operations leave the values that the tree gives" {
       "Raised",
       @dependency.PropertyMetadata::new(coerce=(_, size) => size.max(14.0)),
     )
+    let border = fonts.register_border()
+    let raised_border = fonts.register_type(
+      "RaisedBorder",
+      @dependency.PropertyMetadata::new(inherits=false, coerce=(_, size) => {
+        size.max(14.0)
+      }),
+    )
+    weight.override_metadata(
+      capped,
+      @dependency.PropertyMetadata::new(inherits=false),
+    )
     let (control, content) = kit.register_content()
     let types = [
       kit.panel,
@@ -81,6 +98,9 @@ test "random operations leave the values that the tree gives" {
       control,
       label,
       kit.panel,
+      border,
+      raised_border,
+      border,
     ]
     let count = types.length()
     let elements = types.map(owner => kit.new_object(owner))
@@ -95,7 +115,7 @@ test "random operations leave the values that the tree gives" {
     let coerce_size = (i : Int32, size : Double) => {
       if types[i] == capped {
         size.min(16.0)
-      } else if types[i] == raised {
+      } else if types[i] == raised || types[i] == raised_border {
         size.max(14.0)
       } else {
         size
@@ -204,10 +224,14 @@ test "random operations leave the values that the tree gives" {
         }
       }
       assert_eq(order.length(), count)
-      sizes.check(elements, order, size_default, coerce_size) catch {
+      sizes.check(elements, order, size_default, coerce_size, i => {
+        types[i] != border && types[i] != raised_border
+      }) catch {
         error => fail("\{error} after \{steps.join(", ")}")
       }
-      weights.check(elements, order, _ => 0.0, (_, weight) => weight) catch {
+      weights.check(elements, order, _ => 0.0, (_, weight) => weight, i => {
+        types[i] != capped
+      }) catch {
         error => fail("\{error} after \{steps.join(", ")}")
       }
     }

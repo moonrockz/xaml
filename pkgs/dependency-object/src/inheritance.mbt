@@ -1,30 +1,24 @@
 ///|
-/// The value that the object supplies to the elements below it, when the property inherits on it.
-fn DependencyObject::supplied(
-  self : DependencyObject,
-  property : PropertyInfo,
-) -> AnyValue? {
-  match self.stored(property) {
-    Some(value) if !value.is_default() => Some(value.effective())
-    _ => None
+/// What the elements below an object of the type `owner` get from this value of it.
+fn StoredValue::supplied(self : StoredValue, owner : OwnerType) -> AnyValue? {
+  if !self.property.metadata(owner).inherits {
+    self.passed
+  } else if self.is_default() {
+    None
+  } else {
+    Some(self.effective())
   }
 }
 
 ///|
-/// What the nearest ancestor on which the property inherits supplies. The search goes past the others, and ends at some depth
-/// because the element can be its own ancestor.
+/// What the parent supplies. That is the value of the nearest ancestor on which the property inherits.
 fn DependencyObject::inherited(
   self : DependencyObject,
   property : PropertyInfo,
 ) -> AnyValue? {
-  for next = self.parent, depth = 0
-      next is Some(element) && depth < max_depth
-      next = element.parent, depth = depth + 1 {
-    if property.metadata(element.owner_type).inherits {
-      return element.supplied(property)
-    }
-  }
-  None
+  guard self.parent is Some(parent) else { return None }
+  guard parent.stored(property) is Some(value) else { return None }
+  value.supplied(parent.owner_type)
 }
 
 ///|
@@ -53,25 +47,17 @@ fn DependencyObject::inherit_subtree(self : DependencyObject) -> Unit raise {
 }
 
 ///|
-/// Take each value that the parent supplies and the element does not have, and replace each inherited value that is not the one
-/// of the source any more.
-///
-/// The values of a parent on which a property does not inherit are not taken. So a new place does not bring a value to the
-/// elements below such an element, but it does take away the one that they had.
+/// Take each value that the parent supplies and the element does not have, and replace each one that is not the same any more.
 fn DependencyObject::inherit_all(self : DependencyObject) -> Unit raise {
   self.make_room()
   for value in self.values {
     let property = value.property
-    let is_new = match self.stored(property) {
-      Some({ source: Inherited, base, .. }) =>
-        !property.same_supply(Some(base), self.inherited(property))
-      Some({ source: Default, .. }) =>
-        self.parent is Some(parent) &&
-        property.metadata(parent.owner_type).inherits &&
-        parent.supplied(property) is Some(_)
-      _ => false
+    let known = match self.stored(property) {
+      Some({ source: Inherited, base, .. }) => Some(base)
+      Some({ passed, .. }) => passed
+      None => None
     }
-    if is_new {
+    if !property.same_supply(known, self.inherited(property)) {
       ignore(self.update(property, Inherit))
     }
   }
@@ -85,18 +71,9 @@ fn DependencyObject::make_room(self : DependencyObject) -> Unit {
   let added = []
   for value in parent.values {
     let property = value.property
-    if !value.is_default() &&
-      self.find(property) is Err(_) &&
-      property.metadata(parent.owner_type).inherits {
-      let metadata = property.metadata(self.owner_type)
-      if metadata.inherits {
-        added.push({
-          property,
-          source: Default,
-          base: metadata.default_value,
-          modifier: Unmodified,
-        })
-      }
+    if self.find(property) is Err(_) &&
+      value.supplied(parent.owner_type) is Some(_) {
+      added.push(property.metadata(self.owner_type).unset(property))
     }
   }
   if !added.is_empty() {

@@ -25,6 +25,20 @@ priv struct StoredValue {
   source : Source
   base : AnyValue
   modifier : Modifier
+  /// What the parent supplies, for the elements below this one. It is here when the property does not inherit on the object.
+  passed : AnyValue?
+}
+
+///|
+/// What an object has that stores nothing for the property.
+fn Metadata::unset(self : Metadata, property : PropertyInfo) -> StoredValue {
+  {
+    property,
+    source: Default,
+    base: self.default_value,
+    modifier: Unmodified,
+    passed: None,
+  }
 }
 
 ///|
@@ -74,12 +88,12 @@ fn DependencyObject::stored(
 }
 
 ///|
-/// Store `value`, or nothing when it is just the default value.
+/// Store `value`, or nothing when it is just the default value and no value passes.
 fn DependencyObject::store(
   self : DependencyObject,
   value : StoredValue,
 ) -> Unit {
-  let keep = !value.is_default()
+  let keep = !value.is_default() || value.passed is Some(_)
   let values = self.values
   // Most objects have few values that are set rarely, so the array has no room for more. An array with room would also hold
   // on to a removed value, and native and wasm would then not free an object that was its own value.
@@ -150,19 +164,18 @@ fn DependencyObject::update(
     // To coerce a current value is to set it again, as in WPF.
     (Coerce, Some({ modifier: Current(value), .. })) => SetCurrent(value)
     // The value passes through an element on which the property does not inherit.
-    (Inherit, _) if !metadata.inherits => return true
+    (Inherit, _) if !metadata.inherits => {
+      let passed = self.inherited(property)
+      self.store({ ..stored.unwrap_or(metadata.unset(property)), passed, })
+      return true
+    }
     (Inherit, Some({ source: Local, .. })) => return false
     _ => change
   }
   if change is (Set(value) | SetCurrent(value)) {
     property.check_value(value)
   }
-  let default_value = {
-    property,
-    source: Default,
-    base: metadata.default_value,
-    modifier: Unmodified,
-  }
+  let default_value = metadata.unset(property)
   let old = self.stored(property).unwrap_or(default_value)
   let inherited = if metadata.inherits {
     self.inherited(property)
@@ -200,7 +213,13 @@ fn DependencyObject::update(
     }
     _ => new
   }
-  self.store(new)
+  if metadata.inherits {
+    self.store(new)
+  } else {
+    // The coercion can have changed what passes.
+    let passed = self.stored(property).bind(value => value.passed)
+    self.store({ ..new, passed, })
+  }
   let old_value = old.effective()
   let new_value = new.effective()
   let changed = !property.equal_values(old_value, new_value)

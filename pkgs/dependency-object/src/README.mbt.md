@@ -433,9 +433,9 @@ test "a font size for a panel and all that is in it" {
   when it is for elements of unrelated types. One from `register` inherits on its owner type and the types that derive from it,
   and on others with an override. Do not depend on what it does below an element of another type. WPF does not define that
   either.
-- An element on whose type an override has `inherits=false` has only its own value and gives none. A later change of a value
-  above it still reaches the elements below it. An element that is added below it gets nothing, and neither do the elements
-  below it when it is added itself.
+- An element on whose type an override has `inherits=false` has only its own value and gives none. What its parent gives passes
+  it and reaches the elements below it.
+- What an element inherits depends on the tree, and not on the order in which it was built and the values were set.
 
 ### The order of the changes
 
@@ -565,8 +565,8 @@ element without other values can read them from an ancestor. This shows in four 
 
 - When a local value equal to the default is set above an element, the elements below that element get it too, and notify when
   their own default is another one. WPF stops at the first element whose value stays the same.
-- When an element with `inherits=false` is added to a parent with a value, the elements below it keep their values. In WPF they
-  read the new value in some cases, without a notification.
+- The elements below one with `inherits=false` always have the value from above it, and notify it. In WPF they have it or not,
+  depending on which other values were set on them and on the order of the steps, and a new parent is not notified.
 - The elements that an evaluation did not reach because of an error keep their values. In WPF they can read the new value.
 - A current value over an inherited value stays. WPF loses it at once on an element that reads its values from an ancestor.
 

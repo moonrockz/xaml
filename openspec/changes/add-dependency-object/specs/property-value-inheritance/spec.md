@@ -53,8 +53,8 @@ recommend attached registration for inheritance across unrelated types.
 
 An override that omits `inherits` SHALL keep the base setting, and an override that sets
 `inherits(false)` SHALL turn inheritance off on that type. An element of such a type SHALL neither
-take nor supply the inherited value. Walks for a changed value and for a detach SHALL pass through it to
-its descendants; an attach walk SHALL drop the property there, as "Re-evaluation on reparenting" states.
+take nor supply the inherited value. The value SHALL pass through it to its descendants, so that they
+read the same for every order in which the tree is built and the values are set.
 
 #### Scenario: Intermediate element that does not inherit
 - **WHEN** `Border` overrides `FontSize` with `inherits(false)`, `Button` overrides it with default 14, `Root` has child `Middle`, a `Border` at its default, which has child `Leaf`, a `Button`, and `Root` sets `FontSize` to 20
@@ -133,10 +133,10 @@ SHALL re-evaluate and notify its descendants as for any change of the value it s
 ### Requirement: Re-evaluation on reparenting
 
 After the commit a walk SHALL visit the whole subtree depth-first in child order and notify each changed
-element. An attach SHALL offer what the new parent's stored state supplies: disabled inheritance drops a
-property, an unchanged effective value and supplying status ends it on that branch, a changed coerced
-value is a new source. A detach SHALL replace each inherited value whose source is outside the subtree,
-also below disabled inheritance.
+element. An attach SHALL offer what the new parent supplies or what passes through it: an unchanged
+effective value and supplying status ends a property on that branch, a changed coerced value is a new
+source. A detach SHALL replace each inherited value whose source is outside the subtree. Both SHALL
+pass through elements with inheritance disabled.
 
 #### Scenario: Reparent notifies
 - **WHEN** `Root1` has `FontSize` 20, `Root2` has `FontSize` 30, `A` with child `A1` is removed from `Root1` and added to `Root2`
@@ -156,11 +156,15 @@ also below disabled inheritance.
 
 #### Scenario: Attach across an element with inheritance disabled
 - **WHEN** `Border` overrides `FontSize` with `inherits(false)`, `Middle`, a `Border` with child `Leaf`, a `Button`, has no parent, and `Middle` is added to `Root5`, which has `FontSize` 20; then `Root5` sets `FontSize` to 30
-- **THEN** the add notifies nothing and `Middle` and `Leaf` read 12, because the attach walk drops `FontSize` at `Middle` (Owner difference O2: in WPF `Leaf` reads 20 or 12, depending on `Middle`'s inheritance cache); the later set passes through `Middle` and `Leaf` notifies one change from 12 to 30
+- **THEN** the add notifies one change of `Leaf` from 12 to 20 and nothing on `Middle`, which reads 12 (Owner difference O2: in WPF `Leaf` reads 20 or 12, depending on the inheritance caches of both, and does not notify), and the set notifies one change of `Leaf` from 20 to 30
 
 #### Scenario: Attach to an element with inheritance disabled
 - **WHEN** that `Border` type has the element `Middle`, a child of `Root5`, which has `FontSize` 20, and `Leaf`, a `Button` with default 12, is added to `Middle`
-- **THEN** `Leaf` reads 12 and nothing is notified, because `Middle` supplies nothing
+- **THEN** `Leaf` notifies one change from 12 to 20 and reads 20 (Owner difference O2)
+
+#### Scenario: Own value of an element with inheritance disabled
+- **WHEN** that `Middle` has local `FontSize` 14, and `Leaf` is added to it
+- **THEN** `Leaf` reads 20, and `Middle` 14
 
 #### Scenario: Detach across an element with inheritance disabled
 - **WHEN** `Middle`, of that `Border` type, is a child of `Root` and has the children `Leaf1` and `Leaf2`, `Root`'s `FontSize` is set to 20, then `Middle` removes `Leaf1`, and then `Root` removes `Middle`

@@ -733,10 +733,16 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   a local value, a current value, a stored coercion result or an inherited value. The nearest
   supplying ancestor wins; elements on which the property does not inherit are passed through without
   taking or supplying a value (review D15). When no ancestor supplies an entry, the element uses its
-  own metadata default, not the parent's. An operation on one element, such as a clear, climbs past ancestors on
-  which the property does not inherit, for at most 4,096 of them, and takes the stored state of the first one on which it does. Coercion then applies. This is WPF's lookup through
+  own metadata default, not the parent's. Coercion then applies. This is WPF's lookup through
   `InheritanceParent.LookupEntry` with `RequestFlags.SkipDefault` and Avalonia's
   `ValueStore.TryGetInheritedValue`.
+- The same tree gives the same values, whatever the order in which it was made and the values were set (Owner, 2026-12-02,
+  delegated to a reviewer). So an attach passes a value through elements on which the property does not inherit, as a change of
+  the value does, and each element that gets another value notifies.
+- Call: an element on which a property does not inherit stores what its parent supplies, beside its own value (`passed`), and
+  supplies that. So each element needs only its parent for an attach, a detach, a clear and a change. The alternative is to
+  search the ancestors. That needs a limit, because an element can be its own ancestor, it makes a chain of 4,000 such elements
+  quadratic, and an attach would have to find out for each type whether some property does not inherit on it.
 - Inherited values are stored on each element (Call, review D11; kept by Owner decision 3D-OD1
   option B), so an element's old value is read without an ancestor walk, and a walk that is cut short
   by a loop leaves every element with a value it can compare against. WPF instead lets an element
@@ -769,25 +775,21 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   notifies an inherited property whose base value source changed
   (`wpfsrc/DependencyObject.cs:1519-1521`). An element that the walk reaches counts as changed in the same way when the source of
   its base changes.
-- Tree change (review D5, 2D22): an attach concerns the properties that the new parent supplies. A detach concerns the
-  stored inherited values of the subtree whose source is outside it. The values of the former parent are not enough for that: below an
-  element with inheritance disabled a value change has passed through, so a descendant can hold a value that its parent does not supply.
+- Tree change (review D5, 2D22): an attach concerns the properties that the new parent supplies, and a detach the inherited
+  values of the subtree whose source is outside it.
   After the link is committed, affected nodes are processed depth-first in child order and each element
   whose effective value differs notifies (WPF `TreeChangeInfo` and `TreeWalkHelper.InvalidateOnTreeChange`,
-  Avalonia `SetInheritanceParent`). An element whose metadata
-  disables inheritance drops the property for its descendants, an unchanged effective value and
+  Avalonia `SetInheritanceParent`). A property passes an element whose metadata
+  disables inheritance, an unchanged effective value and
   supplying status ends it on that branch, and a changed coerced value counts as a new source.
 - Call: WPF keeps a list of the properties that are still invalidated for each level (`InheritablePropertiesStack`,
   `InvalidateTreeDependentProperties`, same file, 229-266). Here each element is compared with what it inherits now, with the same
-  function for an attach and a detach. A stored inherited value that is not equal to that of its source is evaluated again. A
-  property without a base is evaluated when the direct parent supplies a value and the property inherits on the parent. So the
+  function for an attach and a detach. A property is evaluated when the stored value, or the one that passes, is not equal to
+  what the parent supplies, also when only one of them is there. So the
   walk keeps no state, and a tree edit also repairs what an earlier failed walk did not reach. The properties that an element gets
   at once are stored with one new array.
   Avalonia propagates without the metadata check and MAUI has no general rule, so they do not agree
-  against WPF. Unlike value-change walks, an attach therefore does not carry a property through an
-  element with inheritance disabled, and the descendants below it keep their stored values (Owner,
-  3D-OD1; difference O2). A detach does pass through it (source check of groups 5 and 6). In WPF such a descendant reads its own default
-  after the detach, with and without a cache on the element between, and by 3D-OD1 each changed stored value notifies.
+  against WPF, in which an element below one with inheritance disabled reads one value or the other (difference O2).
 - The attach and detach traversal itself does not prune (2D20): it visits the whole subtree even where
   every property has been dropped or a local value blocks a property, as WPF's `OnAncestorChanged`
   visitor always continues. Call: the subtree walk runs on every add and insert, even when no
@@ -810,10 +812,17 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
     the property ends on that branch, as "Re-evaluation on reparenting" says.
 - These were left out of that comparison. The elements are in the logical tree only, because a visual child uses its visual parent.
   Each has a local value of a third inherited property, so that WPF stores its inherited values (O4). All types have the same
-  default, and no value is equal to it (O1). No type disables inheritance (O2), and no callback fails (O3). A handler does not
+  default, and no value is equal to it (O1). No type disables inheritance (O2, next item), and no callback fails (O3). A handler does not
   change the property whose walk is under way, because WPF then writes values from before that change (D11). The notifications
   of a step were compared for each property. WPF starts a walk of its own below an element that coerces an inherited value, so the
   order between two properties differs there from "all properties of one element first".
+- The comparison gave the same numbers after an element got to store what passes. Then it ran with types that disable inheritance:
+  - 3,000 random sequences of 40 links, removals, sets and clears on twelve elements, five of them of such a type, without
+    coercions and current values. Here the values after all 120,000 steps were those that the tree and the local values give. WPF
+    had the same after 117,662 of them. In the others, elements had a value that depends on the steps before: their own default
+    although an ancestor had a value, or the value of a former ancestor.
+  - `Root`, `Middle` with inheritance disabled and `Leaf`, for each order of the steps and with and without stored inherited values
+    on `Middle` and on `Leaf`. Difference O2 has the results.
 - WPF's `FlowDirection` re-coercion on a tree change is out of scope (review D17).
 
 ## Outside the compatibility contract
@@ -825,8 +834,8 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   Avalonia.
 - Inheritance of an ordinary (non-attached) property across an element type on which its metadata
   does not inherit (2D23). WPF's documentation calls cross-boundary inheritance of ordinary properties
-  undefined. This module defines it by the walk rules of D13: a value-change walk passes through such
-  an element, while an attach or detach walk drops the property there. Callers who need inheritance
+  undefined. This module has the rule of D13 for it too: the value passes through such an element, with a change of the value and
+  with a change of the tree. Callers who need inheritance
   across unrelated types register the property attached, or enable it with an override.
 
 ## Deliberate differences
@@ -900,16 +909,24 @@ them with the differences above.
   `Root`, or keeps its default 14 if it has no inheritance parent (`:234-249`) (4D6). Here `Middle`
   stores an inherited entry, the walk continues, and `Leaf` reads 12 and notifies one change from 14
   to 12.
-- **O2. Attach across an element with inheritance disabled.** In that scenario `Leaf` reads 12 here
-  and notifies nothing. In WPF its read depends on whether `Middle` is a self-inheritance parent:
-  if it is not, `Leaf`'s inheritance parent becomes `Middle`'s inheritance parent and `Leaf` reads
-  20; if it is, `Middle` merges only properties its own metadata inherits
-  (`wpfsrc/DependencyObject.cs:2957-2978, 2985-3017`) and `Leaf` reads 12. Neither case notifies.
-  This change gives the deterministic one of WPF's two results.
+- **O2. Values across an element with inheritance disabled** (Owner, 2026-12-02, delegated to a reviewer; before that an attach
+  did not pass such an element). Here `Leaf` reads 20 and notifies, when `Middle` with `Leaf` is added below `Root`, when `Leaf` is
+  added to `Middle`, and when `Root` gets its value later. In WPF this depends on whether `Middle` and `Leaf` are self-inheritance
+  parents, which means that an inherited property was set on them. `Leaf` then reads its inheritance parent or the values that it
+  merged (`wpfsrc/DependencyObject.cs:2957-2978, 2985-3017`). What `Leaf` reads on .NET 10:
+
+  | Self-inheritance parents | attach below `Root` with 20 | `Root` gets 20 after the attach |
+  | --- | --- | --- |
+  | none | 20, not notified | 12, but notified as 20 |
+  | `Middle` | 12 | 12, but notified as 20 |
+  | `Leaf`, with or without `Middle` | 12 | 20, notified |
+
+  Both attaches give the same. This change has the result of the first attach row for every order, which is the one without the
+  flag, and notifies it as each stored value.
 - **O3. Reads after a failed walk.** In "Sibling not reached after a failure", `B` keeps its stored
   20 until a later walk reaches it. In WPF an element without its own cached entry reads through
   its inheritance parent (`wpfsrc/DependencyObject.cs:234-249`), so such a sibling reads the new
-  value at once.
+  value at once. An element on which the property does not inherit keeps what passed it in the same way.
 - **O4. Current value over an inherited value.** It stays until the base changes, and `read_local_value` gives it. WPF does so only
   when the element is a self-inheritance parent. Otherwise it notifies the current value and then removes the entry
   (`unsetValue`, `wpfsrc/DependencyObject.cs:1470-1502`), so that the element still reads the inherited value (checked with .NET 10).
@@ -940,7 +957,7 @@ them with the differences above.
   that captures its object and for an object that is its own value, until `remove_change_handler` and `clear_value`.
 - Memory on linear wasm in release builds: an object with nothing stored needs 64 bytes, of which the links of the tree are 16. A
   local `Double` value needs 112 bytes more, because an `AnyValue` is a closure. An inherited value needs 48 bytes, and 20 of them
-  need 752, because the elements share the `AnyValue`. The first child of an element needs 32 bytes. (The bytes
+  need 752, because the elements share the `AnyValue`. A value that only passes needs the same. The first child of an element needs 32 bytes. (The bytes
   between two growths of the memory, divided by the number of objects. An earlier measurement gave more, with a cruder method.)
 - [Global default registry is shared state across tests] → Tests that register types create their own
   registry; README examples use the default.
@@ -959,7 +976,23 @@ them with the differences above.
   | the same with 20 inherited properties | 32 | 22 | 136 | 130 |
   | unlink a tree of 10,000 whose root has local values of the 20 properties | 10 | 13 | 81 | 80 |
 
-  So one inherited property costs about 1 µs for each element on the targets that count references. The search for the metadata
+  After an element got to store what passes (D13), the same programs were run before and after the change, one after the other.
+  The times of this table were equal within the noise, for example 224 and 232 ms for 10,000 children with 20 properties on wasm,
+  and 232 and 233 ms on native. The sizes above did not change. The new cases, in milliseconds:
+
+  | Operation | js | wasm-gc | wasm | native |
+  | --- | --- | --- | --- | --- |
+  | chain of 4,000 from the root down, nothing inherited | 0.2 | 0.2 | 1.0 | 1.2 |
+  | the same with 20 inherited properties | 14 | 18 | 92 | 96 |
+  | the same on a type that overrides them with `inherits(false)` | 17 | 28 | 121 | 124 |
+  | attach such a chain of 4,000 at once | 17 | 29 | 119 | 123 |
+  | add 10,000 children of that type, 20 properties | 52 | 97 | 347 | 382 |
+  | add 10,000 children below such a chain of 4,000, 1 property | 3.7 | 5.0 | 22 | 25 |
+  | add 10,000 children, 1 inherited property and 5,000 others registered | 5.2 | 7.3 | 24 | 30 |
+
+  So such elements cost as much as others, and their number above an element does not matter.
+
+  One inherited property costs about 1 µs for each element on the targets that count references. The search for the metadata
   of a type took half of it, until a property without metadata for single types skipped that search.
 - [An error raised from a callback leaves committed state with partial notification] → Matches WPF.
   Documented with the notification order.

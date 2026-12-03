@@ -411,14 +411,57 @@ test "an element that does not inherit in an added subtree" {
   let leaf = fonts.element("leaf")
   middle.add_logical_child(leaf)
   root.add_logical_child(middle)
-  // In WPF `leaf` can be 20 now, depending on what `middle` has stored.
-  fonts.assert_sizes([(middle, 12.0), (leaf, 12.0)])
+  fonts.assert_log(["leaf 12 -> 20"])
   let late = fonts.element("late")
   middle.add_logical_child(late)
-  fonts.assert_sizes([(late, 12.0)])
-  fonts.assert_log([])
+  fonts.assert_log(["late 12 -> 20"])
+  fonts.assert_sizes([(middle, 12.0), (leaf, 20.0), (late, 20.0)])
+  assert_eq(middle.read_local_value(fonts.size), None)
   root.set_value(fonts.size, 30.0)
-  fonts.assert_log(["leaf 12 -> 30", "late 12 -> 30"])
+  fonts.assert_log(["leaf 20 -> 30", "late 20 -> 30"])
+}
+
+///|
+test "a value passes an element that has its own" {
+  let fonts = Fonts::new()
+  let root = fonts.root(20.0)
+  let border = fonts.register_border()
+  let outer = fonts.element("outer", owner=border)
+  let inner = fonts.element("inner", owner=border)
+  let leaf = fonts.element("leaf")
+  outer.set_value(fonts.size, 14.0)
+  chain([root, outer, inner])
+  inner.set_value(fonts.size, 15.0)
+  fonts.log.clear()
+  inner.add_logical_child(leaf)
+  fonts.assert_log(["leaf 12 -> 20"])
+  outer.set_current_value(fonts.size, 16.0)
+  inner.clear_value(fonts.size)
+  fonts.assert_log(["outer 14 -> 16", "inner 15 -> 12"])
+  root.clear_value(fonts.size)
+  fonts.assert_log(["leaf 20 -> 12"])
+  fonts.assert_sizes([(outer, 16.0), (inner, 12.0)])
+}
+
+///|
+test "a coercion of an element that does not inherit changes the source" {
+  let fonts = Fonts::new()
+  let root = fonts.root(20.0)
+  let middle = fonts.element(
+    "middle",
+    owner=fonts.register_type(
+      "Border",
+      @dependency.PropertyMetadata::new(inherits=false, coerce=(_, size) => {
+        root.set_value(fonts.size, size)
+        size
+      }),
+    ),
+  )
+  chain([root, middle])
+  middle.set_value(fonts.size, 30.0)
+  let leaf = fonts.element("leaf")
+  middle.add_logical_child(leaf)
+  fonts.assert_sizes([(leaf, 30.0)])
 }
 
 ///|
@@ -431,8 +474,7 @@ test "a current value below an element that does not inherit" {
   leaf.set_current_value(fonts.size, 16.0)
   fonts.log.clear()
   root.add_logical_child(middle)
-  fonts.assert_sizes([(leaf, 16.0)])
-  fonts.assert_log([])
+  fonts.assert_log(["leaf 16 -> 20"])
 }
 
 ///|
