@@ -280,12 +280,18 @@ fn[P] Parameters::read(
 pub let int_parameter : Parameters[Int32] = Parameters::new(
   @dependency.int_key,
   text => {
-    guard parse_int(text) is Some(value) else {
-      fail("not a whole number of 32 bits")
-    }
+    guard parse_int(text) is Some(value) else { raise NotAnInt }
     value
   },
 )
+
+///|
+priv suberror NotAnInt
+
+///|
+impl Show for NotAnInt with fn output(_, logger) {
+  logger.write_string("it is not a whole number of 32 bits")
+}
 
 ///|
 /// A parameter for text, such as the key in a map.

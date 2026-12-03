@@ -7,6 +7,7 @@ import {
   "moonbitlang/core/list",
   "moonrockz/dependency-object",
   "moonrockz/dependency-object/events",
+  "moonrockz/dependency-object/path",
   "moonrockz/xaml/nodes",
 }
 
@@ -118,6 +119,10 @@ pub let object_list_type : @nodes.XamlTypeName
 pub let object_type : @nodes.XamlTypeName
 
 pub let property_definition_type : @nodes.XamlTypeName
+
+pub let property_path_key : @nodes.ObjectKey[@path.PropertyPath]
+
+pub fn property_path_type(String, String, registry? : @dependency-object.PropertyRegistry) -> XamlTypeDefinition
 
 pub let reference_type : @nodes.XamlTypeName
 

@@ -456,8 +456,9 @@ Owner decision 1 places the converter in `moonrockz/xaml/schema`. WPF puts
 - The schema package provides `property_path_type(namespace, name, registry? :
   @dependency.PropertyRegistry)`, a XAML type definition whose type-level `TypeConverter`
   (registered as `add-xaml-foundation` registers converters) converts text to a path (`ConvertFrom`)
-  and a path back to text (`ConvertTo` the string type). It registers `ObjectKey[PropertyPath]`,
-  which reads the value back and compares values with path equality (P4). The converter passes the
+  and a path back to text (`ConvertTo` the string type). Its values have the public key `property_path_key`,
+  an `ObjectKey[PropertyPath]`, which reads the value back and compares values with path equality (P4). A host
+  needs it for a member whose value is a path. The converter passes the
   registry to `@path.parse`, so an owner type from another registry is a load error. The host
   registers the type under its own namespace, as WPF's type lives in the presentation namespace,
   which this module does not own. All path types share one `ObjectKey[PropertyPath]`, so a member of one of
@@ -508,11 +509,15 @@ Owner decision 1 places the converter in `moonrockz/xaml/schema`. WPF puts
   converter's, because path identity includes the registry (P4) and the reloaded path would be
   parsed with the converter's registry.
 - A segment or argument that cannot round-trip is a save error naming the member and the owner or
-  argument: an owner for which `xaml_type_for_owner` returns none, a generic XAML type (P5), or an
-  argument type whose name is no XAML type of the save schema.
+  argument: an owner for which `xaml_type_for_owner` returns none, or an argument type whose name is no
+  XAML type of the save schema. `xaml_type_for_owner` gives no generic type, so an owner that only a generic
+  type stands for (P5) is the first case. Only a name without type arguments is looked up for an argument.
 - Re-escaping on save comes from the Owner's round-trip requirement (P4), not from WPF: WPF's
   `PropertyPathConverter.ConvertTo` appends names and parameter strings as they are
-  (`PropertyPathConverter.cs:246-277`).
+  (`PropertyPathConverter.cs:246-277`), also white space and parentheses that mean nothing. In a comparison
+  with `XamlReader.Parse` and `XamlWriter.Save` on 25,000 generated texts, WPF could not read 2,400 of the 11,601
+  paths that it saved as the same path. It read each text that this converter saved as the same path, but for
+  one with the `()` of P6.
 
 ### P19. One default indexer per type (Owner)
 

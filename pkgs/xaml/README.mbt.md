@@ -11,11 +11,13 @@ references, constructor arguments, markup extensions, type converters, attached 
 [markup extensions and type converters](src/writer/README.mbt.md#markup-extensions-and-converters) can wait for objects that
 come later in the document. A document can also fill
 [an object that exists already](src/README.mbt.md#fill-an-object-that-exists). The change `add-xaml-foundation` in
-`openspec/changes/` has the specifications, and `add-xaml-dependency-integration` and `add-routed-events` have those for controls.
+`openspec/changes/` has the specifications, and `add-xaml-dependency-integration`, `add-routed-events` and `add-property-paths` have
+those for controls.
 
 The module depends on `Milky2018/xml`, which reads the XML, and on `moonrockz/dependency-object`. Documents can create
-[controls that are dependency objects](src/schema/README.mbt.md), set their dependency properties and
-[add handlers to their events](src/schema/README.mbt.md#events). Only the package `schema`
+[controls that are dependency objects](src/schema/README.mbt.md), set their dependency properties,
+[add handlers to their events](src/schema/README.mbt.md#events) and have
+[property paths](src/schema/README.mbt.md#property-paths) as values. Only the package `schema`
 uses dependency objects, and you can use all packages without them.
 
 | Package | Purpose |

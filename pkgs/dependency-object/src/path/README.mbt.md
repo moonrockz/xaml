@@ -198,6 +198,9 @@ test "a type in a path" {
 The property belongs to the type or to one from which it derives. A dependency property comes before a
 [registered one](#members-of-values).
 
+The paths of a XAML document use the prefixes of the document, see
+[`moonrockz/xaml/schema`](../../../xaml/src/schema/README.mbt.md#property-paths).
+
 Parentheses without a dot only mark a name: `(Width)` is `Width`. In them a name can have all characters, also white space, so
 `( Width )` is another name, and `()` is the empty one.
 

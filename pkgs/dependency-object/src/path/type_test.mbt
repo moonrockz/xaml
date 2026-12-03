@@ -113,12 +113,8 @@ test "an indexer with two parameters" {
     content="at `[a]`: the number of arguments is 1, and the indexer takes 2",
   )
   inspect(
-    result_text(ui.parse("[a,b]").get(source))
-    .split(":")
-    .take(2)
-    .collect()
-    .join(":"),
-    content="at `[a,b]`: the argument \"b\" is no `Int` value",
+    result_text(ui.parse("[a,b]").get(source)),
+    content="at `[a,b]`: the argument \"b\" is no `Int` value: it is not a whole number of 32 bits",
   )
 }
 

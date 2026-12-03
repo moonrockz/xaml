@@ -5,8 +5,8 @@ The registered types, members, directives and namespaces that give a XAML docume
 example. This one is about [dependency objects](../../../dependency-object/src/README.mbt.md): controls that a document creates and
 that can be saved as one.
 
-In the examples `@dependency` is `moonrockz/dependency-object`, `@events` is its package `events`, `@xaml` is `moonrockz/xaml`, and
-`@schema` and `@nodes` are its packages `schema` and `nodes`.
+In the examples `@dependency` is `moonrockz/dependency-object`, `@events` and `@path` are its packages `events` and `path`, `@xaml` is
+`moonrockz/xaml`, and `@schema` and `@nodes` are its packages `schema` and `nodes`.
 
 ## Controls
 
@@ -283,6 +283,93 @@ another type, here a panel that hears of the clicks in it. A type can have an ev
 - `save` writes no handlers, as in WPF. `release_handlers` of an element removes those that a document has added, which a program on
   native and wasm needs for a handler that uses its own element.
 
+## Property paths
+
+`property_path_type` is a type whose values are [property paths](../../../dependency-object/src/path/README.mbt.md), as the
+`PropertyPath` of WPF. Add it to your own namespace. Here a highlight has the path to what it shows:
+
+```mbt check
+///|
+let highlight_owner : @dependency.OwnerType = try! @dependency.register_owner_type(
+  "Highlight",
+  base=element_owner,
+)
+
+///|
+let path_key : @dependency.ValueKey[@path.PropertyPath?] = @dependency.ValueKey::new(
+  "PropertyPath",
+)
+
+///|
+let target : @dependency.DependencyProperty[@path.PropertyPath?] = try! @dependency.register(
+  "Target",
+  highlight_owner,
+  path_key,
+  default_value=None,
+)
+
+///|
+fn highlights() -> @schema.SchemaContext raise {
+  let path_type = @schema.property_path_type("urn:controls", "PropertyPath")
+  let element = @schema.XamlTypeDefinition::new("urn:controls", "Element").dependency_objects(
+    element_owner,
+  )
+  let highlight = @schema.XamlTypeDefinition::new("urn:controls", "Highlight")
+    .dependency_objects(highlight_owner, create=() => {
+      @dependency.DependencyObject::new(highlight_owner)
+    })
+    .add_dependency_member(
+      "Target",
+      target,
+      @schema.PropertyConversion::object(
+        @nodes.XamlTypeName::new("urn:controls", "PropertyPath"),
+        @schema.property_path_key,
+      ).optional(),
+    )
+  @schema.SchemaContextBuilder::new()
+  .add_type(path_type)
+  .add_type(element)
+  .add_type(highlight)
+  .build()
+}
+
+///|
+test "a path in a document" {
+  let context = highlights()
+  let { root, .. } = @xaml.parse(
+    (
+      #|<c:Highlight xmlns:c="urn:controls" Target="(c:Element.Width)"/>
+    ),
+    context,
+  )
+  guard @schema.as_dependency_object(root) is Some(highlight) &&
+    highlight.get_value(target) is Some(path) else {
+    fail("no path")
+  }
+  let button = @dependency.DependencyObject::new(button_owner)
+  button.set_value(width, 50)
+  assert_eq(
+    path.get(@dependency.object_key.wrap(button)).read(@dependency.double_key),
+    Some(50),
+  )
+  inspect(
+    @xaml.save(root, context),
+    content=(
+      #|<Highlight xmlns="urn:controls" Target="(Element.Width)"/>
+    ),
+  )
+}
+```
+
+- A type in a path has the prefix that it has in the rest of the document. The type of a member, such as `c:Element`, has a
+  `dependency_owner`. It does not need a XAML member for the property.
+- A type of an argument, as in `Items[(x:Int32)1]`, has a conversion from text, which gets no context, and an
+  [`any_value_converter`](#values-of-unknown-type).
+- A wrong path is an error at the value, with the place in the path.
+- `save` writes the type on which the member was registered, with the prefix of the new document. A path that a program made can have
+  types without a XAML type. These are errors.
+- The paths work with the registry of the process, or the one that you pass with `registry~`.
+
 ## Saving
 
 `save` writes what `XamlWriter.Save` of WPF writes:
@@ -394,6 +481,9 @@ MoonBit has no reflection and no inheritance between structs. So:
 5. Where WPF asks a CLR getter for a collection that is null, so that the getter can make it, `create` has to make it before.
 6. Handlers are in a `HandlerTable`. In WPF they are methods of the root object, whose types have to match the event.
 7. An event is registered as a member of one type or more. WPF finds every routed event by its name and owner type.
+
+A property path is saved with a `^` before each character that needs one, and without what means nothing, such as a space around a
+name. WPF writes the names and arguments as they are, and cannot always read them again.
 
 A markup extension cannot give a handler, as it can in WPF when it returns a delegate. Documents with events need no `x:Class`, as in
 System.Xaml. [MS-XAML-2017] 6.2.1.2 demands one.
