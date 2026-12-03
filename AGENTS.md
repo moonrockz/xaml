@@ -41,7 +41,8 @@ scaffold packages implement their documented contracts.
 ## XAML library
 
 `pkgs/xaml` is the `moonrockz/xaml` module. Its README defines the intended package boundaries.
-`pkgs/dependency-object` is the `moonrockz/dependency-object` module. It imports nothing from `moonrockz/xaml`.
+`pkgs/dependency-object` is the `moonrockz/dependency-object` module. It imports nothing from `moonrockz/xaml`, whose package
+`schema` is the only one there that imports it.
 `pkgs/dependency-object-probes` has its tests that need code for one target, and is never published.
 Implement capabilities with acceptance examples. Never add a successful stub reader or a no-op writer.
 

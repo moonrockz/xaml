@@ -66,6 +66,21 @@ own or inherited one.
 - **WHEN** the definition of `Button` declares a link to `ButtonBase` and then a link to `Control`
 - **THEN** `build()` fails with an error that names `Button`
 
+### Requirement: XAML objects that are dependency objects
+
+`XamlTypeDefinition::dependency_objects(owner, create?)` SHALL link a type whose objects are dependency
+objects of `owner`, with a default constructor that calls `create`. `SchemaContext::xaml_object(object)`
+SHALL give the XAML object of such a dependency object, with the XAML type that stands for its owner type,
+and fail, naming the owner type, when there is none. All XAML objects of one dependency object SHALL be equal.
+
+#### Scenario: From a document to the dependency object and back
+- **WHEN** `Button` registers `dependency_objects` with the owner type `Button`, and `<Button/>` is loaded
+- **THEN** `as_dependency_object` gives the dependency object of the root, whose owner type is `Button`, and `xaml_object` of that gives an object of the XAML type `Button` that equals the root
+
+#### Scenario: Object without a XAML type
+- **WHEN** no XAML type names the owner type of a dependency object, or the one that does has objects of its own with another key
+- **THEN** `xaml_object` of it fails with an error that names the owner type
+
 ### Requirement: Canonical XAML type of an owner type
 
 `SchemaContext::xaml_type_for_owner(owner)` SHALL return the canonical XAML type of an owner type,

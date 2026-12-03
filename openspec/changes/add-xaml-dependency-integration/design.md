@@ -77,17 +77,20 @@ and should-serialize checks.
 ### D2. Conversions at the XAML boundary (Owner, Call shape)
 
 Owner, 2026-12-01 (decision 3): `XamlValue` stays the XAML pipeline's value type and dependency
-properties are typed `DependencyProperty[T]`. A dependency-property member registers its
-`value_type` (the member's XAML type), `(XamlValue) -> T raise` and `(T) -> XamlValue raise` once, so
-conversion happens at the boundary, together with the foundation's member options (a member type
+properties are typed `DependencyProperty[T]`. A dependency-property member registers one
+`PropertyConversion[T]`, which holds the `value_type` (the member's XAML type), `(XamlValue) -> T raise`
+and `(T) -> XamlValue raise`, so a member is a name, a property and a conversion, and
+conversion happens at the boundary. It also takes the foundation's member options (a member type
 converter, content visibility and a should-serialize check that can only veto, D5). It registers no
 foundation default (D5). Text is converted to `XamlValue` first by the member's type converter
 (`add-xaml-foundation` D19), as WPF converts text with the property's `TypeConverter` before
 `SetValue`. A failure of `(T) -> XamlValue` is a save error that names the type and the member.
 
-- `schema` provides ready-made conversion pairs for the XAML language primitives over the shared
-  value keys (task 2.5), so a member of type `x:Int32` mapped to `DependencyProperty[Int]` needs no
-  hand-written conversion.
+- `schema` has a conversion for each XAML language primitive with a shared value key (`int_conversion`,
+  `double_conversion` and so on), and for `x:Decimal`, `x:TimeSpan` and `x:Uri` with the keys of D4.
+  `PropertyConversion::object(type, key)` is for the objects of a type with its own key,
+  `PropertyConversion::value(type)` for a property that keeps `XamlValue`s (`xaml_value_key`), and
+  `optional()` makes null a value of any of them.
 - An attached mapping (D7) has the same conversion. Its getter reads `get_value` through the receiving object's link (D5; saving
   reads `local_values`, D6).
 
@@ -109,6 +112,12 @@ dependency owner types and leaves them here (its Open Questions).
   second call on one definition is a `build()` conflict that names the type. Nothing registers a
   link implicitly: an owner type registered in a `PropertyRegistry` has no XAML type until a
   definition declares one.
+- A control whose XAML object is its dependency object needs no key, constructor function and link function of its own:
+  `XamlTypeDefinition::dependency_objects(owner, create?)` registers all three, with the shared `dependency_object_key`. In a framework of
+  controls this is the usual case, as in WPF, where each element is a `DependencyObject`. A control with more state gives itself to its
+  dependency object as host value. `SchemaContext::xaml_object(object)` goes back, with the XAML type that stands for the owner type of the
+  object (below), so each XAML type of such objects needs an owner type of its own. The key compares dependency objects, so all XAML objects
+  of one dependency object are the same object for names, references and the object reader.
 - Forward lookup: `XamlType::dependency_owner() -> @dependency.OwnerType?` and
   `XamlType::dependency_object(obj) -> @dependency.DependencyObject?` read the link back, own or
   inherited (below). `XamlType::declared_dependency_owner() -> @dependency.OwnerType?` returns only a
@@ -176,17 +185,17 @@ that names the XAML type and the value:
 | `x:Double` | `Double` | shared `Double` |
 | `x:Char` | the UTF-16 code unit value (`add-xaml-foundation` F24) | shared `Char`; a lone surrogate fails |
 | `x:String` | `String` | shared `String` |
-| `x:Decimal` | `XamlDecimal` handle | the `XamlDecimal` key of `schema` |
-| `x:TimeSpan` | `XamlTimeSpan` handle | the `XamlTimeSpan` key of `schema` |
-| `x:Uri` | `XamlUri` handle | the `XamlUri` key of `schema` |
+| `x:Decimal` | `XamlDecimal` handle | `decimal_value_key` of `schema` |
+| `x:TimeSpan` | `XamlTimeSpan` handle | `time_span_value_key` of `schema` |
+| `x:Uri` | `XamlUri` handle | `uri_value_key` of `schema` |
 | `x:Object` | any primitive case, an object handle, or `Null` | see below |
 
 `x:Object` is a dispatcher. A primitive case uses that primitive's conversion. An object handle uses
 its runtime type's converter (own or inherited, D3) when that converter is not the `x:Object`
 dispatcher; otherwise the dependency object when the runtime type is linked, under the shared
 `DependencyObject` key, and a linked handle whose link returns `None` fails with an error that names
-the runtime type; otherwise the original handle under the `XamlObject` key of `schema`. Explicit
-`Null` converts to the null key of `schema`, a key distinct from every other key, so an `AnyValue`
+the runtime type; otherwise the original handle under `xaml_object_key` of `schema`. Explicit
+`Null` converts to `null_value_key` of `schema`, a key distinct from every other key, so an `AnyValue`
 holding null differs from an absent value. Lists fail. `x:Null` fails for every other type. `x:Char`
 maps to the shared `Char` key, a Unicode scalar value, so a lone surrogate cannot convert
 (deliberate difference 4).

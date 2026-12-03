@@ -16,4 +16,5 @@ source = "src"
 
 import {
   "Milky2018/xml@0.6.1",
+  "moonrockz/dependency-object@0.0.0",
 }

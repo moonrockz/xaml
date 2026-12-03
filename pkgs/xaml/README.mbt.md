@@ -13,14 +13,15 @@ come later in the document. A document can also fill
 [an object that exists already](src/README.mbt.md#fill-an-object-that-exists). The `add-xaml-foundation` change in
 `openspec/changes/` has the specifications.
 
-The module depends on `Milky2018/xml`, which reads the XML. Dependency objects are not part of it. They are planned as the
-module `moonrockz/dependency-object`, and the `add-xaml-dependency-integration` change will connect the two.
+The module depends on `Milky2018/xml`, which reads the XML, and on `moonrockz/dependency-object`. Documents can create
+[dependency objects](src/schema/README.mbt.md), and cannot set their dependency properties yet. Only the package `schema` uses
+them, and you can use all packages without them.
 
 | Package | Purpose |
 | --- | --- |
 | `moonrockz/xaml` | [`parse`, `load` and `save`](src/README.mbt.md), and `version()` |
 | `moonrockz/xaml/nodes` | XAML node stream values, the reader and writer contracts, `transfer` and the balance rules |
-| `moonrockz/xaml/schema` | XAML schema context: registered types, members, directives, namespaces, type converters and value serializers |
+| `moonrockz/xaml/schema` | XAML schema context: registered types, members, directives, namespaces, type converters, value serializers and [types of dependency objects](src/schema/README.mbt.md) |
 | `moonrockz/xaml/reader` | XAML readers: a [XAML text reader](src/reader/README.mbt.md#the-text-reader) with diagnostics and an [object reader](src/reader/README.mbt.md#the-object-reader) that saves objects |
 | `moonrockz/xaml/writer` | XAML writers: a [XAML text writer](src/writer/README.mbt.md#the-text-writer) and an [object writer](src/writer/README.mbt.md#the-object-writer) that creates objects |
 

@@ -26,7 +26,8 @@ A document can also [fill an object that exists](pkgs/xaml/src/README.mbt.md#fil
 [`add-xaml-foundation`](openspec/changes/add-xaml-foundation/proposal.md) has the specifications.
 
 [Dependency objects](pkgs/dependency-object/src/README.mbt.md) have values with coercion and change
-notification, and a logical tree in which values are inherited. XAML documents cannot use them yet.
+notification, and a logical tree in which values are inherited. XAML documents can
+[create them](pkgs/xaml/src/schema/README.mbt.md), and cannot set their properties yet.
 
 | Module | Path | Status |
 | --- | --- | --- |

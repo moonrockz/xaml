@@ -50,12 +50,14 @@ pub(all) enum SchemaConflict {
   /// A type with its own object key inherits an operation registered with a base type's key, and
   /// no chain of base views leads from its key to that key (design D8). `operation` is the member
   /// or the callback: `add`, `items`, `entries`, `instance descriptor`, `attached member store`,
-  /// `provide value`, `begin init`, `end init` or `name scope`.
+  /// `provide value`, `begin init`, `end init`, `name scope`, `dependency link` or `AnyValue converter`.
   MissingBaseView(
     @nodes.XamlTypeName,
     base~ : @nodes.XamlTypeName,
     operation~ : String
   )
+  /// A type that names more than one owner type.
+  DuplicateDependencyOwner(@nodes.XamlTypeName)
   /// A default value that does not convert to the member's value type, with the input and the
   /// converter's message.
   InvalidDefaultValue(
@@ -120,6 +122,8 @@ pub fn SchemaConflict::message(self : SchemaConflict) -> String {
       "type \{qualified(t)} refers to the type parameter \{parameter}, which it does not declare"
     MissingBaseView(t, base~, operation~) =>
       "type \{qualified(t)} has its own object key and inherits \{operation} from \{qualified(base)}, whose key no base view of it reaches"
+    DuplicateDependencyOwner(t) =>
+      "type \{qualified(t)} names more than one dependency owner type"
     SaveReaderWithoutGetter(t, m) =>
       "member \{m} of type \{qualified(t)} registers a save reader without a getter"
     EnumeratorWithoutAdd(t) =>
@@ -277,6 +281,7 @@ pub struct SchemaContext {
   priv known : Map[String, Unit]
   /// The scopes that register each (CLR-style namespace, name, arity), in registration order.
   priv clr_scopes : Map[TypeKey, Array[String]]
+  priv dependency_types : DependencyTypes
 }
 
 ///|
@@ -628,6 +633,7 @@ pub fn SchemaContextBuilder::build(
     }
   }
   let types : Map[TypeKey, XamlType] = Map([])
+  let dependency_types = DependencyTypes::new(index)
   // The types whose name-scope property is an attached member: the type, the member, its owner and
   // whether the type declares it.
   let scope_properties : Array[(TypeKey, String, @nodes.XamlTypeName, Bool)] = []
@@ -958,6 +964,50 @@ pub fn SchemaContextBuilder::build(
         None => None
       }
     }
+    let dependency_link = match
+      nearest(inherited, d => d.dependency_owners.get(0).bind(o => o.1)) {
+      Some((link, index)) => {
+        let link = match adapter(index, "dependency link") {
+          Some(adapt) => target => link(adapt(target))
+          None => link
+        }
+        dependency_types.links[key] = link
+        Some(link)
+      }
+      None => None
+    }
+    let owner_of = (d : XamlTypeDefinition) => {
+      d.dependency_owners.get(0).map(o => o.0)
+    }
+    let declared_dependency_owner = owner_of(definition)
+    if declared_dependency_owner is Some(owner) &&
+      !dependency_types.owners.contains(owner) {
+      dependency_types.owners[owner] = definition.name
+    }
+    if definition.dependency_owners.length() > 1 {
+      conflicts.push(DuplicateDependencyOwner(name))
+    }
+    let any_value_converter = if key == definition_key(object_type) {
+      Some(value => dependency_types.any_value(value))
+    } else {
+      match nearest(inherited, d => d.any_value_converter) {
+        Some((convert, index)) => {
+          let convert = match adapter(index, "AnyValue converter") {
+            Some(adapt) =>
+              (value : @nodes.XamlValue) => {
+                match value {
+                  Object(target) => convert(Object(adapt(target)))
+                  _ => convert(value)
+                }
+              }
+            None => convert
+          }
+          dependency_types.converters[key] = convert
+          Some(convert)
+        }
+        None => None
+      }
+    }
     let begin_init = callback(d => d.begin_init, "begin init")
     let end_init = callback(d => d.end_init, "end init")
     // True on a markup extension is a conflict (System.Xaml `UsableDuringInitializationOnME`),
@@ -1055,6 +1105,10 @@ pub fn SchemaContextBuilder::build(
       usable_during_initialization,
       name_scope,
       is_abstract: definition.is_abstract,
+      declared_dependency_owner,
+      dependency_owner: nearest(inherited, owner_of).map(found => found.0),
+      dependency_link,
+      any_value_converter,
     }
   }
   // Attached name-scope properties, once every owner type is built.
@@ -1135,6 +1189,7 @@ pub fn SchemaContextBuilder::build(
     newer: preferences.newer,
     known,
     clr_scopes,
+    dependency_types,
   }
   context.convert_defaults(records, order)
   context

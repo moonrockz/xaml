@@ -74,6 +74,10 @@ pub struct XamlType {
   priv usable_during_initialization : Bool
   priv name_scope : NameScopeSource?
   priv is_abstract : Bool
+  priv declared_dependency_owner : @dependency.OwnerType?
+  priv dependency_owner : @dependency.OwnerType?
+  priv dependency_link : DependencyLink?
+  priv any_value_converter : AnyValueConverter?
 }
 
 ///|
@@ -248,6 +252,9 @@ pub struct XamlTypeDefinition {
   priv base_views : Array[BaseView]
   priv mut begin_init : InitializationCallback?
   priv mut end_init : InitializationCallback?
+  /// More than one is a conflict.
+  priv dependency_owners : Array[(@dependency.OwnerType, DependencyLink?)]
+  priv mut any_value_converter : AnyValueConverter?
 }
 
 ///|
@@ -306,6 +313,8 @@ pub fn XamlTypeDefinition::new(
     base_views: [],
     begin_init: None,
     end_init: None,
+    dependency_owners: [],
+    any_value_converter: None,
   }
 }
 

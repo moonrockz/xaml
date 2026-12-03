@@ -626,11 +626,16 @@ fn builtin_types() -> Array[XamlTypeDefinition] {
   types.append(builtin_extensions())
   // The primitives' built-in converters, and the built-in value serializer of `x:String`.
   let converters = primitive_converters()
+  let any_values = primitive_any_values()
   types.map(definition => {
     guard converters.get(definition.name.name) is Some(converter) else {
       return definition
     }
-    let typed = { ..definition, type_converter: Some(converter), }
+    let typed = {
+      ..definition,
+      type_converter: Some(converter),
+      any_value_converter: any_values.get(definition.name.name),
+    }
     if definition.name == string_type {
       typed.exact_serializer = Some(string_serializer)
     }
