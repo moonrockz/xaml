@@ -84,6 +84,37 @@ test "a disposed observer is freed while the object is in use" {
 }
 
 ///|
+/// The observer that the fixture below leaves in use.
+let kept_observer : Ref[@path.PathObserver?] = Ref(None)
+
+///|
+/// The argument of the path and its registry have a marker.
+fn disposed_observer_in_use() -> Unit raise {
+  let registry = @dependency.PropertyRegistry::new()
+  registry.set_extension(marker_key, @probes.Marker::new())
+  let owner = @dependency.register_owner_type("Button", registry~)
+  let object = @dependency.DependencyObject::new(owner, registry~)
+  let resolver = @path.PathResolver::new(argument_type=(_, _) => {
+    Some(
+      @path.ArgumentType::new("Marker", _ => {
+        marker_key.wrap(@probes.Marker::new())
+      }),
+    )
+  })
+  let observer = @path.parse("[(Marker)x]", resolver~, registry~).observe(
+    @dependency.object_key.wrap(object),
+    _ => (),
+  )
+  observer.dispose()
+  kept_observer.val = Some(observer)
+}
+
+///|
+test "a disposed observer that is in use holds nothing" {
+  @probes.check_freed(disposed_observer_in_use)
+}
+
+///|
 /// A value with members that hold a marker.
 fn registered_members() -> Unit raise {
   let registry = @dependency.PropertyRegistry::new()

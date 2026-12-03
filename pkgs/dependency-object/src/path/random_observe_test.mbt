@@ -28,6 +28,9 @@ priv struct Nodes {
   mut depth : Int32
   trouble : Bool
   mut dispose : () -> Unit
+  mut disposed : Bool
+  /// How often a member was read after `dispose`.
+  mut late_reads : Int32
 }
 
 ///|
@@ -71,6 +74,8 @@ fn Nodes::new(seed : UInt32, trouble~ : Bool) -> Nodes raise {
     depth: 0,
     trouble,
     dispose: () => (),
+    disposed: false,
+    late_reads: 0,
   }
   step.val = () => nodes.nested_step()
   @path.register_optional(child_key, @dependency.object_key, registry~)
@@ -78,13 +83,17 @@ fn Nodes::new(seed : UInt32, trouble~ : Bool) -> Nodes raise {
   list.add_property(
     "Count",
     @dependency.int_key,
-    get=list => list.items.length(),
+    get=list => {
+      nodes.count_read()
+      list.items.length()
+    },
     subscribe=(list, changed) => nodes.subscribe(list, changed),
   )
   list.add_indexer(
     @path.int_parameter,
     child_key,
     get=(list, i) => {
+      nodes.count_read()
       nodes.make_trouble()
       guard list.items.get(i) is Some(item) else { raise Failed("no \{i}") }
       nodes.make_trouble()
@@ -96,6 +105,14 @@ fn Nodes::new(seed : UInt32, trouble~ : Bool) -> Nodes raise {
     nodes.step()
   }
   nodes
+}
+
+///|
+/// Count a read by the observer. The test itself reads while `limit` is 0.
+fn Nodes::count_read(self : Nodes) -> Unit {
+  if self.disposed && self.limit > 0 {
+    self.late_reads += 1
+  }
 }
 
 ///|
@@ -198,11 +215,10 @@ fn observe_randomly(seed : UInt32, trouble~ : Bool) -> Int32 raise {
   )
   let source = @dependency.object_key.wrap(nodes.nodes[0])
   let last = Ref("")
-  let mut disposed = false
   let count = Ref(0)
   nodes.limit = 3
   let observer = path.observe(source, result => {
-    if disposed {
+    if nodes.disposed {
       fail("\{text}, seed \{seed}: a result after `dispose`")
     }
     last.val = result_text(result)
@@ -210,14 +226,14 @@ fn observe_randomly(seed : UInt32, trouble~ : Bool) -> Int32 raise {
     nodes.nested_step()
   })
   nodes.dispose = () => {
-    disposed = true
+    nodes.disposed = true
     observer.dispose()
   }
   for i in 0..<40 {
     // Evaluate without more changes.
     nodes.limit = 0
     let result = path.get(source)
-    if !disposed && last.val != result_text(result) {
+    if !nodes.disposed && last.val != result_text(result) {
       fail(
         "\{text}, seed \{seed}, step \{i}: the last result is \{last.val}, and the path gives \{result_text(result)}",
       )
@@ -228,7 +244,7 @@ fn observe_randomly(seed : UInt32, trouble~ : Bool) -> Int32 raise {
       Failure({ segment, .. }) => segment
     }
     let mut expected = 0
-    if !disposed {
+    if !nodes.disposed {
       for segment in path.segments()[:reached] {
         if segment is (Indexer(_) | Property("Count")) {
           expected += 1
@@ -246,6 +262,7 @@ fn observe_randomly(seed : UInt32, trouble~ : Bool) -> Int32 raise {
   nodes.limit = 0
   (nodes.dispose)()
   assert_eq(nodes.subscriptions(), 0)
+  assert_eq(nodes.late_reads, 0)
   count.val
 }
 

@@ -300,7 +300,8 @@ test "an indexer with two parameters" {
 ```
 
 A control has a dependency object in a field. Name it with `inner`, so that paths also find the members of the object on a value of
-the control:
+the control. A path also looks inside the value that `inner` gives, and so on, so this must come to an end: a path into a value that is
+inside itself runs forever.
 
 ```mbt check
 ///|
@@ -394,6 +395,7 @@ works again.
   as long as every member on the path reports its changes and no handler raises an error.
 - When a value before the end is replaced, and code that runs before the observer changes the old value, the callback still gets this
   change, as in WPF.
+- After `dispose`, the observer calls no getter any more, also when a getter, a `subscribe` or the function that ends one disposes it.
 - An error of the callback reaches the code that made the change. When the first call fails, `observe` raises the error and observes
   nothing.
 - Changes from the callback nest at most `nesting_limit` levels deep, together with all others.
@@ -402,6 +404,10 @@ works again.
 
 An observer and the objects on its path hold each other. js and wasm-gc free them together. native and wasm count references and
 never free such a circle, so call `dispose` before you drop the observer. After that it holds nothing.
+
+What is registered lives as long as its registry, as with the functions of the metadata of a property. A dependency object and a path
+hold their registry. So on native and wasm, a registered function must not hold an object or a path of a registry of your own, or
+nothing frees the registry. Use the value that the function gets.
 
 ## Registries
 

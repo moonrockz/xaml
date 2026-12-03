@@ -292,3 +292,66 @@ test "a getter that changes the path" {
   assert_true(second.changed.handlers.is_empty())
   assert_true(scene.border.get_value(scene.origin).changed.handlers.is_empty())
 }
+
+///|
+/// Observe `Origin.Self.Y`, and run `trouble` when `Y` is subscribed or unsubscribed because `Self` has changed. Return the members
+/// that this change reads.
+fn reads_with_trouble(
+  trouble : (Scene, @path.PathObserver) -> Unit raise,
+  on_end~ : Bool,
+) -> Array[String] raise {
+  let scene = Scene::new()
+  let log = []
+  let next : Ref[() -> Unit] = Ref(() => ())
+  let run = (now : Bool) => {
+    if now {
+      let current = next.val
+      next.val = () => ()
+      current()
+    }
+  }
+  scene.point.add_property(
+    "Self",
+    point_key,
+    get=point => {
+      log.push("Self")
+      point
+    },
+    subscribe=(point, changed) => point.changed.subscribe(changed),
+  )
+  scene.point.add_property(
+    "Y",
+    @dependency.int_key,
+    get=point => {
+      log.push("Y")
+      point.x
+    },
+    subscribe=(_, _) => {
+      run(!on_end)
+      () => run(on_end)
+    },
+  )
+  let (observer, _) = scene.observe("Origin.Self.Y")
+  log.clear()
+  next.val = () => {
+    trouble(scene, observer) catch {
+      error => log.push(error.to_string())
+    }
+  }
+  scene.border.get_value(scene.origin).move_to(4)
+  log
+}
+
+///|
+test "nothing is read after `dispose` or a newer change in a subscription" {
+  let dispose : (Scene, @path.PathObserver) -> Unit raise = (_, observer) => {
+    observer.dispose()
+  }
+  let replace = (scene : Scene, _ : @path.PathObserver) => {
+    scene.border.set_value(scene.origin, Point::new(5))
+  }
+  assert_eq(reads_with_trouble(dispose, on_end=true), [])
+  assert_eq(reads_with_trouble(dispose, on_end=false), ["Self"])
+  assert_eq(reads_with_trouble(replace, on_end=true), ["Self", "Y"])
+  assert_eq(reads_with_trouble(replace, on_end=false), ["Self", "Self", "Y"])
+}

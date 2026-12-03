@@ -591,7 +591,7 @@ to change sources. It SHALL subscribe before it reads, evaluate and deliver insi
 On a notification for segment k, the observer SHALL read that member again on its receiver, also after a
 failed read, remove its subscriptions after k, evaluate and subscribe the rest, and deliver the result, also
 when it equals the last one, as WPF does. Notifications of a removed subscription SHALL be ignored.
-When a getter or change source changes the path meanwhile, only the newer result SHALL be delivered.
+When a getter or change source changes the path meanwhile, only the newer evaluation SHALL go on.
 
 #### Scenario: Intermediate change
 - **WHEN** `Child.Width` is observed, the `Border`'s `Child` is replaced by a `Panel` with `Width` = 30, and then the old `Panel`'s `Width` changes
@@ -617,6 +617,10 @@ When a getter or change source changes the path meanwhile, only the newer result
 - **WHEN** `Origin.X` is observed and the getter of `X` replaces `Origin` by another `Point` while it reads the first one
 - **THEN** the callback receives only the `X` of the new `Point`, and the observer holds one subscription for each segment
 
+#### Scenario: Change source that changes the path
+- **WHEN** `Origin.Self.Y` is observed, `Self` changes, and the change source of `Y` replaces `Origin` when the old subscription ends or when the new one starts
+- **THEN** no getter of the old `Point` runs after that, and the callback receives only the `Y` of the new one
+
 #### Scenario: Member without a change source
 - **WHEN** `Origin.X` is observed, the plain property `X` of `Point` has no change source and changes, and then `Origin` is set to another `Point`
 - **THEN** the observer notifies only for the change of `Origin`, with the `X` of the new `Point`
@@ -637,7 +641,8 @@ delivered result SHALL equal a fresh evaluation after each change has finished.
 ### Requirement: Disposing an observer
 
 Disposing an observer SHALL remove every subscription it holds and stop all later notifications,
-including those already queued for the current change. Disposing twice SHALL have no effect.
+including those already queued for the current change. It SHALL call no getter and hold no path
+afterwards. Disposing twice SHALL have no effect.
 
 #### Scenario: Disposed observer
 - **WHEN** the observer of `Child.Width` is disposed and `Width` changes
@@ -646,6 +651,14 @@ including those already queued for the current change. Disposing twice SHALL hav
 #### Scenario: Dispose inside the callback
 - **WHEN** the callback disposes the observer while handling a change
 - **THEN** no further notification is delivered and every subscription is removed
+
+#### Scenario: Dispose inside a subscription
+- **WHEN** `Origin.Self.Y` is observed, `Self` changes, and the change source of `Y` disposes the observer when the old subscription ends or when the new one starts
+- **THEN** no getter runs after that
+
+#### Scenario: Disposed observer in use
+- **WHEN** an observer of a path with a typed argument is disposed and the program keeps the observer, on native
+- **THEN** the value of the argument, the path and its registry are reclaimed
 
 #### Scenario: Dispose twice
 - **WHEN** an observer is disposed twice

@@ -306,7 +306,8 @@ reflection. There are two kinds, both with `registry?`:
 
 - For a MoonBit type, keyed by `ValueKey[T]`. Its members run on the `T`. It may also name an inner value,
   `(T) -> AnyValue?`: the dependency object that the value embeds, or the value of an optional one. `None`
-  means that the value is null there.
+  means that the value is null there. An inner value that contains itself makes a resolution that never ends, as a getter that loops
+  does. There is no limit, and the README says so.
 - For an `OwnerType`. Its members run on the `DependencyObject`. A getter that needs the host value reads
   `host()` itself, as any code of the control does, so the path package knows nothing of host types and
   needs no views between them.
@@ -422,8 +423,9 @@ changes the path's values counts against the shared nesting limit.
 
 A segment is subscribed before it is read, so a getter or a change source that changes the path while the observer evaluates it
 is a notification of a segment that is watched already, and the observer handles it at once, to the end of the path. A
-counter tells the evaluation that it interrupted that another one has overtaken it. It then stops and delivers nothing, also no
-error that came out of the interrupting one through a getter.
+counter tells the evaluation that it interrupted that another one has overtaken it. It then stops: it calls no more getters, also
+when the change was made in a subscription or its end, and delivers nothing, also no error that came out of the interrupting one through a getter.
+`dispose` counts as such an evaluation.
 
 A removed subscription is marked, and its notifications are ignored, because `add-dependency-object`
 calls handlers over a copy of the handler list, so a removed handler can still run once.
@@ -437,10 +439,13 @@ Reclamation: an observer and its sources reference each other through handlers u
 Tests verify on native and linear wasm that a disposed observer and its former sources are
 reclaimed, as `add-dependency-object` verifies its own cycle shapes.
 
+Registered functions have no release step: they live as long as their registry, as the callbacks of property metadata do. One that
+holds an object or a path of an isolated registry makes a cycle with it, which the README says.
+
 ### P16. Dispose (Call)
 
-`PathObserver::dispose` disposes every subscription, marks the observer disposed and drops the
-callback; later or queued notifications are ignored; a second call does nothing.
+`PathObserver::dispose` disposes every subscription and drops the callback and the path, which holds the registry and the values of
+typed arguments; an evaluation that runs at that moment stops (P15); later or queued notifications are ignored; a second call does nothing.
 
 ### P17. No recursion (Call)
 

@@ -1,8 +1,8 @@
 ///|
 /// Watches what a path gives for a source, until `dispose`.
 pub struct PathObserver {
-  priv path : PropertyPath
-  priv mut callback : ((PathResult) -> Unit raise)?
+  /// The path and the callback, until `dispose`.
+  priv mut target : (PropertyPath, (PathResult) -> Unit raise)?
   /// The members that the path has reached, in the order of the segments.
   priv watched : Array[Watched]
   /// The number of refreshes, with which one sees that another one has overtaken it.
@@ -34,8 +34,7 @@ pub fn PropertyPath::observe(
   callback : (PathResult) -> Unit raise,
 ) -> PathObserver raise {
   let observer = {
-    path: self,
-    callback: Some(callback),
+    target: Some((self, callback)),
     watched: [],
     refreshes: 0,
     label: "the observer of `\{self}`",
@@ -49,31 +48,34 @@ pub fn PropertyPath::observe(
 /// Keep the first `kept` members, follow the path from there with the value that `read` gives, and call the callback.
 ///
 /// Getters, subscriptions and the callback can change the path. Such a change refreshes the path from a member that is watched now to
-/// its end, so that the refresh in which it happens has nothing left to do.
+/// its end, so that the refresh in which it happens has nothing left to do, and calls no more getters. The same is so after `dispose`.
 fn PathObserver::refresh(
   self : PathObserver,
   kept : Int32,
   read : () -> @dependency.AnyValue raise,
 ) -> Unit raise {
+  guard self.target is Some((path, callback)) else { return }
   @dependency.guard_nesting(self.label, () => {
     self.refreshes += 1
     let number = self.refreshes
     self.release(kept)
-    let path = self.path
+    if self.refreshes != number {
+      return
+    }
+    let check = () => if self.refreshes != number { raise Overtaken }
     let result = path.follow(kept, path.segments.length(), read, found => {
-      if self.refreshes != number {
-        raise Overtaken
-      }
+      check()
       self.watch(found)
+      check()
     })
-    if self.refreshes == number && self.callback is Some(callback) {
+    if self.refreshes == number {
       callback(result)
     }
   })
 }
 
 ///|
-/// Ends a refresh that another one has overtaken.
+/// Ends a refresh after `dispose`, or when another one has overtaken it.
 priv suberror Overtaken
 
 ///|
@@ -116,6 +118,6 @@ fn PathObserver::release(self : PathObserver, kept : Int32) -> Unit {
 /// Stop watching. The callback is not called any more, also not for a change that is being notified now.
 pub fn PathObserver::dispose(self : PathObserver) -> Unit {
   self.refreshes += 1
-  self.callback = None
+  self.target = None
   self.release(0)
 }
