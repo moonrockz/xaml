@@ -446,83 +446,69 @@ fn format_char(unit : UInt16) -> String {
 }
 
 ///|
-let ten : @bigint.BigInt = @bigint.BigInt::from_int(10)
-
-///|
-/// `coefficient / 10^drop` rounded half to even.
-fn round_half_even(
-  coefficient : @bigint.BigInt,
-  drop : Int32,
-) -> @bigint.BigInt {
-  if drop <= 0 {
-    return coefficient
-  }
-  let divisor = ten.pow(@bigint.BigInt::from_int(drop))
-  let negative = coefficient < @bigint.BigInt::from_int(0)
-  let magnitude = if negative { -coefficient } else { coefficient }
-  let quotient = magnitude / divisor
-  let remainder = magnitude % divisor
-  let twice = remainder * @bigint.BigInt::from_int(2)
-  let up = twice > divisor ||
-    (
-      twice == divisor &&
-      quotient % @bigint.BigInt::from_int(2) != @bigint.BigInt::from_int(0)
-    )
-  let rounded = if up {
-    quotient + @bigint.BigInt::from_int(1)
+/// The number of the first `count` decimal digits of `digits`, rounded half to even for the others.
+fn round_digits(digits : StringView, count : Int32) -> @bigint.BigInt {
+  let one = @bigint.BigInt::from_int(1)
+  let kept = if count == 0 {
+    @bigint.BigInt::from_int(0)
   } else {
-    quotient
+    @bigint.BigInt::from_string(digits[:count].to_owned())
   }
-  if negative {
-    -rounded
+  let up = match digits[count:] {
+    [] | ['0'..<='4', ..] => false
+    ['5', .. rest] =>
+      rest.iter().any(digit => digit != '0') || (kept & one) == one
+    _ => true
+  }
+  if up {
+    kept + one
   } else {
-    rounded
+    kept
   }
 }
 
 ///|
-/// `Decimal.Parse(text, NumberStyles.Float, InvariantCulture)` after `DecimalConverter` trims it:
-/// the scale is at most 28, rounding half to even, and the coefficient is below 2^96.
+/// `Decimal.Parse(text, NumberStyles.Float, InvariantCulture)` after `DecimalConverter` trims it: the
+/// scale is at most 28, the coefficient is below 2^96, and the digits that do not fit are rounded once,
+/// half to even.
 fn parse_decimal_text(text : String) -> XamlDecimal raise ValueError {
   guard split_float_text(dotnet_trim(text)) is Some(parts) else {
     raise ValueError("\"\{text}\" is not a valid x:Decimal")
   }
+  let digits = parts.digits.trim_start(chars="0")
+  let scale = parts.fraction
   let zero = @bigint.BigInt::from_int(0)
-  let magnitude = @bigint.BigInt::from_string(parts.digits)
-  if magnitude == zero {
-    let scale = if parts.fraction < 0 {
-      0
-    } else if parts.fraction > 28 {
-      28
+  if digits.is_empty() {
+    return XamlDecimal::new(zero, scale.clamp(min=0, max=28))
+  }
+  // The number of digits before the point. 2^96 has 29.
+  let whole = digits.length() - scale
+  if whole <= 29 {
+    let digits = if scale < 0 {
+      digits.to_owned() + "0".repeat(-scale)
     } else {
-      parts.fraction
+      digits.to_owned()
     }
-    return XamlDecimal::new(zero, scale)
-  }
-  let mut coefficient = if parts.negative { -magnitude } else { magnitude }
-  let mut scale = parts.fraction
-  if scale < 0 {
-    // A positive exponent: the digits beyond 2^96 overflow anyway.
-    if parts.digits.length() - scale > 40 {
-      raise ValueError("\"\{text}\" is outside the range of x:Decimal")
+    let most = digits.length().min(29).min(whole + 28)
+    if most < 0 {
+      return XamlDecimal::new(zero, 28)
     }
-    coefficient = coefficient * ten.pow(@bigint.BigInt::from_int(-scale))
-    scale = 0
+    // 29 digits can be too many, also because they are rounded to 2^96. 28 always fit.
+    for count = most; count >= whole; count = count - 1 {
+      let coefficient = round_digits(digits, count)
+      if coefficient < decimal_limit {
+        return XamlDecimal::new(
+          if parts.negative {
+            -coefficient
+          } else {
+            coefficient
+          },
+          count - whole,
+        )
+      }
+    }
   }
-  if scale > 28 {
-    coefficient = round_half_even(coefficient, scale - 28)
-    scale = 28
-  }
-  let limit = @bigint.BigInt::from_int(1) << 96
-  let outside = (c : @bigint.BigInt) => c >= limit || -c >= limit
-  while outside(coefficient) && scale > 0 {
-    coefficient = round_half_even(coefficient, 1)
-    scale -= 1
-  }
-  if outside(coefficient) {
-    raise ValueError("\"\{text}\" is outside the range of x:Decimal")
-  }
-  XamlDecimal::new(coefficient, scale)
+  raise ValueError("\"\{text}\" is outside the range of x:Decimal")
 }
 
 ///|
@@ -633,15 +619,18 @@ fn parse_time_span_text(text : String) -> XamlTimeSpan raise ValueError {
   if days > 10675199L {
     raise overflow()
   }
-  let ticks = days * ticks_per_day +
-    hours * ticks_per_hour +
-    minutes * ticks_per_minute +
-    seconds * ticks_per_second +
+  // The negative range has one tick more, so the sum is negative, as in `format_time_span`. A sum outside
+  // the range wraps around once.
+  let ticks = -(days * ticks_per_day) -
+    hours * ticks_per_hour -
+    minutes * ticks_per_minute -
+    seconds * ticks_per_second -
     fraction
-  if ticks < 0L {
+  let result = if negative { ticks } else { -ticks }
+  if ticks > 0L || (!negative && result < 0L) {
     raise overflow()
   }
-  XamlTimeSpan::new(if negative { -ticks } else { ticks })
+  XamlTimeSpan::new(result)
 }
 
 ///|

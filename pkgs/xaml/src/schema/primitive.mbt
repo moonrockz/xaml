@@ -178,21 +178,19 @@ pub impl Hash for XamlArray with fn hash_combine(self, hasher) {
 }
 
 ///|
-let decimal_key : @nodes.ObjectKey[XamlDecimal] = @nodes.ObjectKey::new(equal=(
-  a,
-  b,
-) => a == b)
+/// The key of values that are equal when their contents are.
+fn[T : Eq + Hash] value_key() -> @nodes.ObjectKey[T] {
+  @nodes.ObjectKey::new(equal=(a, b) => a == b, hash=Hash::hash)
+}
 
 ///|
-let time_span_key : @nodes.ObjectKey[XamlTimeSpan] = @nodes.ObjectKey::new(equal=(
-  a,
-  b,
-) => a == b)
+let decimal_key : @nodes.ObjectKey[XamlDecimal] = value_key()
 
 ///|
-let uri_key : @nodes.ObjectKey[XamlUri] = @nodes.ObjectKey::new(equal=(a, b) => {
-  a == b
-})
+let time_span_key : @nodes.ObjectKey[XamlTimeSpan] = value_key()
+
+///|
+let uri_key : @nodes.ObjectKey[XamlUri] = value_key()
 
 ///|
 /// An `x:Decimal` value: a handle that compares by numeric value.

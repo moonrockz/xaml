@@ -60,6 +60,19 @@ test "decimal, time span and array values" {
   guard b is Object(handle) else { fail("expected a handle") }
   assert_eq(handle.type_name(), @schema.time_span_type)
   assert_eq(@schema.as_time_span(b).map(t => t.ticks()), Some(36_000_000_000L))
+  // Different values do not all have one hash.
+  let hashes = [
+    a,
+    @schema.decimal_value(decimal("15", 0)),
+    b,
+    @schema.time_span_value(@schema.XamlTimeSpan::new(1L)),
+    @schema.uri_value(@schema.XamlUri::parse("a")),
+    @schema.uri_value(@schema.XamlUri::parse("b")),
+    @schema.enum_value({ type_name: @schema.int32_type, bits: 1, }),
+    @schema.enum_value({ type_name: @schema.int32_type, bits: 2, }),
+  ].map(value => value.hash())
+  assert_eq(Set::from_iter(hashes.iter()).length(), hashes.length())
+  assert_eq(a.hash(), @schema.decimal_value(decimal("150", 2)).hash())
   assert_eq(@schema.as_time_span(a), None)
   assert_eq(@schema.as_decimal(b), None)
 }

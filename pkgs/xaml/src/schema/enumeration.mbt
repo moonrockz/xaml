@@ -52,10 +52,7 @@ pub(all) struct XamlEnumValue {
 }
 
 ///|
-let enum_key : @nodes.ObjectKey[XamlEnumValue] = @nodes.ObjectKey::new(equal=(
-  a,
-  b,
-) => a == b)
+let enum_key : @nodes.ObjectKey[XamlEnumValue] = value_key()
 
 ///|
 /// An enumeration value as a XAML value: a handle of the enumeration type that compares by value.

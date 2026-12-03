@@ -253,6 +253,79 @@ test "string argument against numeric overloads" {
 }
 
 ///|
+test "the order of constructors that do not compare" {
+  // `DefaultBinder` compares each constructor only with the best one before it, so the first order has a result.
+  // This is what .NET 10 does with all six.
+  let definition = (name : String, base : String?) => {
+    @schema.XamlTypeDefinition::new(
+      lns,
+      name,
+      base_type=base.map(local_type).unwrap_or(@schema.object_type),
+    )
+  }
+  let candidates = [
+    (local_type("B1"), local_type("B2")),
+    (@schema.object_type, local_type("D2")),
+    (local_type("D1"), local_type("B2")),
+  ]
+  let results = []
+  for
+    order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+    let host = definition("Host", None)
+    for i in order {
+      let (first, second) = candidates[i]
+      ignore(
+        host.add_constructor([param("a", first), param("b", second)], (_, _) => {
+          Int(i)
+        }),
+      )
+    }
+    let context = @schema.SchemaContextBuilder::new()
+      .add_type(definition("B1", None))
+      .add_type(definition("D1", Some("B1")))
+      .add_type(definition("B2", None))
+      .add_type(definition("D2", Some("B2")))
+      .add_type(host)
+      .build()
+    let arguments = [object_of("D1"), object_of("D2")]
+    let found = context.select_constructor(
+      context.get_type(local_type("Host")).unwrap(),
+      arguments,
+    ) catch {
+      AmbiguousConstructor(_) => {
+        results.push(None)
+        continue
+      }
+      error => raise error
+    }
+    results.push(Some(found.selected.invoke([], arguments)))
+  }
+  assert_eq(results, [Some(Int(2)), None, None, None, None, None])
+}
+
+///|
+test "an Int64 is rounded once to a Single" {
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(
+      @schema.XamlTypeDefinition::new(lns, "Holder").add_constructor(
+        [param("s", @schema.single_type)],
+        echo,
+      ),
+    )
+    .build()
+  let holder = context.get_type(local_type("Holder")).unwrap()
+  let single = (value : Int64) => {
+    context.select_constructor(holder, [Int64(value)]).arguments[0]
+  }
+  // As a `Double` it is halfway between two `Single`s.
+  let value = (1L << 62) + (1L << 39) + (1L << 38) - 1L
+  let expected = Float::reinterpret_from_int(1585446913)
+  assert_eq(single(value), Single(expected))
+  assert_eq(single(-value), Single(-expected))
+  assert_eq(single(16777217L), Single(16777216.0))
+}
+
+///|
 test "ambiguous arguments" {
   let context = @schema.SchemaContextBuilder::new()
     .add_type(

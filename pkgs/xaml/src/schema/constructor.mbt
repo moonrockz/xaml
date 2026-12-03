@@ -387,6 +387,8 @@ fn widen(
     ("Int64", Char(u)) => Int64(u.to_int64())
     ("Int64", Int16(i)) => Int64(i.to_int().to_int64())
     ("Int64", Int(i)) => Int64(i.to_int64())
+    // A `Double` in between would round twice.
+    ("Single", Int64(i)) => Single(Float::from_int64(i))
     ("Single", _) if wide is Some(d) => Single(Float::from_double(d))
     ("Double", _) if wide is Some(d) => Double(d)
     _ => value
@@ -497,7 +499,8 @@ fn SchemaContext::more_specific(
 }
 
 ///|
-/// The index of the most specific of the `applicable` candidates, at least one, or the ambiguity error.
+/// The index of the most specific of the `applicable` candidates, at least one, or the ambiguity error. Each is compared only with
+/// the best one before it, so among candidates that do not compare the order can decide, as in `DefaultBinder.BindToMethod`.
 fn SchemaContext::most_specific(
   self : SchemaContext,
   target : XamlType,
