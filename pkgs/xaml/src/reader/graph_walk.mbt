@@ -13,8 +13,6 @@ priv struct GraphWalk {
   declarations : RootDeclarations
   names : NameTable
   attempts : PositionalAttempts
-  /// Whether a new object of the type has an empty container in the member.
-  new_containers : Map[(@nodes.XamlTypeName, @nodes.XamlMemberName), Bool]
   /// What converters and value serializers receive.
   mut services : @schema.ServiceContext
   /// The last one is next.
@@ -42,7 +40,6 @@ fn GraphWalk::new(
     declarations: RootDeclarations::new(context),
     names: NameTable::new(taken),
     attempts: { open: 0, elements: Map([]), },
-    new_containers: Map([]),
     services: @schema.ServiceContext::new(context),
     steps: [],
     later: [],
@@ -83,7 +80,6 @@ fn GraphWalk::describe(
   }
   self.write_names()
   let repeated = self.repeated_names()
-  self.retrieve_containers()
   let objects = self.objects
   self.declarations.find_namespaces(objects)
   for object in objects.rev_iter() {

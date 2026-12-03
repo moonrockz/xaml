@@ -135,105 +135,56 @@ fn items_context(
 }
 
 ///|
-test "writable collection elided" {
-  let context = items_context(() => ui_list("ButtonList", []))
+test "writable collection" {
+  // System.Xaml writes the items alone, which fails for null and adds them to what is there otherwise.
+  let made = Ref(0)
+  let panel = ui_element("Panel", [("Items", ui_list("ButtonList", [button()]))])
+  let initial : Array[() -> @nodes.XamlValue raise] = [
+    () => Null,
+    () => ui_list("ButtonList", []),
+    () => ui_list("ButtonList", [button()]),
+    () => ui_list("SortedButtonList", []),
+  ]
+  for start in initial {
+    let context = items_context(() => {
+      made.val += 1
+      start()
+    })
+    // The reader does not create an object to see what is there.
+    ignore(object_nodes(context, panel))
+    assert_eq(made.val, 0)
+    expect_saved(
+      context,
+      panel,
+      (
+        #|Panel
+        #|  Panel.Items:
+        #|    ButtonList
+        #|      directive x:_Items:
+        #|        Button
+      ),
+    )
+    made.val = 0
+  }
   expect_saved(
-    context,
-    ui_element("Panel", [("Items", ui_list("ButtonList", [button(), button()]))]),
-    (
-      #|Panel
-      #|  Panel.Items:
-      #|    get object
-      #|      directive x:_Items:
-      #|        Button
-      #|        Button
-    ),
-  )
-  expect_saved(
-    context,
-    ui_element("Panel", [("Items", ui_list("SortedButtonList", [button()]))]),
+    container_context(),
+    ui_element("Panel", [
+      ("Items", ui_list("SortedButtonList", [Null, button()])),
+      ("Table", ui_dictionary("ResourceDictionary", [(String("a"), button())])),
+    ]),
     (
       #|Panel
       #|  Panel.Items:
       #|    SortedButtonList
       #|      directive x:_Items:
-      #|        Button
-    ),
-  )
-  expect_saved(
-    context,
-    ui_element("Panel", [("Items", ui_list("ButtonList", [Null, button()]))]),
-    (
-      #|Panel
-      #|  Panel.Items:
-      #|    ButtonList
-      #|      directive x:_Items:
       #|        x:NullExtension
       #|        Button
-    ),
-  )
-}
-
-///|
-test "writable collection that a new object does not have" {
-  // System.Xaml writes the items alone, which fails for null and adds them to what is there otherwise.
-  let initial : Array[() -> @nodes.XamlValue raise] = [
-    () => Null,
-    () => ui_list("ButtonList", [button()]),
-    () => ui_list("SortedButtonList", []),
-  ]
-  let panel = ui_element("Panel", [("Items", ui_list("ButtonList", [button()]))])
-  let expected =
-    #|Panel
-    #|  Panel.Items:
-    #|    ButtonList
-    #|      directive x:_Items:
-    #|        Button
-  for start in initial {
-    expect_saved(items_context(start), panel, expected)
-  }
-  // The load of such an object fails as well.
-  let failing = items_context(() => raise @schema.ValueError("no panel"))
-  expect_saved(failing, panel, expected, loads=false)
-  expect_saved(
-    container_context(),
-    ui_element("Panel", [
-      ("Table", ui_dictionary("ResourceDictionary", [(String("a"), button())])),
-    ]),
-    (
-      #|Panel
       #|  Panel.Table:
       #|    ResourceDictionary
       #|      directive x:_Items:
       #|        Button
       #|          directive x:Key:
       #|            "a"
-    ),
-  )
-}
-
-///|
-test "writable collection of an object with arguments" {
-  let arguments = [("Title", @schema.string_type)]
-  let frame = kept_type(ui_type("Frame"), [("Items", ui_type("ButtonList"))])
-    |> with_arguments(arguments)
-    |> with_constructor("Frame", arguments)
-  expect_saved_for_text(
-    container_context(more=[frame]),
-    ui_element("Frame", [
-      ("Title", String("a")),
-      ("Items", ui_list("ButtonList", [button()])),
-    ]),
-    (
-      #|Frame
-      #|  directive x:Arguments:
-      #|    x:String
-      #|      directive x:_Initialization:
-      #|        "a"
-      #|  Frame.Items:
-      #|    ButtonList
-      #|      directive x:_Items:
-      #|        Button
     ),
   )
 }

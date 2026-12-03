@@ -1392,18 +1392,15 @@ pull-reader trait, with no line information.
   10). The alias value is the one that saving writes, so a save reader that gives another value or none keeps the
   key (Call; System.Xaml has no save readers). An explicit non-null
   key whose runtime type differs from the declared key type is an object node; otherwise the key
-  type's text rules apply (F55, 2F60). A writable collection's `StartObject` is elided only when its
-  runtime type equals the member type, the only member is nonempty `x:_Items`, the first item is not a
-  markup extension and no name is needed (2F60), and the member type does not take the first item, which
-  `XamlXmlReader` would give as the value of the member (difference 33, checked with .NET 10). It is also kept
-  unless loading finds an empty container of the same type in the member. `XamlObjectReader` does not ask for
-  that: for a member that starts as null it writes a document that fails with "Collection property is null", and for
-  one that starts with items the load adds to them (difference 33, checked with .NET 10). In .NET a `List<T>` hides
-  this, because it is written with its `Capacity`. Whether a new object has the container is not in the
-  registration, so the object reader creates one object of the type with its zero-parameter constructor and reads the
-  member (Call). It does so once for each such member, and only when everything else allows the get object. Its
-  output is then that of `XamlObjectReader` wherever that loads. An object with construction arguments or a factory
-  method is not created for this, and its containers have their start object. Content wrappers are out of scope for
+  type's text rules apply (F55, 2F60). A container in a writable member always has its start object (Owner,
+  2026-12-02, delegated to a reviewer). `XamlObjectReader` leaves it out when it has the type of the member and nothing
+  but items, the first of which is no markup extension (`RemoveObjectNodesForCollectionOrDictionary`). It does not ask
+  what a new object has in the member: for one that starts as null it writes a document that fails with "Collection
+  property is null", and for one that starts with items the load adds to them; and an item that the member takes is
+  read as its value (difference 33, checked with .NET 10). In .NET a `List<T>` hides this, because it is written with its
+  `Capacity`. Only a new object could tell whether the items are enough, and `save` calls no constructor: a
+  constructor can have side effects, and on native and wasm an object with a hosted dependency object is never freed, so
+  that each `save` would leak one. .NET 10 loads the longer form in all these cases. Content wrappers are out of scope for
   this release (F31).
 - Null is `x:Null`. A type value in a member declared with `TypeValue` is `prefix:Name` text, and
   `x:Type` only in an `x:Object` position (2F9). An `XamlArray` keeps its declared item type; a plain
@@ -1844,8 +1841,7 @@ Difference 33 comes from task group 8 (Call, the owner has not confirmed it):
 33. Where `XamlObjectReader` writes a document that does not load or that loses a value or a name, the object
     reader writes another one: a name scope with an `x:Name` alias has only that name (D24), the key of a
     name scope in a dictionary is read in the scope of the item, as it is loaded, an entry has its key when the
-    `x:Key` alias is not written (D20), a container has its own element when the member takes its first item or
-    when a new object has no empty container there (D20), and the construction cases in D23. A generated name is
+    `x:Key` alias is not written (D20), a container in a writable member always has its own element (D20), and the construction cases in D23. A generated name is
     not one that the graph has (D24), where `XamlObjectReader` fails. Other output of
     `XamlObjectReader` that does not load stays the same, such as arrays in a cycle and an object that its own
     arguments hold.

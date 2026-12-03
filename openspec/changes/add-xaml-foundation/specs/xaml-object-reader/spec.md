@@ -166,41 +166,23 @@ tracking. Content wrappers are out of scope for this release.
 - **WHEN** the type of `Children` registers an add operation and no item enumerator
 - **THEN** reading fails with an error that names the collection type and states that its items cannot be enumerated
 
-### Requirement: Container elision
+### Requirement: Containers in writable members
 
-The `StartObject` of a writable collection or dictionary member's value SHALL be elided to a get
-object, as System.Xaml does, only when the value's runtime type equals the member type, its only member
-is a nonempty `x:_Items`, the first item is neither a markup extension nor assignable to the member type,
-no name is needed, and the object, created with its zero-parameter constructor, starts with an empty
-container of that type (difference 33). Otherwise the start object SHALL be written.
+A collection or dictionary in a writable member SHALL have its own start object, also when it is empty, where
+System.Xaml writes the items of some alone (difference 33). The object reader SHALL call no constructor and
+no factory method.
 
-#### Scenario: Writable collection elided
-- **WHEN** a `Panel`, whose constructor makes an empty `ButtonList` for the writable `Items`, has in `Items` a `ButtonList` holding two `Button` objects and without a name
-- **THEN** the stream has start member `Items`, get object, start member `x:_Items`, the two `Button` objects, end member, end object, end member
-
-#### Scenario: Writable collection that a new object does not have
-- **WHEN** the writable `Items` of a new `Panel` is null, or a `ButtonList` that has a `Button`, and the `Items` of a `Panel` is a `ButtonList` holding another `Button`
-- **THEN** the stream has start object `ButtonList` under `Items`, and a load gives `Items` with that one `Button`, where the output of `XamlObjectReader` fails to load for null and loads with both otherwise
-
-#### Scenario: Writable collection of an object with arguments
-- **WHEN** a `Frame` without a zero-parameter constructor, written with `x:Arguments`, has the same `ButtonList` in the writable `Items`
-- **THEN** the stream has start object `ButtonList` under `Items`
-
-#### Scenario: Named collection kept
-- **WHEN** a `Panel` has one `ButtonList` in the writable `Items` and in `Tag`, which is registered before `Items`, and the stream has `Items` first
-- **THEN** the stream has start member `Items` with an `x:Reference`, not a get object, and `Tag` with a start object `ButtonList` that has the `x:Name` and the items, because it is read first
-
-#### Scenario: Derived runtime type kept
-- **WHEN** the value of `Items` is a `SortedButtonList`, which derives from `ButtonList`
-- **THEN** the stream has start member `Items` and start object `SortedButtonList`, not a get object
-
-#### Scenario: Markup extension as the first item
-- **WHEN** the first item of `Items` is null, written as `x:Null`
-- **THEN** the stream has start object `ButtonList` under `Items`, not a get object
+#### Scenario: Writable collection
+- **WHEN** the writable `Items` of a new `Panel` is null, an empty `ButtonList`, or a `ButtonList` that has a `Button`, and the `Items` of a `Panel` is a `ButtonList` holding another `Button`
+- **THEN** the stream has start object `ButtonList` under `Items` each time, no `Panel` is constructed, and a load gives `Items` with that one `Button`, where the output of `XamlObjectReader` fails to load for null and loads with both in the last case
 
 #### Scenario: Container as the first item
 - **WHEN** the first item of `Items` is a `SortedButtonList`, which derives from `ButtonList`
-- **THEN** the stream has start object `ButtonList` under `Items`, because text with a get object is read as `Items` holding the `SortedButtonList` itself (System.Xaml elides it and loses the outer collection, deliberate difference 33)
+- **THEN** the stream has start object `ButtonList` under `Items`, because text with a get object is read as `Items` holding the `SortedButtonList` itself (System.Xaml writes that and loses the outer collection)
+
+#### Scenario: Collection in two members
+- **WHEN** a `Panel` has one `ButtonList` in the writable `Items` and in `Tag`, which is registered before `Items`, and the stream has `Items` first
+- **THEN** the stream has start member `Items` with an `x:Reference`, and `Tag` with a start object `ButtonList` that has the `x:Name` and the items, because it is read first
 
 ### Requirement: Dictionary keys on save
 

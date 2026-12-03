@@ -301,6 +301,8 @@ recurse, and 100,000 objects take between 0.3 and 2 seconds, whether they are ne
   the should-serialize check decides, and without one the member is written. Empty read-only containers are left out.
 - A save reader replaces the getter for saving. `None` from it means that the member is not set.
 - The attached members that the store of a type lists follow the same rules.
+- Only registered getters, save readers, checks, enumerators, stores, descriptors, converters and serializers run. The
+  constructors and factory methods of the types do not.
 - `ObjectReaderSettings::new(require_explicit_content_visibility=true)` writes read-only containers only when
   they register the visibility `Content` or a should-serialize check.
 
@@ -365,11 +367,10 @@ one of these:
 - References are checked: each one must get its object when the document loads.
 - A name scope that has a name keeps it when something refers to it. System.Xaml writes a second one, and the
   document does not load.
-- A collection whose first item is a collection that the member takes as well has its own element. In the text of
-  System.Xaml the inner one is read as the value of the member, and the outer one is lost.
-- A collection or dictionary in a settable member has its own element, unless a new object has an empty one there. To find that
-  out, the reader calls the constructor without parameters once. System.Xaml writes the items alone, which does not load when the
-  member starts as null, and adds them to what is there otherwise.
+- A collection or dictionary in a settable member always has its own element. System.Xaml writes the items of some
+  alone. Then the document does not load when the member starts as null, the load adds them to the items that the
+  member starts with, and a first item that the member takes is read as its value. Saving calls no constructors, so it
+  does not know with what a member starts.
 - A generated name is not one that an object of the graph has. System.Xaml reports two objects with one name.
 - A key in a dictionary of name scopes belongs to the scope of its item, as when loading.
 - An entry whose `x:Key` alias has the key and is not written, for example because it is hidden, has an `x:Key`. System.Xaml

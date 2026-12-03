@@ -14,7 +14,7 @@ priv struct DescribedObject {
   /// The type of the object, or of the member that gives an object that is retrieved.
   type_ : @schema.XamlType
   /// Whether the object is a get object, which the loaded parent already has.
-  mut is_retrieved : Bool
+  is_retrieved : Bool
   members : Array[DescribedMember]
   /// Whether the object is a markup extension that can be written in braces, once its members are known.
   mut is_attributable : Bool
