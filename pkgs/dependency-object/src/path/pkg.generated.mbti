@@ -1,0 +1,89 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/dependency-object/path"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/dependency-object",
+}
+
+// Values
+pub fn parse(String, resolver? : PathResolver, registry? : @dependency-object.PropertyRegistry) -> PropertyPath raise PathParseError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror PathParseError {
+  PathParseError(code~ : PathErrorCode, message~ : String, start~ : Int32, end~ : Int32)
+}
+pub impl Show for PathParseError
+
+pub(all) suberror PathResolveError {
+  UnknownPrefix
+  UnknownType
+}
+
+// Types and methods
+pub struct ArgumentType {
+  // private fields
+}
+pub fn ArgumentType::new(String, (String) -> @dependency-object.AnyValue raise) -> Self
+
+pub enum PathArgument {
+  Text(String)
+  Typed(written~ : String, type_name~ : String, text~ : String, value~ : @dependency-object.AnyValue)
+}
+pub impl Eq for PathArgument
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PathErrorCode {
+  PathSyntax
+  UnmatchedParenthesis
+  UnclosedIndexer
+  EmptySegment
+  EmptyIndexer
+  UnsupportedSyntax
+  UnknownPrefix
+  UnknownOwner
+  RegistryMismatch
+  UnknownProperty
+  UnknownArgumentType
+  ArgumentConversion
+}
+
+#derive(Eq)
+pub enum PathMember {
+  Dependency(@dependency-object.PropertyInfo)
+}
+pub fn PathMember::name(Self) -> String
+pub fn PathMember::owner_type(Self) -> @dependency-object.OwnerType
+
+pub struct PathNamer {
+  // private fields
+}
+pub fn PathNamer::new(owner~ : (@dependency-object.OwnerType) -> String raise, argument_type~ : (String) -> String raise) -> Self
+
+pub struct PathResolver {
+  // private fields
+}
+pub fn PathResolver::new(owner? : (String?, String) -> @dependency-object.OwnerType raise PathResolveError, argument_type? : (String?, String) -> ArgumentType? raise PathResolveError) -> Self
+
+pub enum PathSegment {
+  Property(String)
+  Qualified(PathMember, written~ : String)
+  Indexer(ReadOnlyArray[PathArgument])
+}
+pub impl Eq for PathSegment
+
+pub struct PropertyPath {
+  // private fields
+}
+pub fn PropertyPath::print(Self) -> String
+pub fn PropertyPath::print_with(Self, PathNamer) -> String raise
+pub fn PropertyPath::registry_id(Self) -> @dependency-object.RegistryId
+pub fn PropertyPath::segments(Self) -> ReadOnlyArray[PathSegment]
+pub impl Eq for PropertyPath
+pub impl Show for PropertyPath
+pub impl @debug.Debug for PropertyPath
+
+// Type aliases
+
+// Traits

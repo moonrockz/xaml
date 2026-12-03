@@ -128,6 +128,22 @@ _Avoid_: Code-behind
 **Route parent**:
 The next element on the route of an event to the root, which is the logical parent.
 
+**Property path**:
+The names of the steps from a value to another one, such as `Child.Width` or `Items[0]`.
+_Avoid_: Binding path
+
+**Segment**:
+One step of a property path: the name of a property, a member of an owner type or an indexer.
+
+**Type-qualified segment**:
+A segment such as `(Grid.Row)`, which names the owner type of its member.
+
+**Declaring owner**:
+The owner type on which the member of a type-qualified segment was registered, whichever type the path names.
+
+**Indexer argument**:
+A text between the brackets of an indexer, which can have a type, such as `(sys:Int32)42`.
+
 **Value key**:
 The run-time identity of a value type, which wraps a value as one of unknown type and reads it back.
 

@@ -202,8 +202,8 @@ literal arguments Avalonia and MAUI both accept verbatim; otherwise the argument
 - **THEN** the indexer has one untyped argument with the text `(Kind)x`
 
 #### Scenario: Resolver error
-- **WHEN** `Items[(ui:Kind)x]` is parsed and the resolver reports an error for the prefix `ui`
-- **THEN** parsing fails with the resolver's diagnostic code and message and a range that covers `ui:Kind`
+- **WHEN** `Items[(ui:Kind)x]` is parsed and the resolver reports the prefix `ui`, or else the type, as unknown
+- **THEN** parsing fails with an unknown prefix diagnostic, or else an unknown argument type diagnostic, that covers `ui:Kind`
 
 #### Scenario: Parenthesized name without a value
 - **WHEN** `Items[(key)]` is parsed

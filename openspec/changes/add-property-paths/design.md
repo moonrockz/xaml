@@ -187,13 +187,13 @@ as written:
 
 - `Property(name)`, resolved against the value it is applied to when evaluated (WPF, MAUI and
   Avalonia all resolve plain names late).
-- `Qualified(spelling, member)`, where `member` is `Dependency(PropertyInfo)` or `Plain(property)`,
-  a registered plain property (P9), both resolved at parse time. Each member has a declaring owner:
+- `Qualified(member, written)`, where `member` is `Dependency(PropertyInfo)` or
+  `Registered(OwnerType, name)`, a registered plain property (P9), both resolved at parse time. Each member has a declaring owner:
   `PropertyInfo::owner_type` for a dependency property and the registering owner type for a plain
   property.
-- `Indexer(arguments)`, where an argument is `Text(text)` or `Typed(spelling, type, text, value :
-  AnyValue)`, `type` is the resolved `ArgumentType` (P5) and `text` is the trimmed value text that was
-  converted (P3).
+- `Indexer(arguments)`, where an argument is `Text(text)` or `Typed(written, type_name, text, value :
+  AnyValue)`, `type_name` is the name of the resolved `ArgumentType` (P5) and `text` is the trimmed value
+  text that was converted (P3).
 
 Each segment keeps its UTF-16 range in the parsed text for failures; ranges do not take part in
 equality. Two paths are equal when the ids of their registries are equal and their segments are equal: names
@@ -226,16 +226,17 @@ print is the identity on paths for every accepted input.
 
 ### P5. The resolver (Call)
 
-`PathResolver` has two functions, both given the prefix (or none) and the name as written:
+`PathResolver` has two functions, both given the prefix (or none) and the name as written. They raise
+`PathResolveError`, which is `UnknownPrefix` or `UnknownType`, and the parser makes the diagnostic
+with its range from it (WPF `GetTypeFromName` fails on an unknown prefix through
+`IXamlTypeResolver`). Without a resolver, `parse` knows no owner type and keeps each argument as text.
 
-- `resolve_owner` returns found with the owner type, unknown prefix or unknown name, so diagnostics
-  can name the prefix (WPF `GetTypeFromName` fails on an unknown prefix through
-  `IXamlTypeResolver`).
-- `resolve_argument_type` returns found with an `ArgumentType`, not found, or an error with a
-  diagnostic code and message. An `ArgumentType` has a name, which is its identity, and a converter
+- `owner` returns the owner type. The name comes without the white space around it.
+- `argument_type` returns an `ArgumentType`, or none when it is not found. The name comes as written, as in
+  WPF, which trims the owner and not the type of an argument. An `ArgumentType` has a name, which is its identity, and a converter
   `(String) -> AnyValue raise`. The resolver chooses names that differ for different types: the XAML
   resolver uses the namespace and name of the resolved XAML type (P18), so two prefixes for one type give
-  one name. Not found keeps the argument as text (P6); an error stops parsing.
+  one name. None keeps the argument as text (P6); an error stops parsing.
 
 The parser diagnoses `(` or `)` in an owner or argument type name as unsupported syntax (generic
 types) before it splits off the prefix. Generic owner and argument types are out of scope; WPF's
@@ -256,12 +257,13 @@ text converted when the path is parsed (the stages of P3, `PropertyPath.cs:696-7
 
 - An empty prefix stays in a single literal argument that both Avalonia and MAUI accept verbatim, so
   `[()]` is the text `()`; otherwise the argument is WPF's value text (`:701-705`), so `[() x]` is
-  ` x`. The resolver is not asked (P3).
+  ` x`. The resolver is not asked (P3). Both accept an argument verbatim when the whole text between the
+  brackets has no white space, `,` or `[`. An argument with a `^` follows WPF too, because only WPF has escapes.
 - `(Name)` with a nonnumeric name and an empty suffix is the literal text `(Name)`, as WPF does "to
   preserve compatibility" (`:732-738`). `(n)` with an integer `n` is a path parameter and is
   rejected (P7).
 - With a nonempty suffix, the argument is converted when its type resolves. A resolver that returns
-  not found keeps the whole argument as the text `(Type)value`, with the value text before the
+  none keeps the whole argument as the text `(Type)value`, with the value text before the
   two-sided trim, as WPF falls back when `GetTypeFromName` returns null (`:758-764`). A resolver
   error (the XAML resolver's undeclared prefix or unknown type, P18) is a diagnostic.
 - A conversion failure is an argument-conversion diagnostic (WPF `PropertyPathIndexWrongType`,
@@ -283,12 +285,13 @@ it (`BindingExpressionGrammar.cs:117-120`).
 
 ### P8. Diagnostics (Call)
 
-`parse(text, resolver, registry?)` raises `PathParseError` with one diagnostic: a code (unclosed
+`parse(text, resolver?, registry?)` raises `PathParseError` with one diagnostic: a code (unclosed
 indexer, unmatched parenthesis, path syntax, empty segment, empty indexer, unknown prefix,
 unresolved owner, owner from another registry, unknown property, unknown argument type, argument
 conversion, unsupported syntax), a message and a UTF-16 range `[start, end)` in the text. The parser
 stops at the first error, as WPF's `PathParser` (one error string) and Avalonia's grammar (one
-exception with a position) do. It never panics; tests feed it arbitrary strings.
+exception with a position) do. It resolves each segment when it has read it, so it can report an unknown owner
+before an unclosed bracket after it, where WPF reads the whole text first. It never panics; tests feed it arbitrary strings.
 
 ### P9. Value-type and owner-type registration in the `PropertyRegistry` (Owner, details Call)
 
