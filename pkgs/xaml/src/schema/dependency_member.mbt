@@ -5,12 +5,16 @@
 pub type ShouldSerializeProperty = (@dependency.DependencyObject) -> Bool raise
 
 ///|
+/// Gives the local value of a dependency property of an object, or `None`.
+type LocalReader = (DependencyTypes, @dependency.DependencyObject) -> @nodes.XamlValue? raise
+
+///|
 /// The dependency property of a member, with its operations on the values of XAML.
 priv struct DependencyMember {
   property : @dependency.PropertyInfo
   set : (DependencyTypes, @dependency.DependencyObject, @nodes.XamlValue) -> Unit raise
   get : (DependencyTypes, @dependency.DependencyObject) -> @nodes.XamlValue raise
-  read_local : (DependencyTypes, @dependency.DependencyObject) -> @nodes.XamlValue? raise
+  read_local : LocalReader
   should_serialize : ShouldSerializeProperty?
 }
 
@@ -152,6 +156,81 @@ fn XamlMember::with_dependency(
       target => check(types.dependency_object(target))
     }),
   }
+}
+
+///|
+/// Find the attached member with which saving writes each attached property: the first one whose type stands for the owner type of
+/// the property, because WPF writes `OwnerType.Name` (`DependencyObjectPropertyDescriptor`). A read-only property without contents
+/// is not written.
+fn DependencyTypes::add_attached_members(
+  self : DependencyTypes,
+  records : Array[TypeRecord],
+  types : Map[TypeKey, XamlType],
+) -> Unit {
+  let type_of = name => {
+    self.index.get(definition_key(name)).bind(key => types.get(key))
+  }
+  for record in records {
+    guard type_of(record.identity) is Some(owner) else { continue }
+    let key = definition_key(owner.name)
+    for name, found in owner.attached {
+      if found.dependency_property is Some(_) {
+        self.attached_names.add((key, name))
+      }
+    }
+    for entry in record.definition.members {
+      guard entry is { kind: Attached, dependency: Some(dependency), .. } &&
+        owner.declared_dependency_owner ==
+        Some(dependency.property.owner_type()) &&
+        !self.attached.contains(dependency.property) else {
+        continue
+      }
+      let has_contents = entry.value_type.bind(type_of) is Some(type_) &&
+        (type_.is_collection() || type_.is_dictionary())
+      if !dependency.property.is_read_only() || has_contents {
+        self.attached[dependency.property] = (
+          Attached(owner=owner.name, name=entry.name),
+          dependency.read_local,
+        )
+      }
+    }
+  }
+}
+
+///|
+/// The attached members of `target` with their values: the local values of the attached properties other than those in `direct`, the
+/// properties of members of its type, and the entries of the `registered` store that are no dependency properties.
+fn DependencyTypes::attached_values(
+  self : DependencyTypes,
+  target : @nodes.XamlObject,
+  direct : Set[@dependency.PropertyInfo],
+  registered : AttachedMemberStore?,
+) -> ReadOnlyArray[(@nodes.XamlMemberName, @nodes.XamlValue)] raise {
+  let object = self.dependency_object(target)
+  let values = []
+  if registered is Some(store) {
+    for entry in store(target) {
+      let is_property = entry.0 is Attached(owner~, name~) &&
+        self.index.get(definition_key(owner)) is Some(key) &&
+        self.attached_names.contains((key, name))
+      if !is_property {
+        values.push(entry)
+      }
+    }
+  }
+  for entry in object.local_values() {
+    guard !direct.contains(entry.0) &&
+      self.attached.get(entry.0) is Some((name, read_local)) else {
+      continue
+    }
+    let value = read_local(self, object) catch {
+      error => raise ValueError("\{entry.0}: \{error_message(error)}")
+    }
+    if value is Some(value) {
+      values.push((name, value))
+    }
+  }
+  ReadOnlyArray::from_array(values)
 }
 
 ///|

@@ -42,9 +42,9 @@ no XAML serializer.
 | --- | --- | --- | --- | --- |
 | XAML member to dependency property | CLR wrapper or `Get`/`Set` accessors calling `SetValue`; `WpfMemberInvoker` | `BindableProperty` found by naming convention | `AvaloniaProperty` found by the compiler | Registered mapping with two conversions (D2) |
 | Attached properties in XAML | Static `GetX`/`SetX`; target type from the accessor parameter; set on the receiving object | Static `GetX`/`SetX` on the receiving object | Registered attached property set on the receiving object | Registered attached member, set through the receiving object's link (D7) |
-| Which values are saved | A `ShouldSerialize<Name>` method first (System.Xaml with WPF's schema context also compares with `[DefaultValue]` before it, `XamlWriter.Save` does not); otherwise `ShouldSerializeProperty` → `ContainsValue`: local or current value | No serializer | No serializer | The mapping's should-serialize check: `read_local_value` present and any user check agrees; no foundation default (D5) |
+| Which values are saved | A `ShouldSerialize<Name>` method first (System.Xaml with WPF's schema context also compares with `[DefaultValue]` before it, `XamlWriter.Save` does not); otherwise `ShouldSerializeProperty` → `ContainsValue`: local or current value | No serializer | No serializer | `read_local_value` present and the registered check, if any, agrees; no foundation default (D5) |
 | Saved value | `ReadLocalValue`; expressions as markup extensions or current value | — | — | Instance mappings: the save reader's `read_local_value`; attached mappings: the merged attached-store entry from `local_values`; no expressions yet (D5, D6) |
-| Read-only collections | Loading appends to `GetValue`; saving needs content visibility, `ShouldSerialize` and a nonempty effective value, and writes `ReadLocalValue`, else the default (`ElementMarkupObject`) | — | — | Loading appends to `get_value`; saving needs a nonempty effective value and the dependency-property check, and writes `read_local_value` (D5) |
+| Read-only collections | Loading appends to `GetValue`; saving needs content visibility, `ShouldSerialize` and a nonempty effective value, and writes `ReadLocalValue`, else the default (`ElementMarkupObject`) | — | — | Loading appends to `get_value`; saving needs a nonempty effective value, a local value and the registered check, and writes `read_local_value` (D5) |
 | Attached values saved | `APCustomTypeDescriptor` with its default `Valid \| SetValues` filter: attached properties that can attach or that the object `ContainsValue`, kept by `ShouldSerializeValue`; named `OwnerType.Name` + `.` + `Name`, whatever the receiver's type | — | — | `local_values` restricted to mapped attached members whose registering owner has a mapping, merged into the attached member store, one entry per property, whatever the receiver's type (D6) |
 
 ## Goals / Non-Goals
@@ -244,26 +244,24 @@ and Avalonia accept `{x:Null}` for object-typed properties, so null is represent
   is `ReadLocalValue(dp)`.
 - Here a dependency-property mapping registers no foundation default, because the foundation's
   `ShouldWriteProperty` order lets a registered default decide before any should-serialize check
-  (`wpfsrc/XamlObjectReader.cs:918-936`; `add-xaml-foundation` D21). The mapping's should-serialize
-  check is true exactly when `read_local_value` (local or current value, explicit null included) is
-  present and any user check agrees. A local value equal to the metadata default is written, as WPF
+  (`wpfsrc/XamlObjectReader.cs:918-936`; `add-xaml-foundation` D21). The save reader gives `None` without a local
+  or current value, and the foundation then does not write the member. So a mapping needs no should-serialize check of
+  its own, and the registered one can only veto. A local value equal to the metadata default is written, as WPF
   writes it. Default, inherited and style values are not written. Null is written as `x:Null`.
 - Read-only scalar dependency properties are not written, even with a value set through their key:
   `MarkupWriter` and `XamlObjectReader` skip read-only members that are not collections. (`MarkupWriter` writes one with
   `DesignerSerializationVisibility.Content`, and its own loader then rejects that text. No such visibility can be registered here.)
 - WPF's `WpfMemberInvoker.GetValue` calls the CLR getter when the value of a content dependency property is null, so that a getter can
   create a collection on demand. There are no CLR getters here, and a constructor makes the collection.
-- Read-only collections and dictionaries register content visibility, as `ElementMarkupObject`
-  requires it for a read-only descriptor (`wpfsrc/ElementMarkupObject.cs:99-101`). Their
-  should-serialize check is the dependency-property check above plus a test that the effective value
-  (`get_value`) has items, so it always decides and the foundation's content-visibility rule, which
-  applies only when neither a default nor a check decides (`wpfsrc/XamlObjectReader.cs:938-951`),
-  is never reached. `ElementMarkupObject` tests emptiness on `descriptor.GetValue`
+- Mappings of read-only properties have content visibility unless the registration says otherwise, as `ElementMarkupObject`
+  requires it for a read-only descriptor (`wpfsrc/ElementMarkupObject.cs:99-101`). The test that the effective value has
+  items needs nothing here: the foundation reads the contents that the getter gives first, and writes those of the save reader only
+  when there are any (`add-xaml-foundation` "Save readers"). `ElementMarkupObject` tests emptiness on `descriptor.GetValue`
   (`wpfsrc/ElementMarkupObject.cs:95-123`) and writes `ReadLocalValue`, falling back to the default
   when it is unset (`:777-819`); `WpfMemberInvoker.ShouldSerializeValue` returns false when
   `ShouldSerializeProperty` is false (`dl-wpf/WpfMemberInvoker.cs:103-114`). Here the saved container
   is the save reader's value, `read_local_value`, while the emptiness test reads the effective value;
-  the default fallback is never reached, because the check requires a local value.
+  the default fallback is never reached, because the save reader gives `None` without a local value.
 - Out of scope: the `[DefaultValue]` comparison and a `ShouldSerialize<Name>(DependencyObject)` method
   that decides alone, which WPF runs before the dependency-property test. Also deferred:
   `ElementMarkupObject.ShouldSerialize` calls `ShouldSerializeX` overloads that take the
@@ -299,7 +297,7 @@ remaining entries with the converted value.
 - Owner 2026-12-01 (decision 5): a property with no mapping on its registering owner has
   no canonical member and is omitted as unmapped, even when an `add_owner` alias is mapped; no alias
   stands in for the owner's name (deliberate difference 1).
-- Read-only scalar attached properties are skipped, as on direct members (D5).
+- Read-only scalar attached properties are skipped, as on direct members (D5). `build()` leaves them out of the table of canonical members.
 - Owner 2026-12-01 (3I-OD1 A, following WPF): a value is written whatever the type of the receiver is. Under the legacy writer's default
   filter, an attached property that cannot attach to the object is still included when the object
   `ContainsValue` it (`wpfsrc/APCustomTypeDescriptor.cs:143-154`). Loading takes it on any receiver too (D7).
@@ -341,7 +339,7 @@ synthetic type `RangeProbe` whose `Minimum` has the metadata default 0 and a cha
 clears the local `Maximum`: code sets `Minimum` to 2 and then `Maximum` to 10, so both are local
 before saving; the saved text writes `Maximum` before `Minimum`, and on reload changing `Minimum`
 from 0 to 2 undoes the earlier `Maximum` assignment. A saved current value is
-applied with `set_value`, so it reloads as a local value.
+applied with `set_value`, so it reloads as a local value. Coercion then applies to it, which it does not do to a current value.
 Properties that `save` leaves out (read-only scalars set through their key, inherited and default
 values) take their state from construction and loading, not from the saved graph.
 

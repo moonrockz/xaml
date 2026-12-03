@@ -369,11 +369,11 @@ the member and the source range.
 
 ### Requirement: Dependency-property members on save
 
-A dependency-property mapping SHALL register no foundation default. Its should-serialize check SHALL
-be true exactly when `read_local_value` (local or current value, explicit null included) is present
-and any user check agrees, so a local value equal to the default is written. Every mapping's getter
-SHALL return `get_value`. Instance mappings SHALL use `save_reader?` returning `read_local_value`, the
-value written. Attached mappings SHALL save the merged attached-store entry.
+A dependency-property mapping SHALL register no foundation default. Its member SHALL be written exactly
+when `read_local_value` (local or current value, explicit null included) is present and the registered
+should-serialize check, if any, agrees, so a local value equal to the default is written. The value
+written SHALL be `read_local_value`: an instance mapping's save reader returns it, and the attached
+member store lists it. Every mapping's getter SHALL return `get_value`.
 
 #### Scenario: Only local values
 - **WHEN** a `Button` has `Width` set locally to 10, `Height` at its default and `FontSize` inherited from its parent, and is saved
@@ -465,10 +465,10 @@ its property, even when it is omitted itself. Unmapped and read-only scalar prop
 ### Requirement: Read-only dependency properties on save
 
 A member mapped to a read-only scalar dependency property SHALL NOT be written, even with a local
-value set through its key. A read-only collection or dictionary SHALL carry content visibility and
-SHALL be skipped when its effective value (`get_value`) has no items or it fails the
-dependency-property check of the save requirement. Otherwise the saved container SHALL be the save
-reader's local value (`read_local_value`), as WPF `ElementMarkupObject` writes `ReadLocalValue`.
+value set through its key. A read-only collection or dictionary SHALL have content visibility unless
+registered otherwise. It SHALL be skipped when its effective value (`get_value`) has no items, when it
+has no local value, or when the registered check disagrees. Otherwise the items of the local value
+(`read_local_value`) SHALL be saved, as WPF `ElementMarkupObject` writes `ReadLocalValue`.
 
 #### Scenario: Keyed read-only scalar left out
 - **WHEN** a `Panel` whose read-only `ActualWidth` was set to 5 through its key is saved

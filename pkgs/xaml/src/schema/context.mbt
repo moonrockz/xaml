@@ -999,6 +999,17 @@ pub fn SchemaContextBuilder::build(
       }
       None => None
     }
+    let attached_store = match dependency_link {
+      Some(_) => {
+        let direct = Set::from_iter(
+          members.values().filter_map(m => m.dependency_property),
+        )
+        Some(target => {
+          dependency_types.attached_values(target, direct, attached_store)
+        })
+      }
+      None => attached_store
+    }
     let owner_of = (d : XamlTypeDefinition) => {
       d.dependency_owners.get(0).map(o => o.0)
     }
@@ -1159,6 +1170,7 @@ pub fn SchemaContextBuilder::build(
       any_value_converter,
     }
   }
+  dependency_types.add_attached_members(order.map(key => records[key]), types)
   // Attached name-scope properties, once every owner type is built.
   for entry in scope_properties {
     let (key, member_name, owner, declared) = entry

@@ -178,4 +178,5 @@ About root objects that the caller gives:
 37. After initialization text has replaced the object, markup extensions and converters get the new one as the root.
     System.Xaml gives the old one when the root was asked for before.
 
-The design of `add-xaml-foundation` gives the reasons for each.
+The design of `add-xaml-foundation` gives the reasons for each. What differs from WPF for dependency objects is in the
+[README of the package `schema`](src/schema/README.mbt.md#differences-from-wpf).

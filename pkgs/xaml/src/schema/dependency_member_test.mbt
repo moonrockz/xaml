@@ -63,9 +63,12 @@ fn item_list_definition() -> @schema.XamlTypeDefinition {
 fn resources_definition() -> @schema.XamlTypeDefinition {
   ui_definition("Resources")
   .object_key(resources_key)
-  .dictionary((target, key, item) => {
-    state(resources_key, target).entries.push((key, item))
-  })
+  .dictionary(
+    (target, key, item) => {
+      state(resources_key, target).entries.push((key, item))
+    },
+    key_type=@schema.string_type,
+  )
   .entry_enumerator(target => {
     ReadOnlyArray::from_array(state(resources_key, target).entries)
   })
@@ -707,7 +710,8 @@ fn[T] value_context(
 }
 
 ///|
-/// Check that `conversion` converts `xaml` to `value` and back and not `wrong`, and that the attribute value `text` gives `value`.
+/// Check that `conversion` converts `xaml` to `value` and back and not `wrong`, and that the attribute value `text` gives `value` and
+/// is written for it.
 fn[T : Eq + Debug] check_conversion(
   key : @dependency.ValueKey[T],
   default_value : T,
@@ -741,6 +745,11 @@ fn[T : Eq + Debug] check_conversion(
   assert_eq(object.read_local_value(property), Some(value))
   let object = loaded("<Probe Value='\{text}'/>", context)
   assert_eq(object.read_local_value(property), Some(value))
+  assert_eq(saved(object, context), "<Probe Value=\"\{text}\"/>")
+  assert_eq(
+    loaded_again(object, context).read_local_value(property),
+    Some(value),
+  )
 }
 
 ///|

@@ -210,8 +210,23 @@ A child is in its parent when its end callback runs, and before its members are 
 
 ## Saving
 
-`save` writes the properties that have a local value, also one that equals the default value. It writes no default and no
-inherited values. A value of `set_current_value` is written too, and is a local value when the document is read again.
+`save` writes what `XamlWriter.Save` of WPF writes:
+
+- A property with a local value is written, also when that equals the default value. Default values and inherited values are not.
+  The local value is written, and not the one that coercion makes of it.
+- A value of `set_current_value` is written too. It is a local value when the document is read again.
+- A read-only property is written only when it has a collection or a dictionary with contents, as the contents of its local value.
+  `visibility=Hidden` prevents it.
+- An attached property is written on an object of any type, when a type that names the owner type of the property has an attached
+  member for it. One that was added to a second owner type still has the name of the first one.
+- An attached property that is a member of the type of the object too, such as `FontSize` of a text box, is written as this member.
+- `should_serialize` of a member gets the dependency object, and prevents that the member is written when it gives `false`.
+
+A type can also register an `attached_member_store` for attached members that are no dependency properties. Entries for those that
+are dependency properties are ignored, because the dependency object has their values.
+
+A changed callback can undo what the document has set before. Members that are attributes are written in the order of their
+names, unless `depends_on` says otherwise.
 
 ## Types of dependency objects
 
@@ -288,3 +303,21 @@ test "a value of unknown type" {
   assert_eq(@dependency.int_key.unwrap(convert(Int(42))), Some(42))
 }
 ```
+
+## Differences from WPF
+
+MoonBit has no reflection and no inheritance between structs. So:
+
+1. Members and types are registered. An attached property without a registered member of its owner type is not saved, where WPF uses
+   the name of its CLR type.
+2. The XAML object of an element is made from its dependency object each time. All of them are equal, and names and references find
+   them. An object whose XAML type does not stand for its owner type cannot be in an `ElementCollection` or in a property with
+   `PropertyConversion::dependency_object`, because its type would be lost.
+3. `should_serialize` can only prevent that a member is written. In WPF there are forms of `ShouldSerializeX`, and a virtual method,
+   that decide alone.
+4. A `Char` is a whole character, so half of a surrogate pair in an `x:Char` is an error.
+5. Where WPF asks a CLR getter for a collection that is null, so that the getter can make it, `create` has to make it before.
+
+Bindings and resource references do not exist yet, so nothing of them is saved. Values themselves differ from WPF in
+[one case](../../../dependency-object/src/README.mbt.md#differences-from-wpf): a current value over an inherited one stays, and is then
+saved.

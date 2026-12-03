@@ -12,6 +12,7 @@ import {
 
 import {
   "moonrockz/xaml",
+  "moonrockz/xaml/internal/fixtures",
 } for "test"
 
 // Derived trait methods are reached through the traits (`==`, `compare`), not as methods, so the

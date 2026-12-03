@@ -95,6 +95,13 @@ The set of owner types and dependency properties that can be used together. A pr
 **Owner type**:
 A registered type of dependency objects, which owns the names of its properties. It can derive from another one.
 
+**Linked type**:
+A XAML type whose objects have a dependency object. It names an owner type, or has that of its base type.
+_Avoid_: Mapped type
+
+**Property conversion**:
+The XAML type of the values of a dependency property in documents, and how these values become those of the property and back.
+
 **Element**:
 A dependency object that can have a place in the logical tree, because its owner type is an element type.
 _Avoid_: Node, control

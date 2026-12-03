@@ -138,11 +138,22 @@ priv struct DependencyTypes {
   converters : Map[TypeKey, AnyValueConverter]
   /// The type that stands for each owner type.
   owners : Map[@dependency.OwnerType, @nodes.XamlTypeName]
+  /// The attached member with which saving writes each attached property, and how to read its local value.
+  attached : Map[@dependency.PropertyInfo, (@nodes.XamlMemberName, LocalReader)]
+  /// The types and names of the attached members that are dependency properties, inherited ones too.
+  attached_names : Set[(TypeKey, String)]
 }
 
 ///|
 fn DependencyTypes::new(index : Map[TypeKey, TypeKey]) -> DependencyTypes {
-  { index, links: Map([]), converters: Map([]), owners: Map([]), }
+  {
+    index,
+    links: Map([]),
+    converters: Map([]),
+    owners: Map([]),
+    attached: Map([]),
+    attached_names: Set([]),
+  }
 }
 
 ///|
