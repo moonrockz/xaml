@@ -746,6 +746,9 @@ Owner, 2026-12-01: one logical tree now; the API leaves room for a visual tree.
   supplies that. So each element needs only its parent for an attach, a detach, a clear and a change. The alternative is to
   search the ancestors. That needs a limit, because an element can be its own ancestor, it makes a chain of 4,000 such elements
   quadratic, and an attach would have to find out for each type whether some property does not inherit on it.
+- Call: an attach first stores the default value of each property that will arrive, so that the array grows once. Such a value counts
+  as nothing that is stored. So it does no harm when an error or a handler ends the evaluation before the inherited value replaces
+  it: a late override (D6) still reaches the element.
 - Inherited values are stored on each element (Call, review D11; kept by Owner decision 3D-OD1
   option B), so an element's old value is read without an ancestor walk, and a walk that is cut short
   by a loop leaves every element with a value it can compare against. WPF instead lets an element

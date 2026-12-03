@@ -576,3 +576,40 @@ test "many inherited properties arrive and leave in their order" {
   assert_eq(values(a), [0, 0, 22, 33, 0, 0])
   assert_eq(values(a1), [0, 0, 22, 0, 0, 0])
 }
+
+///|
+test "an evaluation that ends early stores no default values" {
+  let fonts = Fonts::new()
+  let weight = @dependency.register_attached(
+    "FontWeight",
+    fonts.size.info().owner_type(),
+    @dependency.int_key,
+    default_value=400,
+    metadata=@dependency.PropertyMetadata::new(inherits=true),
+    registry=fonts.kit.registry,
+  )
+  let label = fonts.kit.register_type("Label")
+  let root = fonts.root(20.0)
+  root.set_value(weight, 700)
+  let failed = fonts.kit.new_object(label)
+  let failing = failed.add_change_handler((_, _, _, _) => raise Failed("size"))
+  assert_true(fails_with("size", () => root.add_logical_child(failed)))
+  assert_true(failed.remove_change_handler(failing))
+  root.remove_logical_child(failed)
+  let detached = fonts.kit.new_object(label)
+  ignore(
+    detached.add_change_handler((_, _, _, _) => {
+      root.remove_logical_child(detached)
+    }),
+  )
+  root.add_logical_child(detached)
+  // An override is for all values that are not stored.
+  weight.override_metadata(
+    label,
+    @dependency.PropertyMetadata::new(default_value=500),
+  )
+  for object in [failed, detached] {
+    fonts.assert_sizes([(object, 12.0)])
+    assert_eq(object.get_value(weight), 500)
+  }
+}

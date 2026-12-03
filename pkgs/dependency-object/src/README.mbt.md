@@ -353,8 +353,12 @@ An element has one parent at most, and both have the same registry. The messages
 To add an element to the parent that it has already is no error, and changes nothing. To remove one that is no child is none
 either.
 
-All but the loop are found before something changes. As in WPF, a loop is linked first, and then the walk over the new child
-fails because it gets more than 4,096 levels deep. Remove the child again to repair the tree.
+The three functions above that link and unlink, and `add`, `insert` and `replace` of a collection, find all but the loop before
+something changes. The other edits of a collection and a change of logical content consist of steps, which are described below.
+The steps before the one that fails stay done.
+
+As in WPF, a loop is linked first, and then the walk over the new child fails because it gets more than 4,096 levels deep. Remove
+the child again to repair the tree.
 
 ### Collections
 

@@ -128,6 +128,7 @@ pub fn[T] DependencyProperty::override_metadata(
     None => info.default_metadata
   }
   let merged = metadata.merge(base, self.key)
+  // WPF also validates before it looks whether the type has metadata already.
   if metadata.default_value is Some(_) && !(info.validate)(merged.default_value) {
     raise InvalidRegistration(
       "\{(info.show)(merged.default_value)} is not a valid default value of `\{info}` for `\{owner}`",

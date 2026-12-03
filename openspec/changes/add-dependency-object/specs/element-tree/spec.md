@@ -38,7 +38,7 @@ The XAML loader SHALL NOT link children itself; containers call these functions.
 - **THEN** `logical_children` of the `Panel` is `A`, `C`, `B` and `logical_parent` of each is the `Panel`
 
 #### Scenario: Index out of range
-- **WHEN** a `Panel` with two children inserts a child at index 3
+- **WHEN** a `Panel` with two children inserts a child at index 3, or there a `Brush` object, which is no element
 - **THEN** the call fails with an error that names the index and nothing changes
 
 ### Requirement: Registry of linked elements

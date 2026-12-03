@@ -48,6 +48,13 @@ fn StoredValue::is_default(self : StoredValue) -> Bool {
 }
 
 ///|
+/// Whether this is what an object has that stores nothing. `make_room` stores such values, and some stay when an error or a handler
+/// ends the evaluation.
+fn StoredValue::is_unset(self : StoredValue) -> Bool {
+  self.is_default() && self.passed is None
+}
+
+///|
 fn StoredValue::effective(self : StoredValue) -> AnyValue {
   match self.modifier {
     Unmodified => self.base
@@ -77,13 +84,14 @@ fn DependencyObject::find(
 }
 
 ///|
+/// What the object stores for the property, when this is more than the default value.
 fn DependencyObject::stored(
   self : DependencyObject,
   property : PropertyInfo,
 ) -> StoredValue? {
   match self.find(property) {
-    Ok(i) => Some(self.values[i])
-    Err(_) => None
+    Ok(i) if !self.values[i].is_unset() => Some(self.values[i])
+    _ => None
   }
 }
 
@@ -93,7 +101,7 @@ fn DependencyObject::store(
   self : DependencyObject,
   value : StoredValue,
 ) -> Unit {
-  let keep = !value.is_default() || value.passed is Some(_)
+  let keep = !value.is_unset()
   let values = self.values
   // Most objects have few values that are set rarely, so the array has no room for more. An array with room would also hold
   // on to a removed value, and native and wasm would then not free an object that was its own value.

@@ -70,12 +70,13 @@ pub fn DependencyObject::insert_logical_child(
 ) -> Unit raise {
   enter(() => "\{self.owner_type}.insert_logical_child")
   defer leave()
-  guard self.check_link(child) else { return }
+  let is_element = self.check_link(child)
   let count = match self.children {
     Some(children) => children.count
     None => 0
   }
   check_index(index, count + 1)
+  guard is_element else { return }
   let mut before = None
   if index < count && self.children is Some(children) {
     before = Some(children.first)

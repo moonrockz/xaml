@@ -132,6 +132,15 @@ test "an index that is out of range" {
       "the index \{index} is not one of the 3 possible ones",
     )
   }
+  // The index counts also when the object is no element and is ignored.
+  let brush = kit.new_object(
+    @dependency.register_owner_type("Brush", registry=kit.registry),
+  )
+  panel.insert_logical_child(2, brush)
+  assert_eq(
+    failure(() => panel.insert_logical_child(3, brush)),
+    "the index 3 is not one of the 3 possible ones",
+  )
   assert_children(panel, children)
   assert_eq(button.logical_parent(), None)
 }
