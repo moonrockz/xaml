@@ -78,6 +78,62 @@ test "generic dictionary key and item types" {
 }
 
 ///|
+test "item and key types of a type with a generic base" {
+  let map = (key, value) => {
+    @nodes.XamlTypeName::new(lns, "Map", type_arguments=[key, value])
+  }
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(
+      @schema.XamlTypeDefinition::new(lns, "List", type_parameters=["T"])
+      .object_key(list_key)
+      .collection(list_adder, item_type=@schema.type_parameter("T"))
+      .item_enumerator(list_enumerator),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(lns, "Map", type_parameters=["K", "V"]).dictionary(
+        (_, _, _) => (),
+        key_type=@schema.type_parameter("K"),
+        item_type=@schema.type_parameter("V"),
+      ),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(
+        lns,
+        "Strings",
+        base_type=@nodes.XamlTypeName::new(lns, "List", type_arguments=[
+          @schema.string_type,
+        ]),
+      ).add_constructor([], (_, _) => {
+        Object(list_key.wrap(local_type("Strings"), []))
+      }),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(
+        lns,
+        "Swapped",
+        type_parameters=["T"],
+        base_type=map(@schema.int32_type, @schema.type_parameter("T")),
+      ),
+    )
+    .build()
+  let strings = context.get_type(local_type("Strings")).unwrap()
+  assert_eq(strings.item_type, Some(@schema.string_type))
+  assert_eq(strings.key_type, None)
+  let document =
+    $|<Strings xmlns="\{lns}" xmlns:x="\{@nodes.xaml_language_namespace}">
+    $|  <x:String>a</x:String>
+    $|</Strings>
+  assert_eq(@xaml.save(@xaml.parse(document, context).root, context), document)
+  let swapped = context.resolve_type(
+    @nodes.XamlTypeName::new(lns, "Swapped", type_arguments=[
+      @schema.string_type,
+    ]),
+  )
+  assert_eq(swapped.key_type, Some(@schema.int32_type))
+  assert_eq(swapped.item_type, Some(@schema.string_type))
+}
+
+///|
 test "enumerator inherited" {
   let context = @schema.SchemaContextBuilder::new()
     .add_type(
@@ -217,6 +273,45 @@ test "default values pass through or convert" {
     context.attached_member(local_type("SubGrid"), "Row").unwrap().default_value,
     Some(Int(0)),
   )
+}
+
+///|
+test "default values of a generic base" {
+  let box_of = argument => {
+    @nodes.XamlTypeName::new(lns, "Box", type_arguments=[argument])
+  }
+  let derived = (name, argument) => {
+    @schema.XamlTypeDefinition::new(lns, name, base_type=box_of(argument))
+  }
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(
+      @schema.XamlTypeDefinition::new(lns, "Box", type_parameters=["T"])
+      .add_member(
+        "Value",
+        value_type=@schema.type_parameter("T"),
+        default_value=String("42"),
+      )
+      .add_attached_member(
+        "Other",
+        value_type=@schema.type_parameter("T"),
+        default_value=String("7"),
+      ),
+    )
+    .add_type(derived("Ints", @schema.int32_type))
+    .add_type(derived("Strings", @schema.string_type))
+    .add_type(derived("Flags", @schema.boolean_type))
+    .build()
+  let defaults = name => {
+    let found = context.get_type(local_type(name)).unwrap()
+    (
+      found.find_member("Value").unwrap().default_value.unwrap(),
+      found.attached_member("Other").unwrap().default_value.unwrap(),
+    )
+  }
+  assert_eq(defaults("Ints"), (Int(42), Int(7)))
+  assert_eq(defaults("Strings"), (String("42"), String("7")))
+  // The base says nothing about `x:Boolean`, so this is no conflict. No value equals the default.
+  assert_eq(defaults("Flags"), (String("42"), String("7")))
 }
 
 ///|

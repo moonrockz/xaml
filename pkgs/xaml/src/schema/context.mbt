@@ -857,10 +857,22 @@ pub fn SchemaContextBuilder::build(
     // that registers the add operation; enumerators are inherited separately (2F65).
     let collection = inherited.iter().filter(d => d.add_item is Some(_)).head()
     let dictionary = inherited.iter().filter(d => d.add_entry is Some(_)).head()
+    let link_of = (d : XamlTypeDefinition) => {
+      inherited.search_by(other => physical_equal(other, d)).unwrap_or(0)
+    }
+    // An item or key type that `d` registers, with the type arguments that this type gives to `d`.
+    let contents_type = (
+      d : XamlTypeDefinition,
+      registered : @nodes.XamlTypeName?,
+    ) => {
+      match registered {
+        Some(t) => substitute(canonical(t), chain[link_of(d)].arguments)
+        None => object_type
+      }
+    }
     let item_type = match (dictionary, collection) {
-      (Some(d), _) =>
-        Some(d.entry_item_type.map(canonical).unwrap_or(object_type))
-      (None, Some(c)) => Some(c.item_type.map(canonical).unwrap_or(object_type))
+      (Some(d), _) => Some(contents_type(d, d.entry_item_type))
+      (None, Some(c)) => Some(contents_type(c, c.item_type))
       (None, None) => None
     }
     if (definition.item_enumerator is Some(_) && collection is None) ||
@@ -929,9 +941,6 @@ pub fn SchemaContextBuilder::build(
       }
     })
     link_pairs(members, attached_events)
-    let link_of = (d : XamlTypeDefinition) => {
-      inherited.search_by(other => physical_equal(other, d)).unwrap_or(0)
-    }
     let add_item = match collection {
       Some(d) =>
         match (d.add_item, adapter(link_of(d), "add")) {
@@ -1163,9 +1172,7 @@ pub fn SchemaContextBuilder::build(
       add_item,
       add_entry,
       item_type,
-      key_type: dictionary.map(d => {
-        d.key_type.map(t => canonical(t)).unwrap_or(object_type)
-      }),
+      key_type: dictionary.map(d => contents_type(d, d.key_type)),
       item_enumerator,
       entry_enumerator,
       instance_descriptor,
@@ -1269,79 +1276,65 @@ pub fn SchemaContextBuilder::build(
     clr_scopes,
     dependency_types,
   }
-  context.convert_defaults(records, order)
+  context.convert_defaults(order)
   context
 }
 
 ///|
 /// Convert the default values that are not assignable to their members' value types, with a
-/// schema-only service context, and put the converted values into every type that has the member
-/// (design D3). A default that does not convert is a conflict.
+/// schema-only service context, in every type that has the member (design D3). A default that does not
+/// convert is a conflict on the type that declares the member. The type parameters of a generic type have
+/// no conversion, so a derived type converts its defaults, and keeps one that does not convert.
 fn SchemaContext::convert_defaults(
   self : SchemaContext,
-  records : Map[TypeKey, TypeRecord],
   order : Array[TypeKey],
 ) -> Unit raise SchemaError {
   let conflicts : Array[SchemaConflict] = []
-  let converted : Map[(TypeKey, String, Bool), @nodes.XamlValue] = Map([])
+  // By the declaring type and the name, and whether the member is attached.
+  let results : Map[(@nodes.XamlTypeName, String, Bool), @nodes.XamlValue] = Map([],
+  )
   let services = ServiceContext::new(self)
   for key in order {
-    let record = records[key]
     guard self.types.get(key) is Some(t) else { continue }
-    for entry in record.definition.members {
-      guard entry.default_value is Some(value) else { continue }
-      let registered = match entry.kind {
-        Attached => t.attached.get(entry.name)
-        AttachedEvent => t.attached_events.get(entry.name)
-        Property | Event | Directive => t.members.get(entry.name)
+    let converted = (m : XamlMember) => {
+      guard m is { default_value: Some(value), declaring_type: Some(owner), .. } &&
+        self.needs_conversion(m, value) else {
+        return m
       }
-      guard registered is Some(target) else { continue }
-      guard self.needs_conversion(target, value) else { continue }
-      let result = self.convert_member_value(target, value, context=services) catch {
-        ConversionFailed(input~, message~, ..) => {
-          conflicts.push(
-            InvalidDefaultValue(record.identity, entry.name, input~, message~),
-          )
-          continue
-        }
+      let id = (owner, m.name, m.kind is Attached)
+      let result = match results.get(id) {
+        Some(result) => result
+        None =>
+          self.convert_member_value(m, value, context=services) catch {
+            ConversionFailed(input~, message~, ..) => {
+              if owner == t.name {
+                conflicts.push(
+                  InvalidDefaultValue(owner, m.name, input~, message~),
+                )
+              }
+              return m
+            }
+          }
       }
-      converted[(key, entry.name, entry.kind is Attached)] = result
+      results[id] = result
+      { ..m, default_value: Some(result), }
+    }
+    for members in [t.members, t.attached] {
+      for name, m in members {
+        members[name] = converted(m)
+      }
+    }
+    self.types[key] = {
+      ..t,
+      hidden_members: t.hidden_members.map(converted),
+      name_scope: match t.name_scope {
+        Some(Attached(m)) => Some(Attached(converted(m)))
+        other => other
+      },
     }
   }
   if !conflicts.is_empty() {
     raise Conflicts(ReadOnlyArray::from_array(conflicts))
-  }
-  if converted.is_empty() {
-    return
-  }
-  let replace = (m : XamlMember) => {
-    let declaring = m.declaring_type.bind(d => {
-      self.identity_key(d.namespace_uri, d.name, d.arity())
-    })
-    match declaring.bind(k => converted.get((k, m.name, m.kind is Attached))) {
-      Some(value) => Some({ ..m, default_value: Some(value), })
-      None => None
-    }
-  }
-  let scopes : Array[(TypeKey, XamlMember)] = []
-  for key, t in self.types {
-    for member_name, m in t.members {
-      if replace(m) is Some(updated) {
-        t.members[member_name] = updated
-      }
-    }
-    for member_name, m in t.attached {
-      if replace(m) is Some(updated) {
-        t.attached[member_name] = updated
-      }
-    }
-    if t.name_scope is Some(Attached(m)) && replace(m) is Some(updated) {
-      scopes.push((key, updated))
-    }
-  }
-  for entry in scopes {
-    let t = self.types[entry.0]
-    self.types[entry.0] = { ..t, name_scope: Some(Attached(entry.1)), }
   }
 }
 

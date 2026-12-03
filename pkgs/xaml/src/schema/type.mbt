@@ -397,7 +397,8 @@ fn is_bracket(char : Char) -> Bool {
 /// For saving (design D20, D21): `save_reader` reads the value that saving compares and writes,
 /// beside the getter that loading uses, and needs the getter; `default_value` is the value that
 /// saving leaves out, as .NET `DefaultValueAttribute`, converted at `build()` when it is not
-/// assignable; `should_serialize` decides otherwise, as a `ShouldSerialize` method; `visibility` is
+/// assignable, and for a value type that is a type parameter in each derived type that closes it and
+/// can convert it; `should_serialize` decides otherwise, as a `ShouldSerialize` method; `visibility` is
 /// .NET `DesignerSerializationVisibility`; `depends_on` names the members written before this one,
 /// as `DependsOnAttribute`, ignoring names that are not members; `constructor_argument` names the
 /// constructor parameter that receives the value, as `ConstructorArgumentAttribute`.

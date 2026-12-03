@@ -524,8 +524,8 @@ an `x:Object` position a type value SHALL be written as `x:Type`. MoonBit has no
 A collection type SHALL register an add operation, an optional `item_type` (default `x:Object`) and an
 optional item enumerator; a dictionary type SHALL register an add operation, optional `key_type` and
 `item_type` (default `x:Object`) and an optional entry enumerator, as System.Xaml exposes `ItemType` and
-`KeyType`. Closed generic types SHALL substitute their type arguments into both. Saving needs the
-enumerators; loading does not.
+`KeyType`. Closed generic types, and types that derive from them, SHALL substitute the type arguments
+into both. Saving needs the enumerators; loading does not.
 
 #### Scenario: Default item type
 - **WHEN** `ItemList` registers an add operation and no item type
@@ -534,6 +534,10 @@ enumerators; loading does not.
 #### Scenario: Generic dictionary key and item types
 - **WHEN** `Map` has type parameters `K` and `V`, registers `key_type` `K` and `item_type` `V`, and `Map(x:String, x:Int32)` is resolved
 - **THEN** the closed type has the key type `x:String` and the item type `x:Int32`
+
+#### Scenario: Item type of a generic base
+- **WHEN** `List` has the type parameter `T` and the item type `T`, and `Strings` derives from `List(x:String)`
+- **THEN** the item type of `Strings` is `x:String`
 
 #### Scenario: Enumerator inherited
 - **WHEN** `UIElementCollection` registers an add operation and an item enumerator, and `ChildCollection` derives from it
@@ -548,11 +552,16 @@ enumerators; loading does not.
 A member, attached members included, SHALL be able to register a default value, as .NET
 `DefaultValueAttribute` does, and a should-serialize check on the object, as a `ShouldSerialize`
 method does. A default that is already assignable to the member's value type, or `Null`, SHALL pass
-through; a text default SHALL be converted at `build()` with a schema-only service context.
+through; a text default SHALL be converted at `build()` with a schema-only service context. One of a
+type parameter's type SHALL be converted in each derived type that closes it, if it converts.
 
 #### Scenario: Default value that does not convert
 - **WHEN** `IsEnabled` has the value type `x:Boolean` and registers the default value `"maybe"`
 - **THEN** `build()` fails with an error that names `IsEnabled` and `"maybe"`
+
+#### Scenario: Default value of a generic base
+- **WHEN** `Box` registers `Value` with its type parameter `T` as value type and the default value `"42"`, and `Ints` derives from `Box(x:Int32)` and `Flags` from `Box(x:Boolean)`
+- **THEN** the default of `Value` is the `x:Int32` 42 on `Ints`, and the text `"42"` on `Flags` without an error
 
 #### Scenario: Null default
 - **WHEN** `Tag` has the value type `x:Object` and registers the default value `Null`
