@@ -150,7 +150,7 @@ Owner decision about the text writer:
 About loading:
 
 28. A second object in a member that holds one is an error before it is constructed, not after.
-29. The value of a directive that loading ignores is not converted, so `x:ConnectionId="a"` is no error.
+29. Removed: the value of a directive that loading ignores is converted, as in System.Xaml.
 30. `x:Arguments` works on dictionary types, where System.Xaml asks for a key of each argument.
 31. Null for a member of a value type that is not nullable is an error, where System.Xaml sets zero.
 32. Items stay in document order behind a markup extension that waits for a reference, and when two members

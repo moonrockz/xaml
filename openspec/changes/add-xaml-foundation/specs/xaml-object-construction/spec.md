@@ -477,14 +477,37 @@ the directive's range. No member kind requires `x:Class`.
 
 ### Requirement: Inert directives
 
-The object writer SHALL accept and ignore `x:ClassAttributes`, `x:ClassModifier`, `x:FieldModifier`,
+The object writer SHALL set nothing for `x:ClassAttributes`, `x:ClassModifier`, `x:Code`, `x:FieldModifier`,
 `x:Members`, `x:Subclass`, `x:Shared`, `x:SynchronousMode`, `x:AsyncRecords`, `x:ConnectionId` (no
-wiring), `x:DataType`, `x:CompileBindings`, `xml:space`, and `x:Uid` and `xml:lang` on a type without an
-alias for them, with their content. Compiling `x:Subclass` is out of scope.
+wiring), `x:DataType`, `x:CompileBindings`, `xml:space`, custom directives, and `x:Uid` and `xml:lang` on a
+type without an alias for them. Compiling `x:Subclass` and `x:Code` is out of scope.
 
 #### Scenario: Compile-time directives
 - **WHEN** `<Page x:ClassModifier="internal" x:DataType="local:ViewModel" x:CompileBindings="True"/>` is loaded
 - **THEN** loading succeeds and no setter is called for these directives
+
+### Requirement: Values of inert directives
+
+The value of an inert directive SHALL be made as that of a member and then dropped, as in System.Xaml: text is
+converted with the value type of the directive, markup extensions are evaluated and objects are constructed,
+with their names. An object or extension result of another type SHALL be accepted, except as an item of a
+collection directive. A reference that is the value itself SHALL be an error.
+
+#### Scenario: Text that does not convert
+- **WHEN** `<Page x:ConnectionId="none"/>`, `<Page x:AsyncRecords="ten"/>` and `<Page x:CompileBindings="maybe"/>` are loaded
+- **THEN** each load fails with an error that names the directive and the text and covers the text
+
+#### Scenario: Object in an inert directive
+- **WHEN** `<Page><x:Code><Label x:Name="inner"/></x:Code><Page.Tag><x:Reference>inner</x:Reference></Page.Tag></Page>` is loaded
+- **THEN** one `Label` is constructed, and `Tag` is that label
+
+#### Scenario: Reference in an inert directive
+- **WHEN** `<Panel><x:Code><x:Reference>later</x:Reference></x:Code><Label x:Name="later"/></Panel>` is loaded
+- **THEN** loading fails with an error that names `x:Code` and `later`
+
+#### Scenario: Members of a class
+- **WHEN** `x:Members` has `<x:Property Name="Owner" Type="x:String"/>`, and in another document `<Label/>`
+- **THEN** the first document loads without a setter call, and the second fails with an error that names `x:Members`, `x:Member` and `Label`
 
 ### Requirement: Aliased directives
 
@@ -507,8 +530,7 @@ and the alias member on one object SHALL be a duplicate-member error in either o
 ### Requirement: Code directive
 
 The reader SHALL read `x:Code` as an attribute or an element, and the object writer SHALL accept both
-forms and ignore the value, as System.Xaml's runtime skips every directive value (Owner, 2026-12-01).
-Compiling `x:Code` is out of scope.
+forms as an inert directive, as System.Xaml's runtime skips every directive value (Owner, 2026-12-01).
 
 #### Scenario: Code directive as an element
 - **WHEN** `<Page><x:Code>void Run() {}</x:Code><Page.Title>Home</Page.Title></Page>` is loaded

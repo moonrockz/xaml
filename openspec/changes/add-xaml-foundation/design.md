@@ -396,7 +396,8 @@ Consequences:
 - Directives (2F7, `XamlLanguage.cs:127-186, 442`): each exposes its value type, collection flag and
   allowed locations as `XamlLanguage` declares them, except `x:Code` (attribute and element, below),
   `x:DataType` (`x:String`, attribute) and `x:CompileBindings` (`x:Boolean`, attribute),
-  which `XamlLanguage` lacks. Collection directives (`x:Arguments`, `x:_Items`,
+  which `XamlLanguage` lacks. `x:AsyncRecords` and `x:ConnectionId` have the value type `x:Int32`; in `XamlLanguage`
+  they are strings with an Int32 converter (`XamlLanguage.cs:122-137`). Collection directives (`x:Arguments`, `x:_Items`,
   `x:_PositionalParameters`, `x:ClassAttributes` with `x:Object` items, `x:Members` with `x:Member`
   items) may hold several items. Custom directives may be registered outside the XAML and XML
   namespaces; a collision is `DuplicateDirective`.
@@ -420,12 +421,24 @@ Consequences:
 - `x:Code`, `xml:base`, `x:Member` and `x:Property` (2F6): Owner, 2026-12-01 (3F-OD1): `x:Code` is
   read as an attribute or an element, as in System.Xaml, where `XamlLanguage.Code` allows attributes
   (`XamlLanguage.cs:132-133, 441-444`) and `XamlScanner` reads a directive element without checking
-  its locations (`XamlScanner.cs:293-301`). The object writer accepts both forms and ignores the value,
+  its locations (`XamlScanner.cs:293-301`). The object writer accepts both forms and drops the value,
   as `ClrObjectRuntime.SetValue` returns for every directive (`ClrObjectRuntime.cs:288-295`).
   Compiling `x:Code` is out of scope.
+- Values of directives that nothing uses (Owner, 2026-12-02, delegated to a reviewer; this replaces the former
+  difference 29): they are made as the values of members and dropped when they would be set, which is how
+  `XamlObjectWriter.WriteEndMember` and `ClrObjectRuntime.SetValue` treat a directive. So invalid text in
+  `x:ConnectionId`, `x:AsyncRecords` and `x:CompileBindings` is an error, a markup extension runs, and an object is
+  constructed, has its name and can wait for others. A reference as the value is an error (`ForwardRefDirectives`), also
+  to an object before it that is still open. Items of `x:Members` are `x:Member` objects or null. Checked with .NET 10.
+  .NET casts the value of `x:ConnectionId` to wire it and fails with an `InvalidCastException` or a
+  `NullReferenceException` for an object or null; there is no wiring here, so it is dropped as in the other
+  directives. `x:ClassAttributes` takes any object, because MoonBit has no attributes. A custom directive has the
+  conversion of its value type; a `XamlDirective` gets its converter as an argument.
   `xml:base` is accepted once, on the root, as an absolute URI, as `Logic_CheckBaseUri` allows
   (`XamlObjectWriter.cs:1653-1669`); elsewhere it is an error. The schema registers the members of
-  `x:Member` and `x:Property` (`Name`, `Type`, `Attributes`).
+  `x:Member` and `x:Property` (`Name`, `Type`, `Modifier`, `Attributes`), and `x:Property` can be constructed, as
+  `PropertyDefinition`. The text of its `Type` can name a type that is not registered, as with
+  `XamlTypeTypeConverter`.
 - The XAML language namespace has the directives of `XamlLanguage.AllDirectives` and the types of
   `XamlLanguage.AllTypes` except `x:XData` (schema context spec), plus `x:DataType` and
   `x:CompileBindings` (`x:DataType` read by MAUI and Avalonia, `x:CompileBindings` by Avalonia, with
@@ -1813,8 +1826,8 @@ Differences 28 to 31 come from task group 6 (Call, the owner has not confirmed t
 
 28. A second object in a member that holds one is an error at its start, before it is constructed.
     System.Xaml constructs it and fails when it assigns it (D8). Loading gives no result in both.
-29. The value of a directive that the object writer ignores is not converted or evaluated, because nothing
-    uses it. System.Xaml converts `x:ConnectionId` to an Int32 and rejects other text (checked with .NET 10).
+29. Removed (Owner, 2026-12-02, delegated to a reviewer): the values of directives that the object writer ignores are
+    converted, as in System.Xaml (D8).
 30. `x:Arguments` works on a dictionary type. System.Xaml treats the arguments as entries of the dictionary
     and fails with `MissingKey` (`XamlObjectWriter.Logic_DoAssignmentToParentCollection`, checked with .NET 10).
 31. Null for a member of a built-in value type or an enumeration that is not nullable is an error, as in

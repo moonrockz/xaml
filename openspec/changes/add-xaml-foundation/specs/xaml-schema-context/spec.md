@@ -433,6 +433,10 @@ declares them, except `x:Code` (attribute and element, as System.Xaml reads it; 
 - **WHEN** the directives `x:Name`, `x:Key`, `x:Code` and `x:CompileBindings` are looked up
 - **THEN** `x:Name` has the value type `x:String` and is allowed only as an attribute, `x:Key` has the value type `x:Object` and is allowed as an attribute and as an element, `x:Code` is allowed as an attribute and as an element, and `x:CompileBindings` has the value type `x:Boolean` and is allowed only as an attribute
 
+#### Scenario: Directives with an Int32 converter
+- **WHEN** the directives `x:AsyncRecords` and `x:ConnectionId` are looked up
+- **THEN** both have the value type `x:Int32`, the first is allowed only as an attribute, and the second as an attribute and as an element
+
 #### Scenario: Locations of the directives that readers emit
 - **WHEN** the directives `x:_Items`, `x:_PositionalParameters`, `x:_Initialization` and `x:_UnknownContent` are looked up
 - **THEN** the first three are allowed as attributes and as elements, and `x:_UnknownContent` only as an element
@@ -466,7 +470,7 @@ directive, or that uses one of those namespaces, SHALL fail `build()` with `Dupl
 Every schema context SHALL contain the types of System.Xaml `XamlLanguage.AllTypes` except `x:XData`:
 the primitives `x:Boolean`, `x:Byte`, `x:Char`, `x:Decimal`, `x:Double`, `x:Int16`, `x:Int32`,
 `x:Int64`, `x:Object`, `x:Single`, `x:String`, `x:TimeSpan` and `x:Uri`; the abstract `x:Member` and
-`x:Property`, which derives from it, with their members `Name`, `Type` and `Attributes`; and the
+`x:Property`, which derives from it, with the members `Name`, `Type`, `Modifier` and `Attributes`; and the
 extensions below.
 
 #### Scenario: Language type lookup
@@ -479,7 +483,11 @@ extensions below.
 
 #### Scenario: Property definition members
 - **WHEN** a context is built with no registrations
-- **THEN** `x:Property` derives from `x:Member`, `x:Member` is abstract, and `Name`, `Type` and `Attributes` resolve as members of `x:Property`
+- **THEN** `x:Property` derives from `x:Member`, `x:Member` is abstract, and `Name`, `Type`, `Modifier` and `Attributes` resolve as members of `x:Property`
+
+#### Scenario: Constructing x:Property
+- **WHEN** `<x:Property Name="Owner" Type="local:Unknown"/>` is loaded as the value of an `x:Object` member, and `local:Unknown` is not registered
+- **THEN** the member is an object of the type `x:Property` whose `Type` is the type value of `local:Unknown`
 
 ### Requirement: Built-in markup extensions
 

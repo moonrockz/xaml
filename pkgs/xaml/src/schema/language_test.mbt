@@ -82,6 +82,7 @@ test "value type and locations" {
   check("Members", None, false, true)
   check("ClassAttributes", None, false, true)
   check("ConnectionId", Some(@schema.int32_type), true, true)
+  check("AsyncRecords", Some(@schema.int32_type), true, false)
   check("FactoryMethod", Some(@schema.string_type), true, true)
   check("Class", Some(@schema.string_type), true, false)
   check("TypeArguments", Some(@schema.string_type), true, false)
@@ -201,11 +202,15 @@ test "property definition members" {
   assert_true(definition.default_constructor() is None)
   assert_eq(
     property.find_member("Name").unwrap().declaring_type,
-    Some(@schema.member_definition_type),
+    Some(@schema.property_definition_type),
   )
   assert_eq(
     property.find_member("Type").unwrap().value_type,
     Some(@schema.type_value_type),
+  )
+  assert_eq(
+    property.find_member("Modifier").unwrap().value_type,
+    Some(@schema.string_type),
   )
   assert_true(property.find_member("Attributes") is Some(_))
   assert_true(definition.find_member("Type") is None)

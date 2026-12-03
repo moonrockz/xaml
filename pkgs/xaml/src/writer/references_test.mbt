@@ -789,10 +789,32 @@ test "backward references in directives" {
 
 ///|
 test "references in ignored directives" {
-  let (root, _) = load_references(
-    "<Panel><x:Code><x:Reference Name=\"nobody\"/></x:Code></Panel>",
+  // A reference is an error there, as in the other directives.
+  for name in ["nobody", "later"] {
+    expect_reference_error(
+      "<Panel><x:Code><x:Reference Name=\"\{name}\"/></x:Code><Label x:Name=\"later\"/></Panel>",
+      ["x:Code", "not complete", name],
+      "<x:Reference Name=\"\{name}\"/>",
+      absent="new Label",
+    )
+  }
+  // The objects in it are part of the document: they have names, can wait and delay the object that holds them.
+  expect_references(
+    "<Panel><x:Code><Label x:Name=\"inner\" Target=\"{x:Reference later}\"/></x:Code><Label x:Name=\"later\" Target=\"{x:Reference inner}\"/></Panel>",
+    [
+      "set inner.Target = later", "set later.Target = inner", "end later", "end inner",
+      "end Panel",
+    ],
   )
-  assert_eq(who(root), "Panel")
+  expect_references(
+    "<Panel><x:Code><local:HoldExtension Item=\"{x:Reference later}\"/></x:Code><Label x:Name=\"later\"/></Panel>",
+    ["end later", "hold later", "end hold", "provide later", "end Panel"],
+  )
+  expect_reference_error(
+    "<Panel><x:Code><Label x:Name=\"a\"/></x:Code><Label x:Name=\"a\"/></Panel>",
+    ["a"],
+    "a",
+  )
 }
 
 ///|

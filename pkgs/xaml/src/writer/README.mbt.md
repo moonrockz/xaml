@@ -278,8 +278,8 @@ test "load an object" {
 - `xml:base` is an absolute URI on the root. Converters and markup extensions get it in their services.
 - `x:Class` is the full name of the type of the root, as [below](#a-root-object).
 - `x:Uid` and `xml:lang` set the alias members of the type and are ignored without one. The compile-time
-  directives, such as `x:Code`, `x:FieldModifier` and `x:DataType`, and `x:ConnectionId` are ignored with their
-  content.
+  directives, such as `x:Code`, `x:FieldModifier` and `x:DataType`, and `x:ConnectionId` set nothing. Their values
+  are converted, evaluated or constructed as those of members and then dropped, so `x:ConnectionId="a"` is an error.
 
 The writer does not recurse, so deep streams do not risk a stack overflow.
 
@@ -561,7 +561,6 @@ test "an error with its place" {
 - A member takes an instance of its type only. System.Xaml sets an `Int32` as a `Double`, and null as the zero
   value of a value type. Avalonia rejects both, and MAUI sets neither.
 - A second object in a member that holds one is an error before it is created, not after.
-- The value of an ignored directive is not converted. System.Xaml rejects `x:ConnectionId="a"`.
 - `x:Arguments` works on dictionary types, where System.Xaml asks for a key of each argument.
 - Items stay in document order when a markup extension among them waits, and when two members give one
   collection that waits. System.Xaml fails or changes the order.

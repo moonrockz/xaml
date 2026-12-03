@@ -570,6 +570,82 @@ fn builtin_extensions() -> Array[XamlTypeDefinition] {
 }
 
 ///|
+/// The members of an `x:Property`.
+priv struct PropertyDefinitionState {
+  mut name : @nodes.XamlValue
+  mut type_value : @nodes.XamlValue
+  mut modifier : @nodes.XamlValue
+  attributes : Array[@nodes.XamlValue]
+}
+
+///|
+let property_definition_key : @nodes.ObjectKey[PropertyDefinitionState] = @nodes.ObjectKey::new()
+
+///|
+/// The text of `Type` names a type that need not be registered (System.Xaml `XamlTypeTypeConverter`).
+let property_type_converter : TypeConverter = {
+  ..type_value_converter,
+  from: (context, value) => {
+    guard value is String(text) && context is Some(context) else {
+      return type_value_converter.convert_from(context?, value)
+    }
+    if context.resolve_type is Some(resolve) && resolve(text) is Some(name) {
+      return type_value(name)
+    }
+    type_value(
+      @nodes.XamlTypeName::parse(text, prefix => {
+        context.resolve_prefix.bind(resolve => resolve(prefix))
+      }),
+    )
+  },
+}
+
+///|
+/// `x:Property` with the members of System.Windows.Markup `PropertyDefinition`.
+fn property_definition() -> XamlTypeDefinition {
+  let of = target => state_of(property_definition_key, target, "x:Property")
+  XamlTypeDefinition::new(
+    @nodes.xaml_language_namespace,
+    "Property",
+    base_type=member_definition_type,
+  )
+  .object_key(property_definition_key)
+  .add_member(
+    "Name",
+    value_type=string_type,
+    getter=target => of(target).name,
+    setter=(target, value) => of(target).name = value,
+  )
+  .add_member(
+    "Type",
+    value_type=type_value_type,
+    type_converter=property_type_converter,
+    getter=target => of(target).type_value,
+    setter=(target, value) => of(target).type_value = value,
+  )
+  .add_member(
+    "Modifier",
+    value_type=string_type,
+    default_value=Null,
+    getter=target => of(target).modifier,
+    setter=(target, value) => of(target).modifier = value,
+  )
+  .add_member("Attributes", value_type=object_list_type, getter=target => {
+    Object(object_list_key.wrap(object_list_type, of(target).attributes))
+  })
+  .add_constructor([], (_, _) => {
+    Object(
+      property_definition_key.wrap(property_definition_type, {
+        name: Null,
+        type_value: Null,
+        modifier: Null,
+        attributes: [],
+      }),
+    )
+  })
+}
+
+///|
 fn object_list_of(target : @nodes.XamlObject) -> Array[@nodes.XamlValue] raise {
   state_of(object_list_key, target, "ObjectList")
 }
@@ -608,9 +684,7 @@ fn builtin_types(
     XamlTypeDefinition::new(ns, "Member")
     .abstract_type()
     .add_member("Name", value_type=string_type),
-    XamlTypeDefinition::new(ns, "Property", base_type=member_definition_type)
-    .add_member("Type", value_type=type_value_type)
-    .add_member("Attributes", value_type=object_type),
+    property_definition(),
     XamlTypeDefinition::new(moonrockz_namespace, "TypeValue"),
     XamlTypeDefinition::new(moonrockz_namespace, "Array"),
     XamlTypeDefinition::new(moonrockz_namespace, "ObjectList")
@@ -671,7 +745,12 @@ fn builtin_directives() -> Array[XamlMember] {
   }
   [
     XamlMember::directive(ns, directive_arguments, item_type=object_type),
-    text(ns, "AsyncRecords"),
+    XamlMember::directive(
+      ns,
+      "AsyncRecords",
+      value_type=int32_type,
+      allowed_locations=attribute_only,
+    ),
     text(ns, "Class"),
     XamlMember::directive(
       ns,

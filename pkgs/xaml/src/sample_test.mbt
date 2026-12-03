@@ -148,8 +148,8 @@ let garden : String =
 
 ///|
 /// What System.Xaml does not have: the language namespace of 2009, `using:` namespaces, the directives of compiled
-/// bindings and a parse function. It also fails for arguments of a dictionary and for `x:ClassAttributes` with an object
-/// that is no attribute (differences 30 and 29). The host understands the namespace `urn:ui-v2`.
+/// bindings and a parse function. It also fails for arguments of a dictionary (difference 30) and for `x:ClassAttributes`
+/// with an object that is no attribute, which MoonBit does not have. The host understands the namespace `urn:ui-v2`.
 let extras : String =
   #|<g:HomePage xmlns="urn:ui"
   #|      xmlns:g="using:Garden"

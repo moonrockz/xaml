@@ -63,7 +63,7 @@ fn XamlObjectWriter::fits(
 
 ///|
 /// Set the member `definition` of `object`, which starts at `member_site`, to `value`, which the node of
-/// `site` gives.
+/// `site` gives. A directive takes any value, and a collection directive those of its item type. Nothing uses them.
 fn XamlObjectWriter::set_member(
   self : XamlObjectWriter,
   object : ObjectFrame,
@@ -73,6 +73,13 @@ fn XamlObjectWriter::set_member(
   site : Site,
 ) -> Unit raise @nodes.XamlWriteError {
   let name = member_text(definition.member_name())
+  if definition.is_directive() {
+    if definition.item_type is Some(item_type) &&
+      !self.types.context.accepts(item_type, value) {
+      raise site.error("\{name} takes a \{item_type}, not \{value_text(value)}")
+    }
+    return
+  }
   let (instance, own) = object.member_of(definition, member_site)
   guard own.setter() is Some(set) else {
     raise member_site.error("\{name} of \{object.type_.name} has no setter")

@@ -226,7 +226,8 @@ fn values_of(values : Array[MemberValue]) -> Array[@nodes.XamlValue] {
 ///|
 /// What a member does with its values.
 priv enum MemberRole {
-  /// Sets a property or an attached property.
+  /// Sets a property or an attached property. A directive that has no use here is one too, and its value is dropped
+  /// in the end (System.Xaml `ClrObjectRuntime.SetValue`).
   Property(@schema.XamlMember)
   /// Gives its nodes, with the span of each, to the adder of an event.
   Event(@schema.XamlMember, Array[(@nodes.XamlNode, @nodes.SourceSpan?)])
@@ -243,8 +244,6 @@ priv enum MemberRole {
   Base
   /// Names the type of the root. An object in it is skipped, because it is no string.
   Class
-  /// Nothing: its content is skipped, without creating objects.
-  Ignored
 }
 
 ///|
@@ -259,7 +258,7 @@ fn member_role(definition : @schema.XamlMember) -> MemberRole {
     return if definition.member_name() == base_directive {
       Base
     } else {
-      Ignored
+      Property(definition)
     }
   }
   match name {
@@ -271,7 +270,7 @@ fn member_role(definition : @schema.XamlMember) -> MemberRole {
     "_Initialization" => Initialization
     "Name" => Name
     "Class" => Class
-    _ => Ignored
+    _ => Property(definition)
   }
 }
 

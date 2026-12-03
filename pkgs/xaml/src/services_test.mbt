@@ -667,6 +667,28 @@ fn expect_not_reloaded(
 }
 
 ///|
+/// `x:Property` is for `x:Members`, and an object as others everywhere else.
+test "member definition saved and loaded again" {
+  let context = service_context()
+  let { root, .. } = @xaml.parse(
+    "<Button xmlns=\"urn:ui\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"><Button.Tag><x:Property Name=\"Owner\" Type=\"x:String\"/></Button.Tag></Button>",
+    context,
+  )
+  let text = @xaml.save(root, context)
+  inspect(
+    text,
+    content=(
+      #|<Button xmlns="urn:ui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+      #|  <Button.Tag>
+      #|    <x:Property Name="Owner" Type="x:String"/>
+      #|  </Button.Tag>
+      #|</Button>
+    ),
+  )
+  assert_eq(@xaml.save(@xaml.parse(text, context).root, context), text)
+}
+
+///|
 test "object that its own arguments need" {
   let wrapper = immutable_type("Wrapper", [("Value", @schema.object_type)])
   let context = service_context(more=[wrapper])

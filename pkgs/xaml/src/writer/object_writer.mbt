@@ -199,7 +199,6 @@ fn XamlObjectWriter::add(
         match target.role {
           Event(_, nodes) => nodes.push((node, site.span))
           Items => self.add_item(object, None, value, site)
-          Ignored => ()
           _ => {
             let entry = self.node_value(object, target, value, site)
             self.check_is_complete(object, target, entry.value, site)
@@ -315,7 +314,7 @@ fn XamlObjectWriter::skips_object(
   site : Site,
 ) -> Bool {
   match target.role {
-    Ignored | Class => ()
+    Class => ()
     Event(_, nodes) => nodes.push((site.node, site.span))
     _ => return false
   }
@@ -371,8 +370,12 @@ fn XamlObjectWriter::start_member(
     },
     values: [],
   }
-  if object.late is Some(fixup) && !(role is (Name | Key | Base | Ignored)) {
-    raise opened.incomplete(object, fixup.names[:], site)
+  if object.late is Some(fixup) {
+    match role {
+      Name | Key | Base => ()
+      Property(definition) if definition.is_directive() => ()
+      _ => raise opened.incomplete(object, fixup.names[:], site)
+    }
   }
   object.open_member = Some(opened)
 }
@@ -385,7 +388,9 @@ fn XamlObjectWriter::end_member(
 ) -> Unit raise @nodes.XamlWriteError {
   match target.role {
     Property(definition) =>
-      if target.values is [{ value, site, is_raw, }] {
+      // Only a directive can have several.
+      for entry in target.values {
+        let { value, site, is_raw, } = entry
         let converted = if is_raw {
           self.convert(object, definition, value, site)
         } else {
@@ -447,7 +452,6 @@ fn XamlObjectWriter::end_member(
         self.set_base_uri(object, target, value)
       }
     Class => self.check_class(object, target)
-    Ignored => ()
   }
 }
 

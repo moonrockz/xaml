@@ -34,21 +34,150 @@ test "compile-time directives" {
   for
     directive in [
       "x:FieldModifier=\"public\"", "x:Subclass=\"A.B\"", "x:Shared=\"False\"", "x:SynchronousMode=\"Async\"",
-      "x:AsyncRecords=\"5\"", "x:ConnectionId=\"3\"", "x:ConnectionId=\"none\"",
+      "x:AsyncRecords=\"5\"", "x:ConnectionId=\"3\"", "x:ConnectionId=\" 0x10 \"",
       "x:Uid=\"u\"", "xml:lang=\"de\"", "xml:space=\"preserve\"",
     ] {
     trace.clear()
     ignore(load(context, "<Page \{directive} Title=\"Home\"/>"))
     assert_eq(trace, ["new Page", "Page.Title = \"Home\""])
   }
-  trace.clear()
-  // The content of these directives is not constructed.
+}
+
+///|
+test "invalid values of ignored directives" {
+  let trace = []
+  let context = directive_context(trace)
+  for
+    entry in [
+      ("ConnectionId", "none"),
+      ("ConnectionId", ""),
+      ("ConnectionId", "2147483648"),
+      ("AsyncRecords", "ten"),
+      ("CompileBindings", "maybe"),
+    ] {
+    let (name, value) = entry
+    trace.clear()
+    expect_load_error(
+      context,
+      "<Page x:\{name}=\"\{value}\" Title=\"Home\"/>",
+      [name, "\"\{value}\""],
+      value,
+    )
+    assert_eq(trace, ["new Page"])
+  }
+}
+
+///|
+/// A directive of a program has the conversion of its type.
+test "custom directives" {
+  let trace = []
+  let builder = @schema.SchemaContextBuilder::new()
+    .add_directive("urn:local", "Count", value_type=@schema.int32_type)
+    .add_directive("urn:local", "Note")
+    .add_directive("urn:local", "Counts", item_type=@schema.int32_type)
+    .add_type(recorded_type(trace, ui("Page")))
+  let context = builder.build()
   ignore(
     load(
-      context, "<Page><x:Members><x:Property Name=\"Extra\" Type=\"x:String\"/></x:Members><x:ClassAttributes><Label/></x:ClassAttributes></Page>",
+      context, "<Page local:Count=\"3\" local:Note=\"any\"><local:Counts><x:Int32>1</x:Int32><x:Int32>2</x:Int32></local:Counts></Page>",
     ),
   )
   assert_eq(trace, ["new Page"])
+  expect_load_error(
+    context,
+    "<Page local:Count=\"some\"/>",
+    ["Count", "\"some\""],
+    "some",
+  )
+  expect_load_error(
+    context,
+    "<Page><local:Counts><Page/></local:Counts></Page>",
+    ["Counts", "{\{language}}Int32", "Page"],
+    "<Page/>",
+  )
+}
+
+///|
+/// The objects and markup extensions in a directive that nothing uses are created and evaluated as in a member.
+test "objects in ignored directives" {
+  let trace = []
+  let context = directive_context(trace)
+  let load = (text : String) => {
+    trace.clear()
+    ignore(load(context, text))
+    trace.copy()
+  }
+  for
+    value in [
+      "{x:Null}", "{x:Static local:Numbers.Eight}", "{}{x:Static local:Numbers.Nine}",
+    ] {
+    assert_eq(load("<Page x:FieldModifier=\"\{value}\"/>"), ["new Page"])
+  }
+  expect_load_error(
+    context,
+    "<Page x:FieldModifier=\"{x:Static local:Numbers.Nine}\"/>",
+    ["Nine"],
+    "{x:Static",
+  )
+  assert_eq(
+    load(
+      "<Page><x:Code><Label Text=\"a\"/></x:Code><Page.Title>Home</Page.Title></Page>",
+    ),
+    ["new Page", "new Label", "Label.Text = \"a\"", "Page.Title = \"Home\""],
+  )
+  // Only text is converted.
+  assert_eq(load("<Page><x:ConnectionId><Label/></x:ConnectionId></Page>"), [
+    "new Page", "new Label",
+  ])
+  assert_eq(
+    load(
+      "<Page><x:ClassAttributes><Label/><x:Null/><x:Int32>1</x:Int32></x:ClassAttributes></Page>",
+    ),
+    ["new Page", "new Label"],
+  )
+  expect_load_error(
+    context,
+    "<Page><x:Code><Slider/></x:Code></Page>",
+    ["unknown type", "Slider"],
+    "<Slider/>",
+  )
+}
+
+///|
+test "members of a class" {
+  let trace = []
+  let context = directive_context(trace)
+  ignore(
+    load(
+      context, "<Page><x:Members><x:Property Name=\"Extra\" Type=\"x:String\"/><x:Null/><x:Property Type=\"local:Unknown(Page)\" Modifier=\"public\"/></x:Members></Page>",
+    ),
+  )
+  assert_eq(trace, ["new Page"])
+  for
+    entry in [
+      ("<Label/>", "<Label/>"),
+      ("text", "text"),
+      ("<x:Int32>1</x:Int32>", "<x:Int32>"),
+    ] {
+    expect_load_error(
+      context,
+      "<Page><x:Members>\{entry.0}</x:Members></Page>",
+      ["}Members takes a ", "{\{language}}Member"],
+      entry.1,
+    )
+  }
+  expect_load_error(
+    context,
+    "<Page><x:Members><x:Member Name=\"a\"/></x:Members></Page>",
+    ["Member", "abstract"],
+    "<x:Member Name=\"a\"/>",
+  )
+  expect_load_error(
+    context,
+    "<Page><x:Members><x:Property Type=\"z:Text\"/></x:Members></Page>",
+    ["Type", "z:Text"],
+    "z:Text",
+  )
 }
 
 ///|
