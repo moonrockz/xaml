@@ -311,13 +311,17 @@ reflection. There are two kinds, both with `registry?`:
   `host()` itself, as any code of the control does, so the path package knows nothing of host types and
   needs no views between them.
 
-The members of both are the same:
+`register_value_type(key, inner?)` and `register_object_type(owner)` return a `PathType[T]`, where `T` is the
+`DependencyObject` for an owner type, and `add_property` and `add_indexer` add the members. Two calls for one
+type give the same table, so that two packages can add members to it, and a second inner value fails. The members of
+both are the same:
 
 - plain properties: name, value key, getter `(T) -> V raise`, optional setter `(T, V) -> Unit raise`,
   optional change source;
-- at most one default indexer (P19): the same, where getter and setter also take the arguments. Each
-  parameter has a value key and a conversion from text. An argument with a type fits when its converted value
-  has the key of the parameter.
+- at most one default indexer (P19): the same, where getter and setter also take the arguments as a `P`, whose
+  `Parameters[P]` is one parameter (`int_parameter`, `string_parameter` or `Parameters::new`) or several
+  of them, joined as pairs with `then`. Each parameter has a value key and a conversion from text. An argument
+  with a type fits when its converted value has the key of the parameter.
 
 A change source is `(T, () -> Unit raise) -> (() -> Unit)`: it calls the callback when the member
 may have changed and returns a function that unsubscribes. Neither function calls the callback itself.
@@ -353,17 +357,18 @@ registration function for optional values of a registered key, so `Child : Panel
 
 ### P11. `get` never raises (Call)
 
-`get(path, source) -> PathResult`, where `PathResult` is `Value(AnyValue)` or
-`Failure(segment index, segment range, reason)`. WPF traces a binding path error and uses the
+`path.get(source) -> PathResult`, where `PathResult` is `Value(AnyValue)` or `Failure(PathFailure)`, with
+the index and the range of the segment, a `FailureReason` and a message. `PathResult::read(key)` gives the
+value as a `T?`. WPF traces a binding path error and uses the
 fallback value, Avalonia reports a binding error notification and MAUI ignores the binding; none
-throws to the caller. A getter that raises becomes a failure with that error's message.
+throws to the caller. A getter that raises becomes a failure with that error and its message.
 
 ### P12. `set` writes the last segment (Call)
 
-`set(path, source, value : AnyValue)` evaluates up to the last segment, then writes a dependency property
+`path.set(source, value : AnyValue)` evaluates up to the last segment, then writes a dependency property
 with `set_value` through its `PropertyInfo` (WPF's `PropertyPathWorker.SetValue` calls
-`DependencyObject.SetValue`), or a plain property or the indexer with its setter. It raises `PathSetError`
-naming the segment when that segment is not reached or not resolved, when a plain property or indexer has no
+`DependencyObject.SetValue`), or a plain property or the indexer with its setter. It raises `PathSetError`,
+which is `SourcePath` for the path without segments and else `CannotSet` with the `PathFailure`, when that segment is not reached or not resolved, when a plain property or indexer has no
 setter, when the value has another key than the member, or when the indexer's arguments do not fit. Nothing
 is changed then.
 

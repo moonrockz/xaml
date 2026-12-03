@@ -43,6 +43,11 @@ test "a name in parentheses is the text between them" {
 ///|
 test "members of owner types" {
   let ui = Ui::new()
+  let shape = @path.register_object_type(
+    ui.owner("Shape"),
+    registry=ui.registry,
+  )
+  shape.add_property("Label", @dependency.string_key, get=_ => "s")
   for
     case in [
       ("(Grid.Row)", "<Grid.Row>"),
@@ -51,11 +56,29 @@ test "members of owner types" {
       (
         "Background.(SolidColorBrush.Color)", "\"Background\" <SolidColorBrush.Color>",
       ),
+      ("(Shape.Label)", "<Shape.Label registered>"),
+      ("(Ellipse.Label)", "<Shape.Label registered>"),
       ("(Control.FontSize)", "<TextElement.FontSize>"),
       ("(Button.FontSize)", "<TextElement.FontSize>"),
     ] {
     assert_eq(ui.read(case.0), case.1)
   }
+  assert_eq(ui.parse("(Ellipse.Label)"), ui.parse("(Shape.Label)"))
+  assert_true(ui.parse("(Shape.Label)") != ui.parse("Label"))
+}
+
+///|
+test "a dependency property comes before a registered property, and a nearer type before its base" {
+  let ui = Ui::new()
+  for name in ["Shape", "Ellipse"] {
+    let type_ = @path.register_object_type(ui.owner(name), registry=ui.registry)
+    type_.add_property("Label", @dependency.string_key, get=_ => name)
+    type_.add_property("Size", @dependency.string_key, get=_ => name)
+  }
+  ignore(ui.int("Size", "Shape", 0))
+  assert_eq(ui.read("(Ellipse.Label)"), "<Ellipse.Label registered>")
+  assert_eq(ui.read("(Shape.Label)"), "<Shape.Label registered>")
+  assert_eq(ui.read("(Ellipse.Size)"), "<Shape.Size>")
 }
 
 ///|

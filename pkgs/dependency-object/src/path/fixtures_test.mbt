@@ -118,6 +118,7 @@ fn describe(path : @path.PropertyPath) -> String {
     match segment {
       Property(name) => @debug.to_string(name)
       Qualified(Dependency(property), ..) => "<\{property}>"
+      Qualified(Registered(owner, name), ..) => "<\{owner}.\{name} registered>"
       Indexer(arguments) =>
         "[\{arguments.iter().map(describe_argument).collect().join(", ")}]"
     }
@@ -156,4 +157,16 @@ fn Ui::read(self : Ui, text : String) -> String raise {
     error => raise error
   }
   describe(path)
+}
+
+///|
+/// The text of the error with which `f` fails.
+fn[T] failure(f : () -> T raise) -> String raise {
+  try f() catch {
+    @dependency.DependencyError::_ as error => error.to_string()
+    @path.PathSetError::_ as error => error.to_string()
+    error => raise error
+  } noraise {
+    _ => fail("expected an error")
+  }
 }

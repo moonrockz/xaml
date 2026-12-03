@@ -373,6 +373,10 @@ duplicate name or second indexer SHALL fail.
 - **WHEN** `Point` registers the plain property `X` twice
 - **THEN** the second registration fails with an error that names `Point.X`
 
+#### Scenario: Members added later
+- **WHEN** `Point` is registered twice, with the plain property `X` and then with `Y`
+- **THEN** a `Point` has both properties for paths
+
 #### Scenario: Second indexer
 - **WHEN** `Row` registers a second indexer
 - **THEN** the registration fails with an error that names `Row`, because a type has one default indexer

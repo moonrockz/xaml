@@ -7,7 +7,17 @@ import {
 }
 
 // Values
+pub let int_parameter : Parameters[Int32]
+
 pub fn parse(String, resolver? : PathResolver, registry? : @dependency-object.PropertyRegistry) -> PropertyPath raise PathParseError
+
+pub fn register_object_type(@dependency-object.OwnerType, registry? : @dependency-object.PropertyRegistry) -> PathType[@dependency-object.DependencyObject] raise @dependency-object.DependencyError
+
+pub fn[T] register_optional(@dependency-object.ValueKey[T?], @dependency-object.ValueKey[T], registry? : @dependency-object.PropertyRegistry) -> Unit raise @dependency-object.DependencyError
+
+pub fn[T] register_value_type(@dependency-object.ValueKey[T], inner? : (T) -> @dependency-object.AnyValue?, registry? : @dependency-object.PropertyRegistry) -> PathType[T] raise @dependency-object.DependencyError
+
+pub let string_parameter : Parameters[String]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -21,11 +31,34 @@ pub(all) suberror PathResolveError {
   UnknownType
 }
 
+pub(all) suberror PathSetError {
+  SourcePath
+  CannotSet(PathFailure)
+}
+pub impl Show for PathSetError
+
 // Types and methods
 pub struct ArgumentType {
   // private fields
 }
 pub fn ArgumentType::new(String, (String) -> @dependency-object.AnyValue raise) -> Self
+
+pub(all) enum FailureReason {
+  UnknownMember
+  CannotStepInto
+  NullValue
+  RegistryMismatch
+  InvalidArgument
+  ReadOnly
+  InvalidValue
+  Raised(Error)
+}
+
+pub struct Parameters[P] {
+  // private fields
+}
+pub fn[P] Parameters::new(@dependency-object.ValueKey[P], (String) -> P raise) -> Self[P]
+pub fn[P, Q] Parameters::then(Self[P], Self[Q]) -> Self[(P, Q)]
 
 pub enum PathArgument {
   Text(String)
@@ -49,9 +82,19 @@ pub(all) enum PathErrorCode {
   ArgumentConversion
 }
 
+pub struct PathFailure {
+  segment : Int32
+  start : Int32
+  end : Int32
+  reason : FailureReason
+  message : String
+}
+pub impl Show for PathFailure
+
 #derive(Eq)
 pub enum PathMember {
   Dependency(@dependency-object.PropertyInfo)
+  Registered(@dependency-object.OwnerType, String)
 }
 pub fn PathMember::name(Self) -> String
 pub fn PathMember::owner_type(Self) -> @dependency-object.OwnerType
@@ -66,6 +109,12 @@ pub struct PathResolver {
 }
 pub fn PathResolver::new(owner? : (String?, String) -> @dependency-object.OwnerType raise PathResolveError, argument_type? : (String?, String) -> ArgumentType? raise PathResolveError) -> Self
 
+pub(all) enum PathResult {
+  Value(@dependency-object.AnyValue)
+  Failure(PathFailure)
+}
+pub fn[T] PathResult::read(Self, @dependency-object.ValueKey[T]) -> T?
+
 pub enum PathSegment {
   Property(String)
   Qualified(PathMember, written~ : String)
@@ -73,13 +122,21 @@ pub enum PathSegment {
 }
 pub impl Eq for PathSegment
 
+pub struct PathType[T] {
+  // private fields
+}
+pub fn[T, P, V] PathType::add_indexer(Self[T], Parameters[P], @dependency-object.ValueKey[V], get~ : (T, P) -> V raise, set? : (T, P, V) -> Unit raise) -> Unit raise @dependency-object.DependencyError
+pub fn[T, V] PathType::add_property(Self[T], String, @dependency-object.ValueKey[V], get~ : (T) -> V raise, set? : (T, V) -> Unit raise) -> Unit raise @dependency-object.DependencyError
+
 pub struct PropertyPath {
   // private fields
 }
+pub fn PropertyPath::get(Self, @dependency-object.AnyValue) -> PathResult
 pub fn PropertyPath::print(Self) -> String
 pub fn PropertyPath::print_with(Self, PathNamer) -> String raise
 pub fn PropertyPath::registry_id(Self) -> @dependency-object.RegistryId
 pub fn PropertyPath::segments(Self) -> ReadOnlyArray[PathSegment]
+pub fn PropertyPath::set(Self, @dependency-object.AnyValue, @dependency-object.AnyValue) -> Unit raise
 pub impl Eq for PropertyPath
 pub impl Show for PropertyPath
 pub impl @debug.Debug for PropertyPath

@@ -37,3 +37,49 @@ test "100,000 brackets in an argument" {
   assert_eq(found, "a[\{brackets}]")
   assert_eq(@path.parse(path.print()), path)
 }
+
+///|
+/// `many` objects, each of which is the `Child` of the one before it.
+priv struct Chain {
+  objects : Array[@dependency.DependencyObject]
+  width : @dependency.DependencyProperty[Int32]
+  path : @path.PropertyPath
+}
+
+///|
+fn Chain::new() -> Chain raise {
+  let registry = @dependency.PropertyRegistry::new()
+  let owner = @dependency.register_owner_type("Panel", registry~)
+  let child = @dependency.register(
+    "Child",
+    owner,
+    child_key,
+    default_value=None,
+    registry~,
+  )
+  let width = @dependency.register(
+    "Width",
+    owner,
+    @dependency.int_key,
+    default_value=1,
+    registry~,
+  )
+  @path.register_optional(child_key, @dependency.object_key, registry~)
+  let objects = Array::makei(many, _ => {
+    @dependency.DependencyObject::new(owner, registry~)
+  })
+  for i in 1..<many {
+    objects[i - 1].set_value(child, Some(objects[i]))
+  }
+  let path = @path.parse("Child.".repeat(many - 1) + "Width", registry~)
+  { objects, width, path, }
+}
+
+///|
+test "get and set through 100,000 objects" {
+  let chain = Chain::new()
+  let source = @dependency.object_key.wrap(chain.objects[0])
+  chain.path.set(source, number(5))
+  assert_eq(chain.objects[many - 1].get_value(chain.width), 5)
+  assert_eq(chain.path.get(source).read(@dependency.int_key), Some(5))
+}

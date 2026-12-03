@@ -5,7 +5,10 @@
 /// differently.
 pub struct PropertyPath {
   priv registry : @dependency.PropertyRegistry
+  priv types : TypeTable
   priv segments : ReadOnlyArray[PathSegment]
+  /// Where each segment is in the text that was parsed.
+  priv ranges : ReadOnlyArray[(Int32, Int32)]
 }
 
 ///|
@@ -24,6 +27,8 @@ pub enum PathSegment {
 #derive(Eq)
 pub enum PathMember {
   Dependency(@dependency.PropertyInfo)
+  /// A property that `register_object_type` gave to the type.
+  Registered(@dependency.OwnerType, String)
 }
 
 ///|
@@ -31,6 +36,7 @@ pub enum PathMember {
 pub fn PathMember::owner_type(self : PathMember) -> @dependency.OwnerType {
   match self {
     Dependency(property) => property.owner_type()
+    Registered(owner, _) => owner
   }
 }
 
@@ -38,6 +44,7 @@ pub fn PathMember::owner_type(self : PathMember) -> @dependency.OwnerType {
 pub fn PathMember::name(self : PathMember) -> String {
   match self {
     Dependency(property) => property.name()
+    Registered(_, name) => name
   }
 }
 

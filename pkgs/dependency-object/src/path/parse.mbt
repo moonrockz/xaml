@@ -13,8 +13,9 @@ pub fn parse(
   resolver~ : PathResolver = PathResolver::new(),
   registry~ : @dependency.PropertyRegistry = @dependency.PropertyRegistry::default(),
 ) -> PropertyPath raise PathParseError {
-  let parser = { text, resolver, registry, }
+  let parser = { text, resolver, registry, types: type_table(registry), }
   let segments = []
+  let ranges = []
   let mut at = skip_space(text, 0)
   // A dot before the first segment means nothing.
   if text.get(at) is Some('.') {
@@ -23,6 +24,7 @@ pub fn parse(
   while at < text.length() {
     let (segment, end) = parser.segment(at)
     segments.push(segment)
+    ranges.push((at, end))
     at = skip_space(text, end)
     match text.get(at) {
       Some('.') => {
@@ -36,7 +38,12 @@ pub fn parse(
       Some(_) => raise unexpected(text, at)
     }
   }
-  { registry, segments: ReadOnlyArray::from_array(segments), }
+  {
+    registry,
+    types: parser.types,
+    segments: ReadOnlyArray::from_array(segments),
+    ranges: ReadOnlyArray::from_array(ranges),
+  }
 }
 
 ///|
@@ -44,6 +51,7 @@ priv struct Parser {
   text : String
   resolver : PathResolver
   registry : @dependency.PropertyRegistry
+  types : TypeTable
 }
 
 ///|
@@ -156,12 +164,16 @@ fn Parser::qualified(
   let found = match property {
     Some(property) => Dependency(property)
     None =>
-      raise PathParseError(
-        code=UnknownProperty,
-        message="there is no property `\{written}.\{name}`",
-        start~,
-        end~,
-      )
+      match self.types.find(owner, Some(name)) {
+        Some((owner, _)) => Registered(owner, name)
+        None =>
+          raise PathParseError(
+            code=UnknownProperty,
+            message="there is no property `\{written}.\{name}`",
+            start~,
+            end~,
+          )
+      }
   }
   Qualified(found, written~)
 }
