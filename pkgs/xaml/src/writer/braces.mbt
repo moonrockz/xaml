@@ -14,11 +14,7 @@ fn Writing::check_braces(self : Writing) -> Unit {
     self.braces[id] = self.braces_form(object)
     if self.braces[id] != NoBraces {
       self.keeps_nodes[id] = !object.members.iter().any(is_positional) &&
-        (try
-          self
-          .trial(id, object.type_, false, object.members.length(), _ => true)
-          .place()
-        catch {
+        (try self.trial(id, object.type_, false, _ => false).place() catch {
           _ => false
         } noraise {
           _ => true

@@ -100,6 +100,14 @@ writer SHALL then use element form where it can.
 - **WHEN** the reader's stream of `<x:String x:Uid="a">b</x:String>`, which holds `x:_Initialization` and then `x:Uid`, is written
 - **THEN** the output is `<x:String x:Uid="a">b</x:String>`, because `x:Uid` is allowed only as an attribute
 
+#### Scenario: Key element before construction arguments and an attribute-only directive
+- **WHEN** start object `Button` holds `x:Key` with a `Label` object that has a declaration of its own, then `x:Arguments` without values and then `x:Uid` with `"u"`
+- **THEN** the writer returns an error that names `x:Key` and no document, because with the attribute `x:Uid` the reader gives the element of the key after `x:Arguments`
+
+#### Scenario: Member that only an attribute can name
+- **WHEN** start object `Pair`, one of whose type arguments is unknown, holds `x:_UnknownContent` with `"a"` and then its member `First` with `"b"`
+- **THEN** the writer returns an error that names `First` and no document, because only a directive can move before the content
+
 #### Scenario: Object in an attribute-only directive
 - **WHEN** start object `Button` holds `x:Uid` with a `Panel` object that holds a get object in `Children`
 - **THEN** the writer returns an error that names `x:Uid` and no document, because braces cannot hold a get object
@@ -129,6 +137,10 @@ writer SHALL then use element form where it can.
 The writer SHALL write a member without values as an empty property element or directive element. An
 implicit directive without values SHALL be an error, as in `XamlXmlWriter`. A get object without items
 SHALL write nothing for a content member and an empty property element for another one.
+
+#### Scenario: Get object with another member
+- **WHEN** start object `Panel` holds a get object in its content member `Children` that has the member `Count` and no items
+- **THEN** the writer in the mode `RoundTrip` returns an error that names `Count` and no document
 
 #### Scenario: Empty arguments
 - **WHEN** start object `Button` holds `x:Arguments` without values

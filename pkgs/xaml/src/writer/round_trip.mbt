@@ -88,6 +88,8 @@ priv struct Trial {
   order : Array[Int32]
   /// Whether each member of `order` can be an attribute.
   attributable : Array[Bool]
+  /// Whether the element also gets attributes that are not in `order`.
+  has_others : Bool
   /// Whether an object that is only read back in braces can be an element with other nodes.
   accepts_changes : Bool
   /// Whether white space is preserved around the element.
@@ -107,27 +109,22 @@ fn Writing::round_trip_layout(
   outer_space : Bool,
 ) -> Layout raise Unwritable {
   let object = self.document.objects[id]
-  self
-  .trial(id, element, outer_space, object.members.length(), _ => true)
-  .place() catch {
+  self.trial(id, element, outer_space, _ => false).place() catch {
     _ => {
       // No form gives the same nodes. Directives that are only attributes can still move, and positional
       // parameters can be expanded.
       let floating = object.members.mapi((index, m) => {
-        let is_floating = self.member_spelling(element, object, m, Attribute)
-          is Some(_) &&
+        let is_floating = m.target.name
+          is (Directive(..) | UnknownDirective(..)) &&
+          self.member_spelling(element, object, m, Attribute) is Some(_) &&
           m.values is [Text(_, _)] &&
           self.tag_spelling(element, object, m) is None &&
           !is_implicit(m.target)
         (index, is_floating)
       })
-      let trial = self.trial(
-        id,
-        element,
-        outer_space,
-        object.members.length(),
-        index => !floating[index].1,
-      )
+      let trial = self.trial(id, element, outer_space, index => {
+        floating[index].1
+      })
       let trial = { ..trial, accepts_changes: true, tags_content: false, }
       let layout = trial.place() catch { misfit => raise misfit.unwritable() }
       layout.attributes.append(
@@ -139,16 +136,31 @@ fn Writing::round_trip_layout(
 }
 
 ///|
+/// The members of the object `id` without those that are `floating`, which are attributes anyway.
 fn Writing::trial(
   self : Writing,
   id : Int32,
   element : @syntax.NamedType,
   outer_space : Bool,
-  count : Int32,
-  places : (Int32) -> Bool,
+  floating : (Int32) -> Bool,
 ) -> Trial {
   let object = self.document.objects[id]
-  let order = Array::makei(count, index => index).filter(places)
+  let mut has_others = false
+  let order = []
+  for index, m in object.members {
+    if floating(index) {
+      has_others = true
+    } else if is_content_member(element, m) &&
+      self.document.items(m) is ([], Some(got)) &&
+      self.document.objects[got].members
+      .iter()
+      .all(m => m.target.name == @syntax.items_directive) {
+      // A get object without items is nothing in the content.
+      continue
+    } else {
+      order.push(index)
+    }
+  }
   {
     writing: self,
     id,
@@ -158,6 +170,7 @@ fn Writing::trial(
     attributable: order.map(index => {
       self.can_be_attribute(element, object, object.members[index])
     }),
+    has_others,
     accepts_changes: false,
     outer_space,
     own_space: own_space(object),
@@ -358,7 +371,7 @@ fn Trial::place(self : Trial) -> Layout raise Misfit {
         last = body_start
         attributes_end = body_start
       } else {
-        raise self.moved(first)
+        raise self.moved(first, "after")
       }
     }
     let layout = self.lay_out(body_start, first, last) catch {
@@ -392,10 +405,18 @@ fn Trial::place(self : Trial) -> Layout raise Misfit {
         continue
       }
     }
-    if layout.adds_space && first + 1 < body_start && is_key(self.at(first)) {
-      // The added attribute takes the key behind the construction directives after it.
-      guard first < directives_end else { raise self.moved(first) }
-      directives = first + 1
+    if (layout.adds_space || self.has_others) &&
+      first + 1 < body_start &&
+      is_key(self.at(first)) {
+      // An attribute that is not in the order takes the key behind the construction directives after it, unless one
+      // in an element comes before it.
+      if first < directives_end {
+        directives = first + 1
+      } else if first > directives {
+        directives_end = first - 1
+      } else {
+        raise self.moved(first, "after")
+      }
       continue
     }
     return layout
@@ -457,16 +478,17 @@ fn Trial::end_of_attributes(
       return end
     }
   }
-  raise self.moved(usual)
+  raise self.moved(usual, "before")
 }
 
 ///|
-fn Trial::moved(self : Trial, position : Int32) -> Misfit {
+/// The error for a member that the reader gives before those that come before it, or after those that come after it.
+fn Trial::moved(self : Trial, position : Int32, place : String) -> Misfit {
   let m = self.at(position)
   NeedsAttribute(
     position,
     node=m.start,
-    message="the reader would give \{m.target.label()} before the members that come before it",
+    message="the reader would give \{m.target.label()} \{place} the members that come \{place} it",
   )
 }
 
@@ -491,9 +513,11 @@ fn Trial::lay_out(
   attributes.append(
     Array::makei(last - body_start, offset => body_start + offset),
   )
-  // White space before the element of a key is no text. The reader puts the key behind a text after it when there is
-  // an attribute.
-  let has_space = positions is [first, second] &&
+  // White space before the element of a key is no text, but behind it, and the reader then puts the key behind the
+  // text when there is an attribute. It also puts the key behind that attribute, so only one that is not in the order
+  // can be there.
+  let has_space = last == body_start &&
+    positions is [first, second] &&
     is_key(self.at(second)) &&
     self.at(first).target.name == @syntax.initialization_directive &&
     self.at(first).values is [Text(text, _)] &&
@@ -624,10 +648,6 @@ fn Trial::forms(
   for position in positions {
     let m = self.at(position)
     let is_content = !self.tags_content && self.is_content(m)
-    if is_content && self.writing.document.items(m) is ([], Some(_)) {
-      // A get object without items is nothing in the content.
-      continue
-    }
     let has_tag = !is_implicit(m.target) &&
       !(is_content && self.opens_content(m, forced_constructor))
     if has_tag && m.target.name is Member(..) {

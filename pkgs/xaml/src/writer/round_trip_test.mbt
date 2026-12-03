@@ -124,6 +124,100 @@ test "members between texts" {
 }
 
 ///|
+/// The reader gives the element of `x:Key` after the attributes, unless a construction directive in an element comes
+/// before it.
+test "attributes and the element of a key" {
+  let point = local_type("Point")
+  // The declaration keeps the key out of braces.
+  let key = directive("Key", [[declare_ns("d", "urn:d"), ..label]])
+  let spaces = directive("_Initialization", [text("   ")])
+  let arguments = directive("Arguments", [])
+  let factory = directive("FactoryMethod", [text("f")])
+  let uid = directive("Uid", [text("u")])
+  let side = attached(ui("Dock"), "Side", [text("1")])
+  let expect_failure = (
+    members : Array[Array[@nodes.XamlNode]],
+    node : Int32,
+    name : String,
+  ) => {
+    expect_failure(
+      [..standard, ..object(point, members)],
+      standard.length() + node,
+      [name],
+    )
+  }
+  // White space is only text behind the key, which then needs an attribute, but not one after it.
+  expect_failure([spaces, key, side], 2, "white space")
+  expect_failure([spaces, key, side, uid], 2, "white space")
+  expect_written(
+    object(point, [spaces, key]),
+    "<local:Point xml:space=\"preserve\"><x:Key><Label xmlns:d=\"urn:d\"/></x:Key>   </local:Point>",
+  )
+  // The attribute `x:Uid` can move, but not the key.
+  expect_failure([key, arguments, uid], 1, "Key after the members")
+  expect_written(
+    object(point, [factory, key, arguments, uid]),
+    "<local:Point x:Uid=\"u\"><x:FactoryMethod>f</x:FactoryMethod><x:Key><Label xmlns:d=\"urn:d\"/></x:Key><x:Arguments/></local:Point>",
+  )
+  expect_written(
+    object(point, [factory, key, spaces]),
+    "<local:Point xml:space=\"preserve\"><x:FactoryMethod>f</x:FactoryMethod><x:Key><Label xmlns:d=\"urn:d\"/></x:Key>   </local:Point>",
+  )
+}
+
+///|
+test "members that the content leaves out" {
+  let panel = ui("Panel")
+  let empty = prop(panel, "Children", [got([])])
+  let name = prop(panel, "Name", [text("n")])
+  let factory = directive("FactoryMethod", [text("f")])
+  let output = written(object(panel, [name, empty, factory]))
+  inspect(
+    output,
+    content=(
+      #|<Panel><Panel.Name>n</Panel.Name><x:FactoryMethod>f</x:FactoryMethod></Panel>
+    ),
+  )
+  expect_same_nodes(
+    document(output),
+    [..standard, ..object(panel, [name, factory])],
+    fixture_context(),
+  )
+  // Only a get object without any member is nothing.
+  let count = prop(local_type("ElementList"), "Count", [text("1")])
+  expect_failure(
+    [
+      ..standard,
+      ..object(panel, [
+        prop(panel, "Children", [[GetObject, ..count, EndObject]]),
+      ]),
+    ],
+    standard.length() + 3,
+    ["a get object"],
+  )
+}
+
+///|
+test "only directives move" {
+  // An element `local:Pair.First` would be a member of another type.
+  let pair = local_type("Pair", type_arguments=[
+    local_type("Missing", type_arguments=[@schema.string_type]),
+    button,
+  ])
+  expect_failure(
+    [
+      ..standard,
+      ..object(pair, [
+        directive("_UnknownContent", [text("a")]),
+        prop(pair, "First", [text("b")]),
+      ]),
+    ],
+    standard.length() + 4,
+    ["Pair.First", "element"],
+  )
+}
+
+///|
 let deep : Int32 = 100000
 
 ///|

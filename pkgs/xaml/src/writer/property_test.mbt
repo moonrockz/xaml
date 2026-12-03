@@ -386,3 +386,139 @@ test "random documents keep their nodes" {
     assert_true(written > 500)
   }
 }
+
+///|
+/// A random element with attributes, a key in an element, construction directives and text that can be white space.
+fn random_keyed_element(state : Ref[UInt32]) -> String {
+  let name = pick(state, [
+    "local:Point", "local:Mixed", "local:Note", "local:Dot", "local:Table", "local:Gauge",
+    "local:Unknown", "Button", "Panel", "Paragraph", "x:String",
+  ])
+  let output = StringBuilder()
+  output.write_string("<\{name}")
+  for
+    attribute in [
+      "Dock.Side='1'", "Dock.Size='{Button Tag=a}'", "Name='n'", "Tag='{Label}'",
+      "X=' 1 '", "x:Uid='u'", "x:FactoryMethod='f'", "xml:lang='e'", "xml:space='preserve'",
+      "xml:space='default'",
+    ] {
+    if chance(state, 25) && !output.to_string().contains(attribute[:9]) {
+      output.write_string(" \{attribute}")
+    }
+  }
+  output.write_char('>')
+  let parts = []
+  for
+    choices in [
+      [
+        "<x:Key><Label xmlns:d='urn:d'/></x:Key>", "<x:Key><Label/></x:Key>", "<x:Key>a</x:Key>",
+      ],
+      ["<x:Arguments><x:String>a</x:String></x:Arguments>"],
+      ["<x:FactoryMethod>g</x:FactoryMethod>"],
+      ["<Dock.Size>2</Dock.Size>"],
+      ["<Grid.Row><Label/></Grid.Row>"],
+      ["<Button/>"],
+      ["   ", "a", " a "],
+    ] {
+    if chance(state, 45) {
+      parts.push(pick(state, choices))
+    }
+  }
+  shuffle(state, parts)
+  for part in parts {
+    output.write_string(part)
+  }
+  output.write_string("</\{name}>")
+  if chance(state, 30) {
+    "<local:Table>\{output}</local:Table>"
+  } else {
+    output.to_string()
+  }
+}
+
+///|
+fn[T] shuffle(state : Ref[UInt32], values : Array[T]) -> Unit {
+  for place in 0..<values.length() {
+    values.swap(place, place + next_random(state, values.length() - place))
+  }
+}
+
+///|
+/// `nodes` with the members of each object in a random order.
+fn with_shuffled_members(
+  state : Ref[UInt32],
+  nodes : Array[@nodes.XamlNode],
+) -> Array[@nodes.XamlNode] {
+  // The nodes before each open object, and the members of the object around it.
+  let open = []
+  let mut current : Array[@nodes.XamlNode] = []
+  let mut members : Array[Array[@nodes.XamlNode]] = []
+  for node in nodes {
+    current.push(node)
+    match node {
+      StartObject(_) | GetObject => {
+        open.push((current, members))
+        current = []
+        members = []
+      }
+      EndMember => {
+        members.push(current)
+        current = []
+      }
+      EndObject => {
+        guard open.pop() is Some((before, outer)) else { break }
+        shuffle(state, members)
+        current = [..before, ..members.flatten(), node]
+        members = outer
+      }
+      _ => ()
+    }
+  }
+  current
+}
+
+///|
+/// `nodes` for comparison without the directives that are only attributes, and those in a fixed order.
+fn without_movable(
+  nodes : Array[@nodes.XamlNode],
+  context : @schema.SchemaContext,
+) -> (Array[@nodes.XamlNode], Array[String]) {
+  let kept = []
+  let movable = []
+  let mut skipped = 0
+  for node in comparable(nodes, context) {
+    if node is StartMember(Directive(name="Uid" | "lang", ..)) {
+      skipped = 3
+    }
+    if skipped > 0 {
+      skipped -= 1
+      movable.push(node.describe())
+    } else {
+      kept.push(node)
+    }
+  }
+  movable.sort()
+  (kept, movable)
+}
+
+///|
+test "random member orders" {
+  let state = Ref(3U)
+  let context = random_context()
+  let mut written = 0
+  for _ in 0..<10000 {
+    let text = document(random_keyed_element(state))
+    let nodes = @nodes.read_all(@reader.XamlTextReader::new(text, context)) catch {
+      _ => continue
+    }
+    let nodes = with_shuffled_members(state, nodes)
+    // No form gives some of the orders.
+    let output = write_all(nodes, context~) catch { _ => continue }
+    written += 1
+    let found = read_text(output, context)
+    if without_movable(found, context) != without_movable(nodes, context) {
+      fail("other nodes in \{output}:\n\{show(found)}\nfor\n\{show(nodes)}")
+    }
+  }
+  assert_true(written > 2000)
+}

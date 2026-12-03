@@ -1647,7 +1647,9 @@ that `AGENTS.md` requires decides (difference 27):
   attribute is needed, because the reader accepts all of them. `XamlXmlWriter` expands positional
   parameters there, which needs a zero-parameter constructor.
 - The reader moves the element of an `x:Key` behind the attributes, unless the element of a construction
-  directive comes before it. The writer uses that for a key behind members that are attributes.
+  directive comes before it. The writer uses that for a key behind members that are attributes. A key before
+  them needs the form that keeps it there, also when the only attribute is `xml:space` that the writer adds or
+  a directive that can move, and the writer fails when there is none.
 - How the key of an object, its namespace declarations and an empty element tag are written can change
   what the content around the object is read as: an entry or a value, and white space or nothing. The
   content decides these three for the objects in it.
@@ -1661,7 +1663,8 @@ that `AGENTS.md` requires decides (difference 27):
   `XamlXmlWriter` fails for property elements and later items. Descendants keep their text in the preserved
   scope, because the writer adds no indentation there. An initialization text of white space goes behind the
   element of an `x:Key`, before which it would be dropped. With an attribute, which the writer adds if there is
-  none, the reader still gives the text first.
+  none, the reader still gives the text first. It gives the key after every attribute, so this is no form for a
+  member that comes after the key.
 - Curly arguments are quoted for registered brackets and a leading `{` as well (D13).
 - The writer fails for a spelling that names another member, for a get object that would be assigned, for
   an empty text value that cannot be an attribute and for a second text value in a row. `XamlXmlWriter`
