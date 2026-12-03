@@ -110,6 +110,17 @@ _Avoid_: Node, control
 The elements with their logical parents and logical children, which the controls that contain them set.
 _Avoid_: Visual tree, element hierarchy
 
+**Routed event**:
+An identity, registered once per owner type, for something that happens to an element and of which handlers on other elements
+hear too. It has a name, an owner type, a routing strategy and the type of its data.
+
+**Routing strategy**:
+On which elements the handlers of a routed event run, and in which order: from the element that raises it to the root (bubble), from
+the root to the element (tunnel), or only on the element (direct).
+
+**Attached event**:
+A routed event as a member of elements whose types have nothing to do with its owner type, such as `Button.Click` on a panel.
+
 **Route parent**:
 The next element on the route of an event to the root, which is the logical parent.
 

@@ -22,8 +22,8 @@ event's identity SHALL include that registry's identity. Its text form SHALL be 
 - **THEN** the event's name is `Click`, its strategy is bubble, its owner type is `ButtonBase` and its text form is `ButtonBase.Click`
 
 #### Scenario: Isolated registry
-- **WHEN** `Click` is registered on `ButtonBase` in a registry created by the caller
-- **THEN** looking up `Click` on `ButtonBase` in the default registry returns no event
+- **WHEN** `Click` is registered on `ButtonBase` in a registry created by the caller, and the default registry has a `ButtonBase` of its own
+- **THEN** looking up `Click` on the `ButtonBase` of the default registry returns no event, and looking it up on the first `ButtonBase` without its registry fails with an error that names `ButtonBase`
 
 ### Requirement: Registration failures
 

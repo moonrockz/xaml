@@ -1,0 +1,46 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/dependency-object/events"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/dependency-object",
+}
+
+// Values
+pub fn lookup_routed_event(@dependency-object.OwnerType, String, registry? : @dependency-object.PropertyRegistry) -> RoutedEventInfo? raise @dependency-object.DependencyError
+
+pub fn[A] register_routed_event(String, RoutingStrategy, @dependency-object.OwnerType, @dependency-object.ValueKey[A], registry? : @dependency-object.PropertyRegistry) -> RoutedEvent[A] raise @dependency-object.DependencyError
+
+// Errors
+
+// Types and methods
+pub struct RoutedEvent[A] {
+  // private fields
+}
+pub fn[A] RoutedEvent::add_owner(Self[A], @dependency-object.OwnerType, registry? : @dependency-object.PropertyRegistry) -> Self[A] raise @dependency-object.DependencyError
+pub fn[A] RoutedEvent::info(Self[A]) -> RoutedEventInfo
+
+pub struct RoutedEventInfo {
+  // private fields
+}
+pub fn RoutedEventInfo::args_key_id(Self) -> @dependency-object.ValueKeyId
+pub fn RoutedEventInfo::name(Self) -> String
+pub fn RoutedEventInfo::owner_type(Self) -> @dependency-object.OwnerType
+pub fn RoutedEventInfo::registry_id(Self) -> @dependency-object.RegistryId
+pub fn RoutedEventInfo::strategy(Self) -> RoutingStrategy
+pub fn[A] RoutedEventInfo::typed(Self, @dependency-object.ValueKey[A]) -> RoutedEvent[A] raise @dependency-object.DependencyError
+pub impl Eq for RoutedEventInfo
+pub impl Hash for RoutedEventInfo
+pub impl Show for RoutedEventInfo
+pub impl @debug.Debug for RoutedEventInfo
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum RoutingStrategy {
+  Bubble
+  Tunnel
+  Direct
+}
+
+// Type aliases
+
+// Traits

@@ -109,7 +109,7 @@ passed, as `EventManager.RegisterRoutedEvent` is process-wide.
   `EventManager.RegisterRoutedEvent` against the owner's list, which includes names added by
   `add_owner`). Routed event names and dependency property names are separate name spaces, as WPF
   keeps separate tables.
-- Lookup by owner and name searches base types, nearest first (WPF internal
+- `lookup_routed_event`, the lookup by owner and name, searches base types, nearest first (WPF internal
   `EventManager.GetRoutedEventFromName(name, ownerType, includeSupers: true)`), which is how
   `Button.Click` reaches `ButtonBase.ClickEvent`. On one owner it returns the earliest entry of that
   name.
@@ -120,10 +120,16 @@ passed, as `EventManager.RegisterRoutedEvent` is process-wide.
   `RoutedEvent[A]` with the same identity; another key fails with an error that names the event and
   both keys. WPF checks the handler type only when a delegate is added; here the check moves to
   recovering the typed event.
-- Identity accessors (Call, review item 3X3): `RoutedEventInfo` and `RoutedEvent[A]` publicly give
-  `name()`, `owner_type()`, `strategy()`, `registry_id() -> RegistryId` and `args_key_id() ->
-  ValueKeyId`. XAML wiring compares `registry_id()` with `DependencyObject::registry_id()` and looks
-  up the handler table by `args_key_id()` (D10); task 1.3 tests both accessors.
+- Identity accessors (Call, review item 3X3): `RoutedEventInfo` gives `name()`, `owner_type()`,
+  `strategy()`, `registry_id() -> RegistryId` and `args_key_id() -> ValueKeyId`, and `RoutedEvent[A]`
+  gives them through `info()`, as `DependencyProperty[T]` does. XAML wiring looks up the handler table by
+  `args_key_id()` (D10).
+- Names (Call): `register_routed_event(name, strategy, owner, args_key, registry?)` has the order of WPF
+  `EventManager.RegisterRoutedEvent`, and `lookup_routed_event(owner, name, registry?)` fails for an owner
+  type of another registry, as `lookup_property` does.
+- Errors (Call): the functions of this package fail with the `DependencyError` of the root package, which
+  has one more kind, `InvalidEvent`, and whose kinds other packages can make. The root package also
+  makes `PropertyRegistry::check_owner` public, which this package needs for its tables.
 - `add_owner` (WPF `RoutedEvent.AddOwner`) adds the event's identity to the owner's list and returns
   it. Its owner type does not change. As WPF `GlobalEventManager.AddOwner`, which tests only
   `Contains(routedEvent)`, repeating it changes nothing, and a different event with the same name may

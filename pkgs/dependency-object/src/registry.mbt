@@ -81,8 +81,8 @@ pub fn[T] PropertyRegistry::set_extension(
 }
 
 ///|
-/// Fail when `owner` is a type of another registry.
-fn PropertyRegistry::check_owner(
+/// Fail when `owner` is a type of another registry. Functions of other packages that get a registry and a type call it.
+pub fn PropertyRegistry::check_owner(
   self : PropertyRegistry,
   owner : OwnerType,
 ) -> Unit raise DependencyError {

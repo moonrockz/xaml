@@ -48,12 +48,13 @@ pub fn version() -> String
 
 // Errors
 #derive(@debug.Debug)
-pub suberror DependencyError {
+pub(all) suberror DependencyError {
   RegistryMismatch(String)
   InvalidRegistration(String)
   HostAlreadySet(String)
   InvalidValue(String)
   ReadOnly(String)
+  InvalidEvent(String)
   InvalidTreeEdit(String)
   TreeLoop(String)
   NestingLimit(String)
@@ -190,6 +191,7 @@ pub fn[T] PropertyMetadata::new(default_value? : T, changed? : (DependencyObject
 pub struct PropertyRegistry {
   // private fields
 }
+pub fn PropertyRegistry::check_owner(Self, OwnerType) -> Unit raise DependencyError
 pub fn PropertyRegistry::default() -> Self
 pub fn[T] PropertyRegistry::extension(Self, ValueKey[T]) -> T?
 pub fn PropertyRegistry::id(Self) -> RegistryId
