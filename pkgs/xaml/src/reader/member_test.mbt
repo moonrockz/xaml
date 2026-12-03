@@ -362,3 +362,40 @@ test "an event forces the constructor, an attached member does not" {
     ),
   )
 }
+
+///|
+/// The first `.` ends the owner, as in `XamlXmlReader` (checked with .NET 10).
+test "names with more than one dot" {
+  let text = "<Button A.B.=\"1\" Button.A.B=\"2\" A..B=\"3\"/>"
+  let writer = @nodes.NodeListWriter::new()
+  let reader = @reader.XamlTextReader::new(document(text), fixture_context())
+  @nodes.transfer(reader, writer)
+  guard writer.nodes() is Some(nodes) else { fail("no node list") }
+  let names = nodes
+    .iter()
+    .filter_map(node => {
+      if node is StartMember(name) {
+        Some(name)
+      } else {
+        None
+      }
+    })
+    .collect()
+  assert_eq(names, [
+    Attached(owner=ui_type("A"), name="B."),
+    Member(owner=ui_type("Button"), name="A.B"),
+    Attached(owner=ui_type("A"), name=".B"),
+  ])
+  assert_eq(
+    tree("<Button Tag=\"{local:Echo A.B.=1}\"><A.B.>2</A.B.></Button>"),
+    (
+      #|Button
+      #|  Button.Tag:
+      #|    local:Echo
+      #|      attached A.B.:
+      #|        "1"
+      #|  attached A.B.:
+      #|    "2"
+    ),
+  )
+}
