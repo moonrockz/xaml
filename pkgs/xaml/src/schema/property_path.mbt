@@ -20,9 +20,21 @@ pub fn property_path_type(
   name : String,
   registry~ : @dependency.PropertyRegistry = @dependency.PropertyRegistry::default(),
 ) -> XamlTypeDefinition {
-  let type_name = @nodes.XamlTypeName::new(namespace_uri, name)
+  let converter = type_name => path_converter(type_name, registry)
+  let definition = XamlTypeDefinition::new(namespace_uri, name)
+  { ..definition, type_converter: Some(converter), }.object_key(
+    property_path_key,
+  )
+}
+
+///|
+/// The converter of the paths of `registry`, whose values have the type `type_name`.
+fn path_converter(
+  type_name : @nodes.XamlTypeName,
+  registry : @dependency.PropertyRegistry,
+) -> TypeConverter {
   let registry_id = registry.id()
-  let converter = TypeConverter::from_text(
+  TypeConverter::from_text(
     (context, text) => {
       let path = @path.parse(text, resolver=path_resolver(context), registry~)
       Object(property_path_key.wrap(type_name, path))
@@ -39,9 +51,6 @@ pub fn property_path_type(
       }
       path.print_with(path_namer(context))
     },
-  )
-  XamlTypeDefinition::new(namespace_uri, name, type_converter=converter).object_key(
-    property_path_key,
   )
 }
 

@@ -233,7 +233,8 @@ pub struct XamlTypeDefinition {
   priv members : Array[MemberDefinition]
   priv statics : Array[StaticDefinition]
   priv constructors : Array[ConstructorDefinition]
-  priv type_converter : TypeConverter?
+  /// The converter for the identity of the type.
+  priv type_converter : ((@nodes.XamlTypeName) -> TypeConverter)?
   priv mut value_serializer : ValueSerializer?
   /// A value serializer of the exact type only, not inherited: the built-in ones.
   priv mut exact_serializer : ValueSerializer?
@@ -296,7 +297,7 @@ pub fn XamlTypeDefinition::new(
     members: [],
     statics: [],
     constructors: [],
-    type_converter,
+    type_converter: type_converter.map(converter => _ => converter),
     value_serializer: None,
     exact_serializer: None,
     parse_function: None,

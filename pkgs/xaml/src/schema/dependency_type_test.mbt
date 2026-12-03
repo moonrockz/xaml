@@ -376,6 +376,42 @@ test "several types for one owner type" {
 }
 
 ///|
+test "a type with a preferred namespace" {
+  let registry = @dependency.PropertyRegistry::new()
+  let owner = @dependency.register_owner_type("Widget", registry~)
+  let widget = @schema.XamlTypeDefinition::new("urn:old", "Widget")
+    .add_namespace("urn:new")
+    .dependency_objects(owner, create=() => {
+      @dependency.DependencyObject::new(owner, registry~)
+    })
+  let path_type = @schema.property_path_type("urn:old", "Path", registry~).add_namespace(
+    "urn:new",
+  )
+  // The definitions serve both contexts.
+  for uri in ["urn:old", "urn:new"] {
+    let context = @schema.SchemaContextBuilder::new()
+      .add_type(widget)
+      .add_type(path_type)
+      .add_preferred_prefix(uri, "p")
+      .build()
+    let name = @nodes.XamlTypeName::new(uri, "Widget")
+    assert_eq(context.xaml_type_for_owner(owner).map(t => t.name), Some(name))
+    let found = context.get_type(name).unwrap()
+    guard found.default_constructor().unwrap().invoke([], []) is Object(handle) else {
+      fail("no object")
+    }
+    assert_eq(handle.type_name(), name)
+    guard found.dependency_object(handle) is Some(object) else {
+      fail("no dependency object")
+    }
+    assert_eq(context.xaml_object(object), handle)
+    let path_name = @nodes.XamlTypeName::new(uri, "Path")
+    let path = convert_text(context, path_name, "Width")
+    assert_eq(@schema.value_type_name(path), Some(path_name))
+  }
+}
+
+///|
 test "a dependency object as a XAML object" {
   let registry = @dependency.PropertyRegistry::new()
   let button = @dependency.register_owner_type("Button", registry~)

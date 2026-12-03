@@ -802,7 +802,9 @@ pub fn SchemaContextBuilder::build(
         physical_equal(link.record, record) ||
         definition_key(link.record.identity) != definition_key(object_type)
       })
-      .filter_map(link => link.record.definition.type_converter)
+      .filter_map(link => {
+        link.record.definition.type_converter.map(f => f(link.record.identity))
+      })
       .head()
     let type_converter = match type_converter {
       Some(converter) => Some(converter)
@@ -1043,7 +1045,7 @@ pub fn SchemaContextBuilder::build(
     let declared_dependency_owner = owner_of(definition)
     if declared_dependency_owner is Some(owner) &&
       !dependency_types.owners.contains(owner) {
-      dependency_types.owners[owner] = definition.name
+      dependency_types.owners[owner] = name
     }
     if definition.dependency_owners.length() > 1 {
       conflicts.push(DuplicateDependencyOwner(name))
@@ -1716,7 +1718,7 @@ fn check_constructors(
     constructors.push({
       factory_method: c.factory_method,
       parameters: ReadOnlyArray::from_array(parameters),
-      invoke: c.invoke,
+      invoke: (c.invoke)(name),
       positional: c.positional,
     })
   }

@@ -55,12 +55,14 @@ pub fn XamlTypeDefinition::dependency_objects(
   create? : () -> @dependency.DependencyObject raise,
 ) -> XamlTypeDefinition {
   if create is Some(create) {
-    let name = self.name
-    ignore(
-      self.add_constructor([], (_, _) => {
-        Object(dependency_object_key.wrap(name, create()))
-      }),
-    )
+    self.constructors.push({
+      factory_method: None,
+      parameters: [],
+      invoke: name => {
+        (_, _) => Object(dependency_object_key.wrap(name, create()))
+      },
+      positional: true,
+    })
   }
   self
   .object_key(dependency_object_key)

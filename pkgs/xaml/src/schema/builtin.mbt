@@ -710,7 +710,7 @@ fn builtin_types(
     }
     let typed = {
       ..definition,
-      type_converter: Some(converter),
+      type_converter: Some(_ => converter),
       any_value_converter: any_values.get(definition.name.name),
     }
     if definition.name == string_type {

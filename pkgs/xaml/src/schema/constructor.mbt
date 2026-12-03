@@ -70,7 +70,8 @@ pub fn XamlConstructor::parameter_types(
 priv struct ConstructorDefinition {
   factory_method : String?
   parameters : Array[XamlParameter]
-  invoke : ConstructorFunction
+  /// The function for the identity of the type.
+  invoke : (@nodes.XamlTypeName) -> ConstructorFunction
   positional : Bool
 }
 
@@ -86,7 +87,7 @@ pub fn XamlTypeDefinition::add_constructor(
   self.constructors.push({
     factory_method: None,
     parameters: parameters.to_owned(),
-    invoke,
+    invoke: _ => invoke,
     positional: true,
   })
   self
@@ -105,7 +106,7 @@ pub fn XamlTypeDefinition::add_factory_method(
   self.constructors.push({
     factory_method: Some(name),
     parameters: parameters.to_owned(),
-    invoke,
+    invoke: _ => invoke,
     positional: false,
   })
   self
@@ -122,7 +123,7 @@ fn XamlTypeDefinition::add_non_positional_constructor(
   self.constructors.push({
     factory_method: None,
     parameters: parameters.to_owned(),
-    invoke,
+    invoke: _ => invoke,
     positional: false,
   })
   self
