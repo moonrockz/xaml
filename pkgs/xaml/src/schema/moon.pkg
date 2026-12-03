@@ -2,6 +2,7 @@
 // module that uses dependency objects. The others reach them through the registered functions.
 import {
   "moonrockz/dependency-object" @dependency,
+  "moonrockz/dependency-object/events",
   "moonrockz/xaml/nodes",
   "moonbitlang/core/string",
   "moonbitlang/core/bigint",
@@ -13,6 +14,8 @@ import {
 import {
   "moonrockz/xaml",
   "moonrockz/xaml/internal/fixtures",
+  "moonrockz/xaml/reader",
+  "moonrockz/xaml/writer",
 } for "test"
 
 // Derived trait methods are reached through the traits (`==`, `compare`), not as methods, so the

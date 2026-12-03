@@ -202,6 +202,7 @@ priv struct MemberDefinition {
   constructor_argument : String?
   event_adder : EventAdder?
   paired : Bool
+  routed_event : @events.RoutedEventInfo?
   dependency : DependencyMember?
 }
 
@@ -423,6 +424,7 @@ pub fn XamlTypeDefinition::add_member(
     constructor_argument,
     event_adder: None,
     paired: false,
+    routed_event: None,
     dependency: None,
   })
   self
@@ -464,6 +466,7 @@ pub fn XamlTypeDefinition::add_attached_member(
     constructor_argument: None,
     event_adder: None,
     paired: false,
+    routed_event: None,
     dependency: None,
   })
   self

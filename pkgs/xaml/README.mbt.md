@@ -46,7 +46,8 @@ explicit work stacks.
 XAML namespace URIs, CLR-style namespaces (`clr-namespace:N;assembly=S`, `using:N`) or subsumed
 namespaces name it. Types are keyed by generic arity and closed over type arguments. Every type but
 `x:Object` derives from `x:Object` unless it names a base type. Members are properties, attached
-properties, events and attached events (set through event adders, optionally registered as a pair)
+properties, events and attached events (set through event adders, optionally registered as a pair;
+[routed events](src/schema/README.mbt.md#events) have them built in)
 and directives; instance and attachable members have separate name spaces. Types register static
 members for `x:Static`, constructors and named factory methods with typed parameters for
 `x:Arguments`, collection and dictionary behavior with item and key types, markup extension

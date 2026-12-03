@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn is_handler_name(String) -> Bool
+
 pub fn is_ncname(String) -> Bool
 
 pub fn is_object_name(String) -> Bool

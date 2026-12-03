@@ -44,7 +44,7 @@ event members. This change adds both, following WPF (Owner, 2026-12-01).
     adding returns, or all at once with `release_handlers`.
   - The preview and bubble event pair is a documented convention, not a mechanism.
 - Extend `moonrockz/xaml/schema` with `add_routed_event_member` on a type definition, the member
-  accessor `routed_event()`, and a `HandlerTable` keyed by handler name and argument key identity,
+  field `routed_event`, and a `HandlerTable` keyed by handler name and argument key identity,
   using the member kinds `Event` and `AttachedEvent` and the erased adder hook that
   `add-xaml-foundation` adds: `add_routed_event_member` registers both member kinds as a pair through
   one `add_paired_event_member` call with an `EventAdder` built from the routed event, and `HandlerTable` wraps

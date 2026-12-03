@@ -363,13 +363,14 @@ the adders it builds, and `HandlerTable` with its handle.
 - `XamlTypeDefinition::add_routed_event_member(name, routed_event : @events.RoutedEventInfo)`
   registers the member on a XAML type (Call: on the type definition, like the foundation's
   `add_event_member`). It builds
-  one `EventAdder` for the event and registers it with one call of the foundation's
-  `add_paired_event_member(name, adder=a)`, which registers the `Event` and the `AttachedEvent`
+  one `EventAdder` for the event and registers it as the foundation's
+  `add_paired_event_member(name, adder=a)` does (both call one function), which registers the `Event` and the `AttachedEvent`
   member with that adder and records them as a pair (`XamlMember::paired_event()`), so
   `XamlMember::event_adder()` returns that adder for both. Two separate `add_event_member` calls
   would not be a pair, even with the same function, because MoonBit closures have no identity the
-  writer could compare. It records the event with both members, which expose `routed_event() ->
-  @events.RoutedEventInfo?`; that is `None` for every other member, including event members
+  writer could compare. It records the event with both members, which have the
+  public field `routed_event : @events.RoutedEventInfo?`, as they have `dependency_property`. It is `None`
+  for every other member, including event members
   registered directly with `add_event_member`. A type may register an event that another owner
   registered (for example one it was added to with `add_owner`); the member's declaring type is the
   registering XAML type.
@@ -456,7 +457,8 @@ the adders it builds, and `HandlerTable` with its handle.
   `AttributeText` (`:877-883`).
 - Event values (review item 2R7): an event member holds exactly one string value that matches the
   `x:XamlEvent` text syntax of MS-XAML-2017 §7.4.14 (the pattern of its Table 79, which also allows a
-  modifier letter (Lm) at the start, as C# method names do; not trimmed), compared
+  modifier letter (Lm) at the start, as C# method names do; not trimmed; `is_handler_name` of `nodes`, with the
+  table of Unicode categories of `is_object_name`), compared
   case-sensitively. These checks run inside the event's `EventAdder`, on the value nodes that the
   foundation's object writer passes unchanged: a missing, invalid or extra value, a get object, a
   non-string value, and a nested start object or markup extension, which arrives as its start node,

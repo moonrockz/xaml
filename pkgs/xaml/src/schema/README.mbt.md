@@ -5,14 +5,15 @@ The registered types, members, directives and namespaces that give a XAML docume
 example. This one is about [dependency objects](../../../dependency-object/src/README.mbt.md): controls that a document creates and
 that can be saved as one.
 
-In the examples `@dependency` is `moonrockz/dependency-object`, `@xaml` is `moonrockz/xaml`, and `@schema` and `@nodes` are its
-packages `schema` and `nodes`.
+In the examples `@dependency` is `moonrockz/dependency-object`, `@events` is its package `events`, `@xaml` is `moonrockz/xaml`, and
+`@schema` and `@nodes` are its packages `schema` and `nodes`.
 
 ## Controls
 
-The example has a panel, a card with one element in it, and a button. A `Width` is a dependency property of all three.
+The example has a panel, a card with one element in it, and a button. A `Width` is a dependency property of all three, and the
+button has a `Click` for the [events](#events) below.
 
-First come the owner types and properties, which have nothing to do with XAML:
+First come the owner types, properties and events, which have nothing to do with XAML:
 
 ```mbt check
 ///|
@@ -45,6 +46,14 @@ let width : @dependency.DependencyProperty[Double] = try! @dependency.register(
   element_owner,
   @dependency.double_key,
   default_value=0,
+)
+
+///|
+let click : @events.RoutedEvent[Unit] = try! @events.register_routed_event(
+  "Click",
+  Bubble,
+  button_owner,
+  @dependency.unit_key,
 )
 
 ///|
@@ -111,7 +120,7 @@ fn controls() -> @schema.SchemaContext raise {
     .add_dependency_member("Width", width, @schema.double_conversion)
   let button = control("Button", button_owner, () => {
     @dependency.DependencyObject::new(button_owner)
-  })
+  }).add_routed_event_member("Click", click.info())
   let card = control("Card", card_owner, () => {
       @dependency.DependencyObject::new(card_owner)
     })
@@ -207,6 +216,68 @@ type `element_collection_type`. Its items are elements of types with `dependency
 
 A child is in its parent when its end callback runs, and before its members are set when its type has
 `usable_during_initialization`. Members of the parent that come later in the document are not set then.
+
+## Events
+
+A document adds handlers to the [routed events](../../../dependency-object/src/events/README.mbt.md) of its controls by their names. In
+WPF the handlers are methods of the window that the document belongs to. MoonBit cannot find a method by its name, so the window
+lists them in a `HandlerTable`, with a line for each:
+
+```mbt check
+///|
+priv struct Counter {
+  mut count : Int32
+}
+
+///|
+fn Counter::handlers(self : Counter) -> @schema.HandlerTable raise {
+  let handlers = @schema.HandlerTable::new()
+  handlers.add("OnAdd", @dependency.unit_key, (_, _) => self.count += 1)
+  handlers.add("OnReset", @dependency.unit_key, (_, args) => {
+    self.count = 0
+    args.set_handled(true)
+  })
+  handlers
+}
+
+///|
+test "handlers of a document" {
+  let counter = { count: 5, }
+  let { root, .. } = @xaml.parse(
+    (
+      #|<Stack xmlns="urn:controls" Button.Click="OnAdd">
+      #|  <Button Click="OnReset"/>
+      #|  <Button/>
+      #|</Stack>
+    ),
+    controls(),
+    settings=@xaml.LoadSettings::new(
+      event_handlers=counter.handlers().to_handle(),
+    ),
+  )
+  let stack = stack_of(root)
+  guard stack.object.logical_children() is [reset, add] else {
+    fail("no buttons")
+  }
+  for button in [reset, add, add] {
+    @events.raise_event(button, @events.RoutedEventArgs::new((), event=click))
+  }
+  assert_eq(counter.count, 2)
+  stack.children.clear()
+  stack.object.release_host()
+}
+```
+
+`add_routed_event_member` gives an event to a type, as `Click` of the buttons. `Button.Click` is the same event on an element of
+another type, here a panel that hears of the clicks in it. A type can have an event that another owner type registered.
+
+- `Click="OnAdd"` and `<Button.Click>OnAdd</Button.Click>` are the same. The handler is added to the element that has the
+  member, as `add_handler` does without `handled_events_too`.
+- The table finds a handler by its name and by the key of its data. So one name can have a handler for each type of data, as a
+  method with overloads, and one handler serves all events with its key.
+- A handler name is a name as in C#, which is the pattern of [MS-XAML-2017] 7.4.14. Upper and lower case differ.
+- `save` writes no handlers, as in WPF. `release_handlers` of an element removes those that a document has added, which a program on
+  native and wasm needs for a handler that uses its own element.
 
 ## Saving
 

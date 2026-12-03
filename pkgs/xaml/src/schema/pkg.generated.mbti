@@ -6,6 +6,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/list",
   "moonrockz/dependency-object",
+  "moonrockz/dependency-object/events",
   "moonrockz/xaml/nodes",
 }
 
@@ -253,6 +254,14 @@ pub(all) enum EnumBacking {
   UInt64
 }
 
+pub struct HandlerTable {
+  // private fields
+}
+pub fn[A] HandlerTable::add(Self, String, @dependency-object.ValueKey[A], (@dependency-object.DependencyObject, @events.RoutedEventArgs[A]) -> Unit raise) -> Unit raise ValueError
+pub fn HandlerTable::from_handle(@nodes.XamlObject) -> Self?
+pub fn HandlerTable::new() -> Self
+pub fn HandlerTable::to_handle(Self) -> @nodes.XamlObject
+
 #derive(Eq, @debug.Debug)
 pub(all) struct InstanceDescriptor {
   factory_method : (@nodes.XamlTypeName, String)?
@@ -484,6 +493,7 @@ pub struct XamlMember {
   depends_on : ReadOnlyArray[String]
   constructor_argument : String?
   dependency_property : @dependency-object.PropertyInfo?
+  routed_event : @events.RoutedEventInfo?
   allowed_locations : AllowedLocations
   item_type : @nodes.XamlTypeName?
   // private fields
@@ -608,6 +618,7 @@ pub fn XamlTypeDefinition::add_factory_method(Self, String, ArrayView[XamlParame
 pub fn XamlTypeDefinition::add_member(Self, String, value_type? : @nodes.XamlTypeName, nullable? : Bool, setter? : (@nodes.XamlObject, @nodes.XamlValue) -> Unit raise, getter? : (@nodes.XamlObject) -> @nodes.XamlValue raise, save_reader? : (@nodes.XamlObject) -> @nodes.XamlValue? raise, type_converter? : TypeConverter, value_serializer? : ValueSerializer, bracket_pairs? : ArrayView[(Char, Char)], default_value? : @nodes.XamlValue, should_serialize? : (@nodes.XamlObject) -> Bool raise, visibility? : SerializationVisibility, depends_on? : ArrayView[String], constructor_argument? : String) -> Self
 pub fn XamlTypeDefinition::add_namespace(Self, String) -> Self
 pub fn XamlTypeDefinition::add_paired_event_member(Self, String, adder~ : (XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise) -> Self
+pub fn XamlTypeDefinition::add_routed_event_member(Self, String, @events.RoutedEventInfo) -> Self
 pub fn XamlTypeDefinition::add_static_member(Self, String, kind? : StaticMemberKind, value_type? : @nodes.XamlTypeName, value? : @nodes.XamlValue, getter? : () -> @nodes.XamlValue raise) -> Self
 pub fn XamlTypeDefinition::aliased_member(Self, AliasedDirective, String) -> Self
 pub fn XamlTypeDefinition::any_value_converter(Self, (@nodes.XamlValue) -> @dependency-object.AnyValue raise) -> Self

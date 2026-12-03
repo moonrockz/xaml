@@ -690,6 +690,7 @@ pub fn SchemaContextBuilder::build(
           depends_on: ReadOnlyArray::from_array(entry.depends_on),
           constructor_argument: entry.constructor_argument,
           dependency_property: None,
+          routed_event: entry.routed_event,
           allowed_locations: anywhere,
           item_type: None,
           save_reader: entry.save_reader,

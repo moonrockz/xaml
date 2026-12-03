@@ -121,6 +121,10 @@ the root to the element (tunnel), or only on the element (direct).
 **Attached event**:
 A routed event as a member of elements whose types have nothing to do with its owner type, such as `Button.Click` on a panel.
 
+**Handler table**:
+The handlers that the event members of a document can name, each with the type of data that it takes.
+_Avoid_: Code-behind
+
 **Route parent**:
 The next element on the route of an event to the root, which is the logical parent.
 

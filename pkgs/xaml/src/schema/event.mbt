@@ -20,6 +20,7 @@ fn event_definition(
   kind : XamlMemberKind,
   adder : EventAdder,
   paired : Bool,
+  routed_event : @events.RoutedEventInfo?,
 ) -> MemberDefinition {
   {
     name,
@@ -39,6 +40,7 @@ fn event_definition(
     constructor_argument: None,
     event_adder: Some(adder),
     paired,
+    routed_event,
     dependency: None,
   }
 }
@@ -55,7 +57,7 @@ pub fn XamlTypeDefinition::add_event_member(
   attached~ : Bool = false,
 ) -> XamlTypeDefinition {
   let kind : XamlMemberKind = if attached { AttachedEvent } else { Event }
-  self.members.push(event_definition(name, kind, adder, false))
+  self.members.push(event_definition(name, kind, adder, false, None))
   self
 }
 
@@ -67,8 +69,19 @@ pub fn XamlTypeDefinition::add_paired_event_member(
   name : String,
   adder~ : EventAdder,
 ) -> XamlTypeDefinition {
-  self.members.push(event_definition(name, Event, adder, true))
-  self.members.push(event_definition(name, AttachedEvent, adder, true))
+  self.add_event_pair(name, adder, None)
+}
+
+///|
+fn XamlTypeDefinition::add_event_pair(
+  self : XamlTypeDefinition,
+  name : String,
+  adder : EventAdder,
+  routed_event : @events.RoutedEventInfo?,
+) -> XamlTypeDefinition {
+  for kind in [Event, AttachedEvent] {
+    self.members.push(event_definition(name, kind, adder, true, routed_event))
+  }
   self
 }
 

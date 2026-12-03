@@ -60,6 +60,8 @@ pub struct XamlMember {
   constructor_argument : String?
   /// The dependency property that the member is, when `add_dependency_member` or `add_attached_dependency_member` registered it.
   dependency_property : @dependency.PropertyInfo?
+  /// The routed event that the member is, when `add_routed_event_member` registered it.
+  routed_event : @events.RoutedEventInfo?
   /// Where the member may be written: as `XamlLanguage` declares it for a directive, as an
   /// attribute and as an element for every other member.
   allowed_locations : AllowedLocations
@@ -202,6 +204,7 @@ pub fn XamlMember::directive(
     depends_on: [],
     constructor_argument: None,
     dependency_property: None,
+    routed_event: None,
     setter: None,
     getter: None,
     type_converter: None,

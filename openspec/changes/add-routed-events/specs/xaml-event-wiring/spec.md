@@ -20,15 +20,15 @@ handler table" means with `LoadSettings.event_handlers` set to that table's `to_
 ### Requirement: Routed event members
 
 `add_routed_event_member(name, event)` on a XAML type definition SHALL register an `Event` and an
-`AttachedEvent` member of that name as a pair through one call of the foundation's
-`add_paired_event_member`, with one `EventAdder` built for the event. Both SHALL give the event
-through `routed_event()`, which SHALL give none for other members, including those registered
+`AttachedEvent` member of that name as a pair of the foundation's `add_paired_event_member`, with one
+`EventAdder` built for the event. Both SHALL have the event as
+their `routed_event`, which SHALL be none for other members, including those registered
 directly with `add_event_member`. `is_event` SHALL be true for both kinds and `is_attached` for
 `AttachedEvent`.
 
 #### Scenario: Event member lookup
 - **WHEN** `ButtonBase` registers the routed event member `Click` and `Click` is looked up on `Button`
-- **THEN** the result is a member of kind `Event` named `Click`, declared on `ButtonBase`, whose `routed_event()` equals the handle of `ButtonBase.Click`, and `is_event` is true and `is_attached` is false
+- **THEN** the result is a member of kind `Event` named `Click`, declared on `ButtonBase`, whose `routed_event` equals the handle of `ButtonBase.Click`, and `is_event` is true and `is_attached` is false
 
 #### Scenario: Attachable event lookup
 - **WHEN** the attachable member `Click` is looked up on `ButtonBase`
@@ -40,7 +40,7 @@ directly with `add_event_member`. `is_event` SHALL be true for both kinds and `i
 
 #### Scenario: Event member without a routed event
 - **WHEN** `Button` registers `add_event_member("Tapped", adder=a)` directly
-- **THEN** `routed_event()` of `Tapped` gives none
+- **THEN** `routed_event` of `Tapped` is none
 
 ### Requirement: Event member resolution
 

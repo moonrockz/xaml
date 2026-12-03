@@ -109,9 +109,10 @@ fn ui_document(text : String) -> String {
 fn loaded(
   text : String,
   context : @schema.SchemaContext,
+  settings? : @xaml.LoadSettings,
 ) -> @dependency.DependencyObject raise {
   guard @schema.as_dependency_object(
-      @xaml.parse(ui_document(text), context).root,
+      @xaml.parse(ui_document(text), context, settings?).root,
     )
     is Some(object) else {
     fail("no dependency object")
@@ -124,15 +125,20 @@ fn loaded(
 fn load_error(
   text : String,
   context : @schema.SchemaContext,
+  settings? : @xaml.LoadSettings,
 ) -> (String, String) raise {
   let text = ui_document(text)
-  let error : @nodes.XamlWriteError = try @xaml.parse(text, context) catch {
+  let error : @nodes.XamlWriteError = try
+    @xaml.parse(text, context, settings?)
+  catch {
     error => error
   } noraise {
     _ => fail("no error")
   }
-  guard error is InvalidNode(message~, span=Some(span), ..) else {
-    fail("no place: \{error.message()}")
+  let (message, span) = match error {
+    InvalidNode(message~, span=Some(span), ..) => (message, span)
+    UnbalancedStream(span=Some(span), ..) => (error.message(), span)
+    _ => fail("no place: \{error.message()}")
   }
   (message, text[span.start.offset:span.end.offset].to_owned())
 }
