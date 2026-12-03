@@ -152,7 +152,8 @@ About loading:
 28. A second object in a member that holds one is an error before it is constructed, not after.
 29. Removed: the value of a directive that loading ignores is converted, as in System.Xaml.
 30. `x:Arguments` works on dictionary types, where System.Xaml asks for a key of each argument.
-31. Null for a member of a value type that is not nullable is an error, where System.Xaml sets zero.
+31. Null for a member of a value type that is not nullable is an error, as for a dependency property in WPF.
+    System.Xaml sets a CLR property to zero.
 32. Items stay in document order behind a markup extension that waits for a reference, and when two members
     give one collection, where System.Xaml fails or changes the order.
 

@@ -558,8 +558,9 @@ test "an error with its place" {
 
 ### Deliberate differences from System.Xaml
 
-- A member takes an instance of its type only. System.Xaml sets an `Int32` as a `Double`, and null as the zero
-  value of a value type. Avalonia rejects both, and MAUI sets neither.
+- A member takes an instance of its type only. System.Xaml sets an `Int32` as a `Double`. MAUI and Avalonia do not.
+- Null for a member of a value type that is not nullable is an error, as in Avalonia and for a dependency property in
+  WPF. A CLR property gets the zero value in System.Xaml and MAUI.
 - A second object in a member that holds one is an error before it is created, not after.
 - `x:Arguments` works on dictionary types, where System.Xaml asks for a key of each argument.
 - Items stay in document order when a markup extension among them waits, and when two members give one

@@ -122,7 +122,7 @@ framework has nothing for the feature.
 | Directive elements in a disallowed location | Accepted: `XamlScanner` reads a directive element without checking `AllowedLocation` (`XamlScanner.cs:293-301`) | Read as an object element: a child without `.` that is not `x:Arguments` or a template goes to `ReadNode` (`maui_XamlParser.cs:76-137`) | Read as an object element through `ParseNewInstance` (`xamlx_parser.cs:248-281`) | Read diagnostic (D8) | Owner (2026-12-01, 3F-OD3) |
 | Directive attributes in a disallowed location | Emitted as `new XamlDirective(ns, name)`, a directive with no schema entry (`XamlContext.cs:185-199`), which `XamlObjectWriter` rejects as unknown (`XamlObjectWriter.cs:594-596`) | Names that it does not know are dropped; `x:Arguments` is read as an attribute, but its text gives no arguments (`XamlParser.cs:250, 265-316`, `CreateValuesVisitor.cs:286-306`) | Read as a directive (`XDocumentXamlParser.cs:219-226`); one that nothing reads is an error when the document is compiled (`XamlEmitContext.cs:180-185`) | Emitted as an `UnknownDirective` node with its namespace and name; loading reports it (D8, D17) | Call (3F5) |
 | Namespace declaration order | `XamlXmlWriter` sorts each element's prefixes ascending (`XamlXmlWriter.cs:533, 761-776`); `XamlObjectReader` also gives its root declarations ascending (it sorts them descending and reads them from a stack, `XamlObjectReader.cs:79-101, 2544-2573`); both compare with `TypeConverterHelper.InvariantEnglishUS`, which is `CultureInfo.InvariantCulture` (`TypeConverterHelper.cs:32`) | None | None | Both ascending, by ordinal comparison (D11, D20, difference 22) | Owner (2026-12-01, 3F-OD4, 3F6; ordinal comparison decided in the fourth review) |
-| `x:Key` element | XAML 2009 | None: read as an object element (`XamlParser.cs:131-137`), whose type is unknown (`XamlParser.cs:524`); the attribute takes only text (`ApplyPropertiesVisitor.cs:146-151`) | None: read as an object element (`XDocumentXamlParser.cs:266-271`), whose type is unknown (`TypeReferenceResolver.cs:119`); the attribute also takes markup extensions | Accepted (reader spec) | Owner (brief) |
+| `x:Key` element | XAML 2009 | None: read as an object element (`XamlParser.cs:131-137`), whose type is unknown (`XamlParser.cs:524`); the attribute takes only text (`ApplyPropertiesVisitor.cs:146-151`) | None: read as an object element (`XDocumentXamlParser.cs:266-271`), whose type is unknown (`TypeReferenceResolver.cs:119`); the attribute also takes markup extensions | Accepted (reader spec) | Owner (brief; confirmed 2026-12-02, delegated to a reviewer) |
 | Implicit keys | `DictionaryKeyPropertyAttribute` (`Style.TargetType`) | Only `Style`, with the full name of its target type (`ResourceDictionary.cs:602-615`, `ApplyPropertiesVisitor.cs:826-838`) | None: the key is `x:Key` or there is none (`ConvertPropertyValuesToAssignmentsTransformer.cs:28-33, 169-226`) | `x:Key` alias member (D16) | Owner (brief) |
 | Initialization order | Bottom-up; `UsableDuringInitializationAttribute` top-down | All objects are created first, then bottom-up: an object has its members before its parent gets it (`CreateValuesVisitor.cs:29`, `ApplyPropertiesVisitor.cs:43`, `XamlNode.cs:152-177`), but resource dictionaries are filled first; no `ISupportInitialize` | Bottom-up; `UsableDuringInitializationAttribute` top-down (`TopDownInitializationTransformer.cs:20-91`, `ObjectInitializationNodeEmitter.cs:19-61`) | System.Xaml order with the flag (D16) | Owner (brief) |
 | Compile-time directives | `x:Class`, `x:ClassModifier`, `x:FieldModifier` used by the build; `x:Code` declared for attributes (`XamlLanguage.cs:132-133, 441-444`), read as an element too (`XamlScanner.cs:293-301`), ignored at load (`ClrObjectRuntime.cs:288-295`) | `x:DataType`, `x:Class` used by the compiler | `x:DataType`, `x:CompileBindings` used by the compiler | Accepted and inert at load, except that `x:Class` is checked (D16); `x:Code` read as an attribute or an element and its value ignored, as System.Xaml (D8) | Owner (brief); `x:Code` Owner (2026-12-01, 3F-OD1) |
@@ -899,12 +899,16 @@ XamlObjectWriter.cs`, `Context/NameFixupGraph.cs`, `Context/ServiceProviderConte
   (`ClrObjectRuntime.CreateObjectWithTypeConverter`, `ClrObjectRuntime.cs:653-685`). The conversion
   functions of the schema raise there, so the object writer asks the converter first
   (`can_convert_from`, `can_convert_member_value`).
-- Assignability (Call): a member takes an instance of its value type and, unless the type is a built-in value
+- Assignability (Call; null: Owner, 2026-12-02, delegated to a reviewer): a member takes an instance of its value type and, unless the type is a built-in value
   type or an enumeration or the member is nullable, null. System.Xaml has no such check, and reflection sets an
   `Int32` as a `Double` and null as the zero value (checked with .NET 10). Avalonia rejects both
   (`XamlTransformHelpers.TryGetCorrectlyTypedValue` and the `{x:Null}` pseudo type). MAUI rejects the first
-  with `IsInstanceOfType`, so the tie-break decides it. It sets null as the zero value too, because
-  `TrySetProperty` calls the setter with null (`ApplyPropertiesVisitor.cs:728-735`), so that is difference 31.
+  with `IsInstanceOfType`, so the tie-break decides it. Null is difference 31. WPF's `XamlReader` fails for a
+  dependency property of type `double` with "is not a valid value for property" (checked with .NET 10). MAUI does not set
+  null to such a bindable property (`TrySetValue`, `ApplyPropertiesVisitor.cs:629-701`). It then looks for a CLR property of
+  this name, and `TrySetProperty` calls its setter with null (`:712-740`), which reflection turns into the zero value. So an
+  attached bindable property is an error there. CLR properties get the zero value in both frameworks. The MoonBit setter
+  of a member gets the value itself, and no such conversion is between.
 - Aliased `x:Uid` and `xml:lang` set their alias member, with its converter and a duplicate check through
   either spelling (`XamlObjectWriter.cs:1620-1632`). Without an alias they are ignored.
 - Get objects and adds (F31): a get object reads the member through its getter and diagnoses a
@@ -1199,7 +1203,7 @@ Warnings do not fail a load and are no part of the result; a caller who wants th
 `load` and asks the reader. A node reader without a root, or one that ends with open nodes, is an error
 (`transfer`), where `XamlServices.Load` returns null or completes the graph.
 
-Order of construction (Call, from the source check of task group 9). `XamlXmlWriter` writes the members with
+Order of construction (Owner, 2026-12-02, delegated to a reviewer; from the source check of task group 9). `XamlXmlWriter` writes the members with
 text, which come before `x:Arguments` and `x:_Initialization`, as attributes, and `NodeStreamSorter` gives
 them after the construction, so the text of .NET loads although its nodes do not. The writer mode `RoundTrip`
 keeps the order of the nodes with property elements, so that a `Pen` did not load again and a `Point` with
@@ -1519,7 +1523,7 @@ Owner, 2026-12-01, following `ObjectMarkupInfo.ForObject` and `ReferenceTable`:
   (`SerializerContext.AllocateIdentifier`), written as the `x:Name` directive. Names are generated for
   reference targets and for name requests made through the save context; other objects, the root
   included, get none.
-- A generated name is never one that an object of the graph has (Call). Loading a document with generated names
+- A generated name is never one that an object of the graph has (Owner, 2026-12-02, delegated to a reviewer). Loading a document with generated names
   gives them to the `x:Name` aliases, so a graph that was saved, loaded and changed can have `__ReferenceID0` already, and
   `XamlObjectReader` then fails with `ObjectReaderXamlNamedElementAlreadyRegistered` (checked with .NET 10). When such a
   name comes after the generated one, which can be in the text of a converter by then, the object reader
@@ -1678,7 +1682,7 @@ carries it for `save`:
   (`XamlXmlWriter.cs:1293-1310`). Such an item gets `xml:space="preserve"` and is written once. Nor does
   it drop a text with a trailing space before an object with namespace declarations (`:1471-1475`).
   `x:TypeArguments` is always an attribute, as "Generic type names" requires, and a namespace that it needs
-  is declared on the object element. `XamlXmlWriter` writes an `x:TypeArguments` element when a prefix is
+  is declared on the object element (Owner, 2026-12-02, delegated to a reviewer). `XamlXmlWriter` writes an `x:TypeArguments` element when a prefix is
   missing (`WriteUndefinedNamespaces`), which its reader gives as a member of a type without arguments.
   A text that needs `xml:space="preserve"` is an error when its element already has content or an
   `xml:space`, because `XmlWriter` refuses the attribute there. So the mode cannot write a text with such
@@ -1819,24 +1823,25 @@ Difference 27 comes from the source check of task group 5 and follows the round-
 27. Where the output of `XamlXmlWriter` would reread as other nodes, the text writer uses another form or
     fails by default (D26). Difference 15 is one case of it. The writer mode `SystemXaml` turns both off.
 
-Differences 28 to 31 come from task group 6 (Call, the owner has not confirmed them):
+Differences 28 to 31 come from task group 6 (Owner, 2026-12-02, delegated to a reviewer):
 
 28. A second object in a member that holds one is an error at its start, before it is constructed.
     System.Xaml constructs it and fails when it assigns it (D8). Loading gives no result in both.
-29. Removed (Owner, 2026-12-02, delegated to a reviewer): the values of directives that the object writer ignores are
+29. Removed: the values of directives that the object writer ignores are
     converted, as in System.Xaml (D8).
 30. `x:Arguments` works on a dictionary type. System.Xaml treats the arguments as entries of the dictionary
     and fails with `MissingKey` (`XamlObjectWriter.Logic_DoAssignmentToParentCollection`, checked with .NET 10).
 31. Null for a member of a built-in value type or an enumeration that is not nullable is an error, as in
-    Avalonia. System.Xaml and MAUI set the zero value, because reflection does (D16).
+    Avalonia. WPF's `XamlReader` rejects it for a dependency property and MAUI's `TrySetValue` for a bindable
+    property. Only a CLR property gets the zero value, in System.Xaml and MAUI, because reflection sets it (D16).
 
-Difference 32 comes from task group 7 (Call, the owner has not confirmed it):
+Difference 32 comes from task group 7 (Owner, 2026-12-02, delegated to a reviewer):
 
 32. A collection gets its items in document order also when a markup extension among them waits for a
     reference, and when two members give the same collection and it waits. System.Xaml fails in most of these
     cases and adds later items first in the others (D15, checked with .NET 10).
 
-Difference 33 comes from task group 8 (Call, the owner has not confirmed it):
+Difference 33 comes from task group 8 (Owner, 2026-12-02, delegated to a reviewer):
 
 33. Where `XamlObjectReader` writes a document that does not load or that loses a value or a name, the object
     reader writes another one: a name scope with an `x:Name` alias has only that name (D24), the key of a
@@ -1846,8 +1851,8 @@ Difference 33 comes from task group 8 (Call, the owner has not confirmed it):
     `XamlObjectReader` that does not load stays the same, such as arrays in a cycle and an object that its own
     arguments hold.
 
-Differences 34 and 35 come from the source check of task group 10, checked with .NET 10 (Call, the owner has not
-confirmed them):
+Differences 34 and 35 come from the source check of task group 10, checked with .NET 10 (Owner, 2026-12-02,
+delegated to a reviewer):
 
 34. When a later namespace in a chain of subsumptions does not resolve, the chain ends at the last one that does.
     `XmlCompatibilityReader` gives the original URI or raises `ArgumentNullException`, depending on what it
@@ -1856,7 +1861,7 @@ confirmed them):
     selected `<mc:Choice Requires="u"/>` although it takes `<mc:Choice Requires="u"></mc:Choice>`, and it keeps
     the `mc:Ignorable` of an empty processed wrapper for the element after it.
 
-Difference 36 comes from the source check of task group 11, checked with .NET 10 (Call, the owner has not confirmed it):
+Difference 36 comes from the source check of task group 11, checked with .NET 10 (Owner, 2026-12-02, delegated to a reviewer):
 
 36. An extension at the root, or the converter of a root initialization text, that returns a fix-up token runs again at
     the end of the load. System.Xaml gives its internal `NameFixupToken` as the result of the load. A token
@@ -1866,7 +1871,7 @@ Difference 36 comes from the source check of task group 11, checked with .NET 10
     an extension that waits. System.Xaml fails with a `KeyNotFoundException` or an `InvalidCastException`, or adds
     the token as the item.
 
-Difference 37 comes from the source check of task group 12, checked with .NET 10 (Call, the owner has not confirmed it):
+Difference 37 comes from the source check of task group 12, checked with .NET 10 (Owner, 2026-12-02, delegated to a reviewer):
 
 37. After initialization text has replaced a supplied root, services give the new object as the root. System.Xaml
     gives the old one when a service asked for the root before, and the new one otherwise (`ObjectWriterContext.RootInstance`).
