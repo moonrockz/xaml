@@ -30,7 +30,12 @@ pub fn DependencyObject::add_change_handler(
   handler : (DependencyObject, PropertyInfo, AnyValue, AnyValue) -> Unit raise,
 ) -> HandlerToken {
   let token = HandlerToken::new()
-  self.handlers = [..self.handlers, { token, run: handler, }]
+  let added = { token, run: handler, }
+  if self.handlers.is_empty() {
+    self.handlers = [added]
+  } else {
+    self.handlers.push(added)
+  }
   token
 }
 
@@ -65,7 +70,9 @@ fn DependencyObject::notify(
   for changed in metadata.changed {
     changed(self, property, old, new)
   }
-  for handler in self.handlers {
-    (handler.run)(self, property, old, new)
+  let handlers = self.handlers
+  // Not to the end of the array, because a handler can add others.
+  for i in 0..<handlers.length() {
+    (handlers[i].run)(self, property, old, new)
   }
 }

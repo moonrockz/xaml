@@ -103,6 +103,43 @@ test "a handler removes and adds handlers" {
 }
 
 ///|
+test "handlers that a handler adds run from the next change on" {
+  let (object, width) = panel_width()
+  let calls = []
+  ignore(
+    object.add_change_handler((object, _, _, new) => {
+      calls.push("first \{text(new)}")
+      if calls.length() == 1 {
+        for name in ["second", "third"] {
+          ignore(
+            object.add_change_handler((_, _, _, new) => {
+              calls.push("\{name} \{text(new)}")
+            }),
+          )
+        }
+        object.set_value(width, 2.0)
+      }
+    }),
+  )
+  object.set_value(width, 1.0)
+  object.set_value(width, 3.0)
+  debug_inspect(
+    calls,
+    content=(
+      #|[
+      #|  "first 1",
+      #|  "first 2",
+      #|  "second 2",
+      #|  "third 2",
+      #|  "first 3",
+      #|  "second 3",
+      #|  "third 3",
+      #|]
+    ),
+  )
+}
+
+///|
 test "a token of another object" {
   let (a, width) = panel_width()
   let b = @dependency.DependencyObject::new(

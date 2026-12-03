@@ -17,7 +17,8 @@ pub struct DependencyObject {
   priv owner_type : OwnerType
   /// In the order of the registration of the properties.
   priv mut values : FixedArray[StoredValue]
-  /// A change of the handlers makes a new array, so that a notification keeps the one that it started with.
+  /// A new handler is added to the array, and a removal makes a new one, so that a notification still has all handlers that it
+  /// started with.
   priv mut handlers : Array[ChangeHandler]
   priv mut host : Host
   priv mut extensions : Array[AnyValue]?
@@ -29,7 +30,7 @@ pub struct DependencyObject {
 }
 
 ///|
-/// Nothing changes the length of these arrays, so all objects share them while they have no values or no handlers.
+/// Nothing is added to these arrays, so all objects share them while they have no values or no handlers.
 let no_values : FixedArray[StoredValue] = []
 
 ///|

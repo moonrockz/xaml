@@ -427,12 +427,12 @@ Owner, accepted 2026-12-01:
   callbacks (base first, D6) with the old and new effective values, then the object change handlers
   in registration order, as WPF's `PropertyChangedCallback` followed by `DependencyPropertyChanged`
   listeners and Avalonia's `OnPropertyChanged` then `PropertyChanged`. Equal values do not notify.
-- The object's handler list is copied after the metadata change callbacks have run and before the
+- The object's handler list is taken after the metadata change callbacks have run and before the
   first object handler runs (2D15, reversing the copy before the first callback of review D1):
   Avalonia reads its event delegate after `OnPropertyChangedCore`, and WPF calls `OnPropertyChanged`
   before it snapshots dependents. A handler that a metadata callback adds or removes therefore takes
   effect in the same notification; one that a handler adds or removes takes effect from the next. A
-  nested notification takes its own copy.
+  nested notification takes its own list.
 - Changes made inside a coercion callback, change callback or handler run immediately, nested, as
   WPF and Avalonia.
 - Call: a nesting limit of 128, exposed as the constant `nesting_limit`. One depth counter counts
@@ -496,8 +496,11 @@ Owner, accepted 2026-12-01:
 - Object change handlers receive the object, the erased `PropertyInfo` and the old and new values as `AnyValue`.
   They are the change source that `add-property-paths` filters by property. They get the object, as the
   sender of WPF and Avalonia, because a handler that captures it makes a cycle (D4).
-- Call: the list of handlers is never changed in place, so a notification keeps the list that it read. This is also
-  needed to free them: `Array::remove` of MoonBit leaves the removed element in the buffer. The stored values of an
+- Call: a new handler is added at the end of the list, behind what a notification that runs now goes over, and a removal makes a new
+  list. So a notification keeps the handlers that it started with and copies nothing, and adding 32,000 handlers to one object takes
+  1 to 6 ms instead of 4 to 7 s. Removing them one by one still copies the list each time, as `Delegate.Remove` of .NET does: 0.2 to
+  0.3 s for 8,000. Removal in place was measured and is faster by a factor of 2.5 only, because the search and the move of the later handlers
+  stay. A new list is also needed to free a handler: `Array::remove` of MoonBit leaves the removed element in the buffer. The stored values of an
   object are for the same reason in an array without spare room. The "Handler that captures its object" probe and one
   for an object that was its own value failed on native and linear wasm before that.
 
