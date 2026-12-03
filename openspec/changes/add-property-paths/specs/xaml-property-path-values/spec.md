@@ -69,8 +69,8 @@ resolve along its base chain.
 
 The converter SHALL resolve a typed argument's type prefix with the value's namespace scope and
 invoke the argument converter (parse function or type converter) with absent context on the trimmed
-text, as WPF, then `any_value_converter`. All path converters in a schema context SHALL share
-argument-type identities, which follow the resolved XAML type. An undeclared prefix or unknown type
+text, as WPF, then `any_value_converter`. The name of the argument type SHALL be the namespace and name of
+the resolved XAML type. An undeclared prefix or unknown type
 SHALL be a load error; a missing or failed conversion, an argument-conversion load error.
 
 #### Scenario: XAML language integer argument
@@ -83,7 +83,7 @@ SHALL be a load error; a missing or failed conversion, an argument-conversion lo
 
 #### Scenario: Two property path types in one schema
 - **WHEN** a schema registers the property path type as `PropertyPath` in `urn:ui` and again as `Path` in `urn:other`, and `Items[(u:Key)a]` is loaded once through each, with `u` bound to `urn:ui`
-- **THEN** the two typed arguments have equal argument-type identities, and the two paths are equal
+- **THEN** the two paths are equal
 
 #### Scenario: Argument conversion failure
 - **WHEN** `<Probe xmlns="urn:ui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Target="Items[(x:Int32)forty]"/>` is loaded
@@ -185,8 +185,7 @@ Prefixes SHALL come from `lookup_prefix`, which declares a namespace not yet dec
 Saving SHALL fail with an error naming both registry ids when the path's registry differs from the
 converter's. It SHALL fail with an error that names the member and the owner or argument for an owner
 type for which `xaml_type_for_owner` returns none, a generic owner or argument XAML type, or a typed
-argument unless the save schema resolves the same text-to-value registration (by registration
-identity, not type name).
+argument whose type name is no XAML type of the save schema.
 
 #### Scenario: Owner without a XAML type
 - **WHEN** the path names an owner type that no XAML type declares a link to, so `xaml_type_for_owner` returns none
@@ -196,10 +195,6 @@ identity, not type name).
 - **WHEN** the path has a typed argument whose type was resolved by a standalone resolver and names no XAML type in the schema context
 - **THEN** saving fails with an error that names the `Target` member and the argument
 
-#### Scenario: Argument-type name collision
-- **WHEN** the path has a typed argument `Int32` from a standalone resolver's own scope, and the save schema has the XAML type `x:Int32`
-- **THEN** saving fails with an error that names the `Target` member and the argument, instead of writing `(x:Int32)`
-
 #### Scenario: Generic owner type
 - **WHEN** the path's qualified segment has an owner type whose canonical XAML type is generic
 - **THEN** saving fails with an error that names the `Target` member and the generic owner type
@@ -207,7 +202,3 @@ identity, not type name).
 #### Scenario: Path from another registry
 - **WHEN** a path parsed with a test `PropertyRegistry` is saved through a property path type created with the default registry
 - **THEN** saving fails with an error that names the `Target` member and both registry ids
-
-#### Scenario: Same type name in another schema
-- **WHEN** a path loaded from `Target="Items[(u:Key)a]"` with one schema context is saved with a second schema context that also registers `Key` in `urn:ui`, with its own type converter
-- **THEN** saving fails with an error that names the `Target` member and the argument, instead of writing `(u:Key)a`

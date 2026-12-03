@@ -181,8 +181,8 @@ nesting, and WPF's state machine already has that shape.
 
 ### P4. The path model (Call)
 
-A `PropertyPath` is an immutable array of segments and the `RegistryId` of the registry it was parsed
-with (P10). Each segment keeps its resolved identities apart from its spelling, the prefix and names
+A `PropertyPath` is an immutable array of segments and the registry it was parsed with, so evaluation needs
+no registry argument (P10). Each segment keeps its resolved identities apart from its spelling, the prefix and names
 as written:
 
 - `Property(name)`, resolved against the value it is applied to when evaluated (WPF, MAUI and
@@ -196,8 +196,8 @@ as written:
   converted (P3).
 
 Each segment keeps its UTF-16 range in the parsed text for failures; ranges do not take part in
-equality. Two paths are equal when their registry ids are equal and their segments are equal: names
-by text, qualified segments by member identity, typed arguments by argument-type identity and
+equality. Two paths are equal when the ids of their registries are equal and their segments are equal: names
+by text, qualified segments by member identity, typed arguments by the name of their type and
 retained text. Spellings do not take part in equality, so `(local:Grid.Row)` and `(Grid.Row)` that
 resolve to the same owner are equal paths, and `(Control.FontSize)`, where `FontSize` of
 `TextElement` was added to `Control` with `add_owner`, equals `(TextElement.FontSize)`. This matches
@@ -232,12 +232,10 @@ print is the identity on paths for every accepted input.
   can name the prefix (WPF `GetTypeFromName` fails on an unknown prefix through
   `IXamlTypeResolver`).
 - `resolve_argument_type` returns found with an `ArgumentType`, not found, or an error with a
-  diagnostic code and message. An `ArgumentType` has an identity, a display name and a converter
-  `(String) -> AnyValue raise`. The identity is an `ArgumentScope` (created with
-  `ArgumentScope::new()` and compared by identity) and a name unique within that scope. Resolvers
-  that name the same registered type share its scope and return equal identities; two resolvers with
-  different scopes never do, even for equal names. Not found keeps the argument as text (P6); an
-  error stops parsing.
+  diagnostic code and message. An `ArgumentType` has a name, which is its identity, and a converter
+  `(String) -> AnyValue raise`. The resolver chooses names that differ for different types: the XAML
+  resolver uses the namespace and name of the resolved XAML type (P18), so two prefixes for one type give
+  one name. Not found keeps the argument as text (P6); an error stops parsing.
 
 The parser diagnoses `(` or `)` in an owner or argument type name as unsupported syntax (generic
 types) before it splits off the prefix. Generic owner and argument types are out of scope; WPF's
@@ -300,127 +298,85 @@ one unless one is passed. They use the registry extension tables of `add-depende
 the path package stores one table under its own `ValueKey[PathTypeTable]` in each registry, as
 `add-routed-events` does for routed events. There is no separate path registry.
 
-Call: there are two kinds of registration, both with `registry?`:
+Corrected on 2026-12-02 after a source check, to the smallest registration that gives what WPF finds by
+reflection. There are two kinds, both with `registry?`:
 
-- A value-type registration (`register_path_type`) is keyed by `ValueKey[T]` for a MoonBit type. It
-  may name the dependency object that a value embeds, `(T) -> DependencyObject?`, for types that
-  compose one (`add-dependency-object` D4); `None` means this value has no dependency object, not
-  that the value is absent.
-- An owner-type registration (`register_owner_path_type`) is keyed by `OwnerType`. It supplies the
-  accessor its plain properties and indexer run on: either the `DependencyObject` itself, or a
-  projection `(DependencyObject) -> T?` to its receiver type, which typically reads `host()` and
-  unwraps it with `ValueKey[T]`. A derived owner type whose receiver type differs registers a base
-  view `(TDerived) -> TBase` to the receiver type of each base owner type that registers plain
-  members. This path base view is the counterpart, for owner types and `ValueKey[T]`, of the base
-  view that `add-xaml-foundation` requires from a separately keyed derived XAML type to its base
-  type's `ObjectKey` (its D8, 2F3); the two are registered separately, one with
-  `register_owner_path_type`, the other on the XAML type definition. `AnyValue` unwraps only with its
-  exact `ValueKey[T]` (`ValueKey::unwrap`), so without the view a base owner's
-  getter cannot run on a derived receiver. WPF invokes the resolved CLR accessor on the receiver
-  (`GetPropertyHelper` in `PropertyPath.cs` finds it through the base classes).
+- For a MoonBit type, keyed by `ValueKey[T]`. Its members run on the `T`. It may also name an inner value,
+  `(T) -> AnyValue?`: the dependency object that the value embeds, or the value of an optional one. `None`
+  means that the value is null there.
+- For an `OwnerType`. Its members run on the `DependencyObject`. A getter that needs the host value reads
+  `host()` itself, as any code of the control does, so the path package knows nothing of host types and
+  needs no views between them.
 
-Each registration declares:
+The members of both are the same:
 
-- optionally, which values are absent, `absent : (T) -> Bool` (for example `None` of an optional
-  element type); for an owner-type registration it applies to the receiver;
-- instance plain properties: name, value key of the property type, the property's equality (`V :
-  Eq` or an explicit `equal`, as `DependencyProperty[T]`), getter `(T) -> V`, optional setter
-  `(T, V) -> Unit raise`, optional change source;
-- at most one default indexer (P19): a `ValueKey[V]` that its getter result, its equality and its
-  setter input share; its parameter count; for each parameter, which argument types an explicit
-  `(Type)` argument may have (`(ArgumentType) -> Bool`) and how untyped text converts
-  (`(String) -> AnyValue raise`); the getter `(T, Array[IndexerArgument]) -> V raise`, where each
-  argument carries its text and converted value; the result equality; an optional setter
-  `(T, Array[IndexerArgument], V) -> Unit raise`; an optional change source.
+- plain properties: name, value key, getter `(T) -> V raise`, optional setter `(T, V) -> Unit raise`,
+  optional change source;
+- at most one default indexer (P19): the same, where getter and setter also take the arguments. Each
+  parameter has a value key and a conversion from text. An argument with a type fits when its converted value
+  has the key of the parameter.
 
 A change source is `(T, () -> Unit raise) -> (() -> Unit)`: it calls the callback when the member
-may have changed and returns a function that unsubscribes. An unsubscribe function called twice does
-nothing. Returning a function keeps the path package independent of how `add-dependency-object`
-creates `HandlerToken`s. A duplicate name or a second indexer fails with an error that names
-`Type.Name`. A registered setter must raise before it mutates; the README states this contract, and
-P12 relies on it.
+may have changed and returns a function that unsubscribes. Neither function calls the callback itself.
+A duplicate name or a second indexer fails with an error that names `Type.Name`.
 
-### P10. Segment resolution and absent values (Call)
+### P10. Segment resolution and null values (Call)
 
-`get`, `set` and `observe` take `registry?` (the default unless one is passed) for the registrations.
-A registry whose id is not the path's registry id gives a failure before segment 0, and so does a
-source that is a dependency object of another registry (`DependencyObject::registry()`). A value is a
-dependency object when its key is the `DependencyObject` key of `add-dependency-object`, or when its
-type's registration gives the dependency object it embeds. Before segment 0, the source is checked
-with its type's `absent` test: an absent source gives `Absent` for the source path and a failure at
-segment 0 with the reason "absent value" otherwise.
+A path evaluates with the registry it was parsed with. A dependency object of another registry, as the
+source or as a value on the way, is a segment failure (registry isolation, `add-dependency-object`).
 
-- A property name on a dependency object resolves first to a dependency property found by the
-  `PropertyRegistry` lookup on the object's owner type and base types (a `PropertyInfo`), then to a
-  plain property of the value-type registration of the value's type (when the value embeds the
-  object), then to a plain property of an owner-type registration along the object's owner chain,
-  nearest first. WPF's `ResolvePropertyName` prefers "1. DependencyProperty on the given type".
-- On another registered type, a name resolves to its plain property. A registered value whose
-  embedded projection returns `None` keeps its plain properties; only a segment that needs the
-  dependency object (a dependency property name or a qualified segment) reports that the object is
-  absent there.
-- A qualified dependency segment reads its `PropertyInfo` from any dependency object of the
-  property's registry. This follows WPF's dependency-property model, where
-  `DependencyObject.GetValue` takes any dependency property (`DependencyObject.cs:156-171`); Avalonia
-  differs for direct properties, which must be registered on the receiver type
-  (`AvaloniaPropertyRegistry.cs:263-267`). A dependency object from another registry is a segment
-  failure (registry isolation, `add-dependency-object`).
-- A qualified plain segment, and an unqualified name that resolved to an owner-type plain property,
-  applies only to a receiver in the same registry whose owner type is the declaring owner or derives
-  from it; another receiver is a segment failure, as a CLR `PropertyInfo` from WPF's
-  `ResolvePropertyName` fails on an object of an unrelated type. The receiver comes from the
-  declaring owner's accessor, through a base view when the receiver's owner type registered its own
-  receiver type (P9). A missing base view is a segment failure that names the receiver's owner type,
-  the declaring owner and the member. An unset or released host (`host()` returns nothing) is a
-  segment failure.
-- An indexer segment resolves to the indexer of the value's type registration, else of the nearest
-  owner-type registration along the object's owner chain (P19). It checks its arguments before its
-  getter runs: a different argument count, a
-  typed argument whose type the parameter does not accept, or a text conversion that raises is a
-  segment failure that names the argument.
+- A value is stepped into together with its inner value, and that one's inner value, as far as there are
+  any. A name resolves first to a dependency property of the dependency object among them, found on its
+  owner type and base types (WPF's `ResolvePropertyName` prefers "1. DependencyProperty on the given
+  type"), then to a registered plain property: of the value, then of its inner value, where those of a
+  dependency object are those of its owner type and base types, nearest first. An indexer resolves in the
+  order of the plain properties (P19).
+- A qualified dependency segment reads its `PropertyInfo` from any dependency object. This follows WPF's
+  dependency-property model, where `DependencyObject.GetValue` takes any dependency property
+  (`DependencyObject.cs:156-171`); Avalonia differs for direct properties, which must be registered on the
+  receiver type (`AvaloniaPropertyRegistry.cs:263-267`).
+- A qualified plain segment applies only to a dependency object whose owner type is the declaring owner or
+  derives from it; another receiver is a segment failure, as a CLR `PropertyInfo` from WPF's
+  `ResolvePropertyName` fails on an object of an unrelated type.
+- An indexer checks its arguments before its getter runs: a different argument count, a typed argument
+  that does not fit the parameter, or a text conversion that raises is a segment failure that names the
+  argument.
 
-Absent values: a member read (dependency property, plain property or indexer) whose value the
-registration of its value key declares absent gives the explicit result `Absent`. A path whose last
-segment reads an absent value evaluates to `Absent`. Traversing past an absent value is a failure
-that names the next segment with the reason "absent value". An unregistered value type is a failure
-at the next segment with the reason "cannot step into".
+Null values: MoonBit has no universal null, and a nullable property has an optional value type. A last
+segment that reads `None` gives this value, as WPF gives null. A step past a value whose inner value is
+`None`, for a member that the value itself does not have, is a failure with the reason "null value". A value
+of a type that is not registered is a failure with the reason "cannot step into". The package has a ready
+registration function for optional values of a registered key, so `Child : Panel?` needs one line.
 
 ### P11. `get` never raises (Call)
 
-`get(path, source, registry?) -> PathResult`, where `PathResult` is `Value(AnyValue)`, `Absent` or
+`get(path, source) -> PathResult`, where `PathResult` is `Value(AnyValue)` or
 `Failure(segment index, segment range, reason)`. WPF traces a binding path error and uses the
 fallback value, Avalonia reports a binding error notification and MAUI ignores the binding; none
 throws to the caller. A getter that raises becomes a failure with that error's message.
 
-### P12. `set` writes the last segment; what a failure leaves (Call)
+### P12. `set` writes the last segment (Call)
 
-`set(path, source, value : AnyValue, registry?)` evaluates up to the last segment, then writes a
-dependency property with `set_value` through its `PropertyInfo` (WPF's `PropertyPathWorker.SetValue`
-calls `DependencyObject.SetValue`), a plain property or the indexer with its setter. It raises
-`PathSetError` naming the segment when the registry or the receiver does not match or resolve, the
-segment is read-only, the value's key is not the member's value key (the `PropertyInfo` check of
-`add-dependency-object`, or the indexer's `ValueKey[V]`), the indexer's arguments do not match its
-parameters, or validation rejects the value.
+`set(path, source, value : AnyValue)` evaluates up to the last segment, then writes a dependency property
+with `set_value` through its `PropertyInfo` (WPF's `PropertyPathWorker.SetValue` calls
+`DependencyObject.SetValue`), or a plain property or the indexer with its setter. It raises `PathSetError`
+naming the segment when that segment is not reached or not resolved, when a plain property or indexer has no
+setter, when the value has another key than the member, or when the indexer's arguments do not fit. Nothing
+is changed then.
 
-Failure semantics: the path package resolves the receiver and checks writability, the value's key
-and indexer arguments before it calls the last segment's getter or setter, so resolution,
-writability, type and argument failures change nothing. Dependency-property validation rejects
-before the value is stored, and registered setters reject before they mutate (P9), so validation
-failures change nothing either. A failure raised by a dependency-property change notification comes
-after the commit: it propagates from `set` unchanged, and the new value stays, as
-`add-dependency-object` commits before it notifies and WPF leaves a value set when a change callback
-throws.
+An error of the write itself reaches the caller unchanged: that of `set_value` (a read-only property, a value
+of another key, a rejected value, which all name the property, and an error of a change callback, after
+which the new value stays, as in WPF) and that of a setter. The path package cannot tell a rejected value from an
+error of a callback, because a callback can set another property and get the same error, and nobody needs
+it to.
 
-A read-only dependency property (`register_read_only`) fails with an error that names the read-only
-segment, as a WPF two-way binding to a read-only property fails. `set_with_key[T](path, source, key
-: DependencyPropertyKey[T], value : T, registry?)` writes a read-only property with its key through
-the `set_with_key` of `add-dependency-object`, as WPF's `SetValue(DependencyPropertyKey, value)`; it
-fails when the last segment is not the key's property. The typed key needs no erased form.
+A read-only dependency property cannot be set through a path, as in WPF. Code that has its key sets it on the
+object.
 
 ### P13. Observation and re-targeting (Call)
 
-`observe(path, source, callback, registry?) -> PathObserver raise` evaluates the path and keeps, for
-each segment, the receiver it reads from and its subscription:
+`observe(path, source, callback) -> PathObserver raise` evaluates the path and keeps, for each segment, the
+receiver it reads from and its subscription:
 
 - a dependency property segment adds an object change handler on that object and ignores calls
   whose `PropertyInfo` is not the segment's property (WPF listens per dependency property;
@@ -430,80 +386,43 @@ each segment, the receiver it reads from and its subscription:
   unsubscribe function.
 
 Subscriptions are kept for every segment up to and including the first member that resolved but
-whose read failed or gave `Absent`, so the producer of a failure can recover: an indexer that raised
-because its collection was too short is still watched and re-read when the collection grows. WPF's
-`PropertyPathWorker.UpdateSourceValueState` likewise keeps listening at the level that failed.
+whose read failed or which the next segment cannot step into, so the producer of a failure can recover: an
+indexer that raised because its collection was too short is still watched and re-read when the collection
+grows. WPF's `PropertyPathWorker.UpdateSourceValueState` likewise keeps listening at the level that failed.
 
-The observer installs these subscriptions and commits its state before it delivers the initial
-result (Avalonia binding observables publish the current value on subscription; WPF transfers the
-value when a binding activates), so a change made inside the initial callback is handled as a
-nested change. If the initial callback raises, the observer disposes every subscription before the
-error propagates from `observe`. A later callback error propagates out of the change that triggered
-it, as handler errors do in `add-dependency-object`, and the observer stays subscribed.
+On a notification from segment k the observer reads the member of segment k again on the receiver that it
+has for k, removes its subscriptions after k, evaluates and subscribes the rest, and delivers the result. WPF does
+this (`UpdateSourceValueState(k, ...)` replaces the items after k from the raw value of k and then transfers the
+value, `PropertyPathWorker.cs:570-641`). Corrected on 2026-12-02: the earlier plan compared all receivers from the source by
+identity before each delivery and left out results that equal the last one. WPF does neither.
 
-Every delivery runs inside `guard_nesting` of `add-dependency-object`, so a callback that changes the
-path's values counts against the shared nesting limit.
+- When the change callback of `Border.Child` changes the old child's `Width`, the observer hears the old
+  child first and delivers its value, and then that of the new child. A run on .NET 10 gave
+  `10 -> 50 -> 30` for a binding. `IsPathCurrent` runs only before WPF writes to the source, and only for
+  selectors and `ComboBox.Text` (`BindingExpression.cs:2205-2268`). MAUI evaluates from the source each
+  time, and Avalonia does as WPF, so they do not agree against it.
+- A result that equals the last one is delivered too. A binding sets it on its target property, whose own
+  equality decides whether something changed.
 
-On a notification from segment k, evaluation reads the current receivers before delivering a
-result: in a loop from the source, the observer re-reads each receiver and compares it with the
-cached one by receiver identity, never by a member's equality. A dependency object compares by
-object identity; another value compares with `physical_equal` on the value its registration's
-`ValueKey[T]` unwraps. A subscription is reused only while it watches the same receiver identity,
-so two distinct receivers that a member's equality calls equal, which hold different
-subscriptions, are told apart. The observer rebuilds from the first receiver that changed, or from
-segment k when none did, re-reading that segment's member on its receiver, including a leaf or an
-indexer whose read failed before. Rebuilding disposes the subscriptions on the old downstream values
-and subscribes the new ones, up to the first failing or absent producer. The validation matters
-because notifications can arrive out of order: when a change callback of `Border.Child` changes the
-old child's `Width`, the observer hears the old child's leaf before it hears `Child`, and without
-validation it would deliver the old child's value. WPF's `PropertyPathWorker.IsPathCurrent` walks the
-path the same way and compares each cached item, to deduce such "event leapfrogging"
-(`PropertyPathWorker.cs:959-996`). WPF runs that check to detect a stale receiver before it writes to
-the source, and only for selector properties and `ComboBox.Text` (`BindingExpression.ShouldIgnoreUpdate`,
-`BindingExpression.cs:2205-2268`); this observer runs it before every delivery.
+The observer installs the subscriptions before it delivers the initial result (Avalonia binding observables
+publish the current value on subscription; WPF transfers the value when a binding activates), so a change made
+inside the callback is handled as a nested change. If the initial callback raises, the observer disposes
+every subscription before the error propagates from `observe`. A later callback error propagates out of
+the change that triggered it, as handler errors do in `add-dependency-object`, and the observer stays
+subscribed. Every delivery runs inside `guard_nesting`, so a callback that changes the path's values
+counts against the shared nesting limit.
 
-Each subscription carries a generation number; a notification from an older generation is ignored,
-because `add-dependency-object` calls handlers over a copy of the handler list and a removed handler
-can still run once. The observer commits its new state before it calls the callback, so a change
-made inside the callback is handled immediately as a nested change, matching the dependency-object
-notification order.
+A removed subscription is marked, and its notifications are ignored, because `add-dependency-object`
+calls handlers over a copy of the handler list, so a removed handler can still run once.
 
-Invariants: fresh-read equivalence assumes stable reads, that is, getters that return the same value
-when read twice without a change in between (WPF exempts XLinq properties that it knows to be
-"non-idempotent" from its check, `PropertyPathWorker.cs:998-1009`). Under that assumption, at entry
-to each callback, the delivered result equals, under P14, a fresh `get`. For a path with no unwatched
-segment (P15), the settled guarantee applies after every path-affecting change is reported,
-including receiver replacement: the last delivered result then equals a fresh `get`. A silent
-replacement can leave the observer stale until another notification reaches it. `add-dependency-object`
-commits a new value and does not notify when the property's equality calls the old and new values
-equal (its D9), so replacing `Child` by a panel that a custom equality of `Child` calls equal to the
-old one leaves the observer subscribed to the old panel; a later change of the new panel's `Width` is
-not heard, and the next notification that reaches the observer re-reads the receivers and re-targets.
-A notification skipped because an earlier handler or callback raised (`add-dependency-object` skips
-the rest of that notification, its D9) is likewise outside the guarantee: the committed value can
-differ from the last delivered result until a later notification reaches the observer.
+What this gives: when all members on the path report their changes, getters give the same value when read
+twice without a change, and no handler raised, the last delivered result equals a fresh `get` after each change
+has finished. A dependency property whose equality calls two objects equal does not report the replacement, as in
+WPF, and a handler that raises keeps the handlers after it from running.
 
 Reclamation: an observer and its sources reference each other through handlers until disposed.
 Tests verify on native and linear wasm that a disposed observer and its former sources are
 reclaimed, as `add-dependency-object` verifies its own cycle shapes.
-
-### P14. Equal results are suppressed (Call)
-
-The observer compares each new result with the last result it delivered, not with the last one it
-computed, so a tolerant equality cannot accumulate drift. `AnyValue` has no equality of its own in
-`add-dependency-object`; equality belongs to the member. When both results are values with the same
-value key, they compare with the equality of the newly resolved terminal member: the dependency
-property's equality through `PropertyInfo::equal_values`, or the equality registered with the plain
-property or indexer (P9). Values with different value keys are unequal. `Absent` equals `Absent`.
-Failures compare by segment index and reason. The source path has no segment to notify, so it
-delivers only its initial result and needs no comparison.
-
-### P15. Unwatched segments are listed (Call)
-
-MAUI's documentation states that changes on objects without `INotifyPropertyChanged` are ignored;
-WPF and Avalonia do the same silently. The observer still evaluates such segments and lists them
-(`unwatched() -> Array[(Int, String)]`) so callers can detect a path that cannot update. The string
-is the member name for a property or qualified segment and the `[...]` text for an indexer.
 
 ### P16. Dispose (Call)
 
@@ -528,10 +447,8 @@ Owner decision 1 places the converter in `moonrockz/xaml/schema`. WPF puts
   which reads the value back and compares values with path equality (P4). The converter passes the
   registry to `@path.parse`, so an owner type from another registry is a load error. The host
   registers the type under its own namespace, as WPF's type lives in the presentation namespace,
-  which this module does not own. All path converters share the resolved argument registration's
-  identity, including across namespace aliases: the schema package keeps one `ArgumentScope` per
-  schema context, created on first use and held by that schema context, and every property path type
-  definition converting in that context uses it.
+  which this module does not own. All path types share one `ObjectKey[PropertyPath]`, so a member of one of
+  them takes the path of another.
 - Loading: the converter builds a `PathResolver` from the `ServiceContext` of `add-xaml-foundation`
   (its D14). An owner prefix goes through `resolve_prefix` (System.Xaml `IXamlNamespaceResolver`); an
   unknown-prefix error is reported only when a prefix is written, and an unprefixed name with no
@@ -541,11 +458,9 @@ Owner decision 1 places the converter in `moonrockz/xaml/schema`. WPF puts
   (`add-xaml-dependency-integration`).
 - Typed arguments during load: argument types resolve with the namespace scope of the value. An
   undeclared prefix or an unknown type is a resolver error, as System.Xaml's `XamlContext` and
-  `ObjectWriterContext` throw for both. The argument type's identity is the shared `ArgumentScope` of
-  the load's schema context and the resolved `XamlType`'s identity, which does not depend on the
-  prefix, the namespace alias the document used (`add-xaml-foundation` D11, D17) or the property path
-  type definition. Equal identities mean the same schema context and the same `XamlType`, that is,
-  the same text-to-value registration. The path holds that name, not a type value:
+  `ObjectWriterContext` throw for both. The argument type's name (P5) is the namespace and name of the resolved
+  `XamlType`, which does not depend on the prefix or on the namespace alias that the document used
+  (`add-xaml-foundation` D11, D17). The path holds that name, not a type value:
   where WPF resolves a `System.Type`, the foundation's type values (`TypeValue` in
   `urn:moonrockz:xaml`, `type_value_type`, its D8) are not used, because the argument needs the
   type's text-input conversion, not a value of the type-value type. The trimmed text converts
@@ -569,12 +484,9 @@ Owner decision 1 places the converter in `moonrockz/xaml/schema`. WPF puts
   `(Control.FontSize)` saves as `(TextElement.FontSize)`. The owner's XAML type is
   `SchemaContext::xaml_type_for_owner(owner)` of `add-xaml-dependency-integration` on the save
   schema: the first XAML type in registration order whose `declared_dependency_owner()` is that owner
-  (types that only inherit the link are not candidates). A typed argument saves under its own XAML type
-  identity with its retained text, an empty retained text as one escaped space (P4). It is printed
-  only when the save schema resolves the same text-to-value registration, compared by registration
-  identity, not by type name: its identity's scope must be the shared scope of the save schema
-  context, so the save schema is the schema the argument was converted in, whichever property path
-  type definition converted it, and its name must name a XAML type there. The prefix comes from `lookup_prefix` for the type's namespace, which declares the
+  (types that only inherit the link are not candidates). A typed argument saves under the name of its type with its
+  retained text, an empty retained text as one escaped space (P4). The save schema must have a XAML type of that name.
+  The prefix comes from `lookup_prefix` for the type's namespace, which declares the
   namespace in the saved document when it is not declared yet, so a namespace that appears only
   inside path text is declared. WPF's `PropertyPathConverter.ConvertTo` does the same for the
   parameters that `NormalizePath` made from type-qualified segments, through
@@ -584,8 +496,7 @@ Owner decision 1 places the converter in `moonrockz/xaml/schema`. WPF puts
   parsed with the converter's registry.
 - A segment or argument that cannot round-trip is a save error naming the member and the owner or
   argument: an owner for which `xaml_type_for_owner` returns none, a generic XAML type (P5), or an
-  argument type whose scope is not the shared scope of the save schema context or whose name names
-  no XAML type there.
+  argument type whose name is no XAML type of the save schema.
 - Re-escaping on save comes from the Owner's round-trip requirement (P4), not from WPF: WPF's
   `PropertyPathConverter.ConvertTo` appends names and parameter strings as they are
   (`PropertyPathConverter.cs:246-277`).
@@ -598,13 +509,12 @@ and chooses among indexer overloads by argument count and type; MAUI chooses amo
 default indexer (`BindingExpression.GetIndexer`, preferring an `int` parameter for an integer-looking
 argument); Avalonia's `ReflectionIndexerNode` takes the `Item` indexer, else the first indexed
 property, checking the type before each base type (`ReflectionIndexerNode.cs:126-160`). Named
-indexers and overload selection are deferred and listed as out of scope in the proposal.
+indexers and overload selection are deferred and listed as out of scope in the proposal, and so is the step
+into the current item of a collection view, which WPF takes for the first name of a path without `/`.
 
-When both a wrapper and its owner type register a default indexer, the receiver's own type's indexer
-wins (nearest first): an indexer segment uses the indexer of the value-type registration of the value
-it is applied to, else the indexer of the nearest owner-type registration along the embedded
-object's owner chain, the order P10 gives plain properties. The registered indexer declares
-its parameter count, the argument types each parameter accepts and how text converts (P9), so a
+When both a value and the dependency object inside it have a default indexer, that of the value is used, the
+order P10 gives plain properties. The registered indexer declares
+its parameters, what they accept and how text converts (P9), so a
 mismatch fails before its getter or setter runs. A later change can add indexer registrations with
 a name or default status and further parameter lists without changing the path model, because an
 indexer segment already keeps each argument's text and typed value.
@@ -615,7 +525,8 @@ Each is forced by MoonBit or by an owner decision and is listed in the module RE
 
 1. **Registered plain properties instead of reflection.** WPF, Avalonia and MAUI find CLR properties
    and indexers by reflection. MoonBit has none, so plain members and the indexer are registered
-   per type (P9), with base views where a derived owner type has its own receiver type.
+   per type (P9). A qualified plain segment names an owner type, because a MoonBit value has no type
+   name: `(sys:String.Length)` on text, which WPF allows, is written `Length` here.
 2. **One default indexer per type.** WPF resolves named indexers and chooses among indexer
    overloads, and MAUI chooses among overloads of the default indexer; this release registers one
    default indexer with one parameter list per type (Owner, P19).
@@ -627,16 +538,15 @@ Each is forced by MoonBit or by an owner decision and is listed in the module RE
    change handlers return `HandlerToken`s, which the observer disposes.
 5. **Strong references.** WPF and Avalonia hold path sources weakly. MoonBit has no weak references,
    so an observer keeps every object on its path alive until `dispose` (P16).
-6. **`AnyValue` results and declared absence.** .NET returns `object` and uses `null` for a missing
-   value; MoonBit has no `Any` type and no universal null, so results are `AnyValue` read back
-   through `ValueKey[T]`, and a registration declares which values are absent (P9, P10).
+6. **`AnyValue` results.** .NET returns `object` and uses `null` for a missing value; MoonBit has no `Any`
+   type and no universal null, so results are `AnyValue` read back through `ValueKey[T]`, a null is the `None`
+   of an optional value type, and a registration says how to step into an optional value (P9, P10).
 7. **Typed arguments compare and print by retained text.** WPF keeps the converted parameter value.
    Erased `AnyValue`s have no general equality, so a typed argument compares by its argument-type
-   identity and the text it was converted from, and prints and saves that text (P4, P18).
-8. **Registry isolation.** WPF has one process-wide set of types and properties. Here a path records
-   its registry, `parse` rejects an owner type from another registry, and `get`, `set` and `observe`
-   reject a registry or dependency object that does not match (P10), following deliberate difference
-   1 of `add-dependency-object`.
+   name and the text it was converted from, and prints and saves that text (P4, P18).
+8. **Registry isolation.** WPF has one process-wide set of types and properties. Here a path belongs to
+   its registry, `parse` rejects an owner type from another registry, and evaluation rejects a dependency
+   object of another registry (P10), following deliberate difference 1 of `add-dependency-object`.
 
 Behavior that follows Avalonia and MAUI over WPF (P3: empty segments, trailing `.` and `[]` are
 diagnostics, and an empty type prefix stays in single literal arguments both accept verbatim, such as
@@ -649,9 +559,9 @@ and `((Type)Property)` of Avalonia binding paths.
 - [Observers keep sources alive] → `dispose` removes every subscription; the README states the
   ownership rule; tests check that a disposed observer holds no subscription, and on native and
   linear wasm that it is reclaimed (P13).
-- [Re-entrant changes during notification] → generation numbers, receiver validation and committed
-  state before every delivery, the initial one included, and the shared nesting guard (P13); tests
-  change the path from inside the initial and later callbacks.
+- [Re-entrant changes during notification] → marked subscriptions, state that is complete before every
+  delivery, the initial one included, and the shared nesting guard (P13); tests change the path from inside
+  the initial and later callbacks.
 - [Reference cycles on reference-counted backends] → an observer and its sources reference each
   other through handlers until disposed; the leak is documented with the dependency-object
   tree-cycle risk.
@@ -660,12 +570,10 @@ and `((Type)Property)` of Avalonia binding paths.
   resolver's not-found leaves the text untouched, that `Lookup[key^  ]` trims the escaped space,
   that `[(sys:String)^ key^ ]` yields `key`, that `[()]` is the text `()`, that `( Width )` keeps its
   spaces, that `()` is the empty name, and that `X[a[[1]],b]` is a syntax error.
-- [Registered setters that mutate before raising] → the contract is documented (P9); the path
-  package cannot enforce it, and its own checks run before any setter.
 - [Concurrent drafts of `add-dependency-object`, `add-xaml-foundation` and
   `add-xaml-dependency-integration`] → this design uses the names those drafts define
   (`DependencyObject::registry()`, `PropertyInfo::owner_type`, `OwnerType::base_type`, `host()`,
-  `guard_nesting`, base views, `SchemaContext::xaml_type_for_owner`); task group 4 adapts to any
+  `guard_nesting`, `SchemaContext::xaml_type_for_owner`); task group 4 adapts to any
   later renames.
 
 ## Migration Plan
@@ -698,47 +606,6 @@ None.
 
 ## Review items
 
-The second review of 2026-12-01 for this change, and where each item is applied.
-
-| Item | Decisions | Requirements | Tasks |
-| --- | --- | --- | --- |
-| 2P1 owner-type plain properties on derived receivers | P5, P9, P10 | Registered value types; Segment resolution; Qualified segment resolution | 2.1, 2.2 |
-| 2P2 declaring owner of a qualified segment | P4, P18 | Type-qualified segments; Path identity and spelling; Property paths on save | 1.2, 4.4 |
-| 2P3 registry for path values | P4, P5, P10, P18 | Registry of a path; Property path type | 1.3, 2.2, 4.2 |
-| 2P4 parse-print-parse and trimming | P3, P4, P6 | Indexer segments; Indexer escapes; Typed indexer arguments; Printing round trip | 1.3, 1.5 |
-| 2P5 delivered values match a fresh `get` | P13 | Re-targeting; Observed result matches evaluation | 3.2, 3.4 |
-| 2P6 guards, initial callback, change sources | P9, P13 | Change observation | 3.1, 3.3 |
-| 2P7 registered indexer | P9, P10, P12, P19 | Registered indexers; Failed sets | 2.1, 2.4 |
-| 2P8 argument-type identity | P5, P18 | Path identity and spelling; Paths that cannot be saved | 1.2, 4.4 |
-| 2P9 generic types | P5, P7, P18 | Unsupported WPF and Avalonia syntax; Paths that cannot be saved | 1.4, 4.4 |
-| 2P10 path values in the schema | P18 | Property path type; Namespace resolution in paths; Typed indexer arguments in XAML | 4.2, 4.3 |
-| 2P11 observation details | P10, P14, P15 | Absent values; Unwatched segments | 2.2, 3.2 |
-| 2P12 converter context and errors | P18 | Typed indexer arguments in XAML; Property path conversion errors | 4.3 |
-| 2P13 differences and comparison table | Context, differences 7 and 8 | none | 2.6 |
-
-The verification round of 2026-12-01 for this change:
-
-| Item | Decisions | Requirements | Tasks |
-| --- | --- | --- | --- |
-| 3P1 observer staleness and receiver identity | P13 | Re-targeting; Observed result matches evaluation | 3.2, 3.3, 3.4 |
-| 3P2 saving across registries and argument registrations | P18 | Paths that cannot be saved | 4.4 |
-| 3P3 indexer argument stages | P3, P4, P6 | Type-qualified segments; Indexer segments; Typed indexer arguments; Printing round trip | 1.3, 1.5 |
-| 3P4 printing `A(B.C)` | P4 | Printing round trip | 1.5 |
-| 3P5 comparison table, `[ ]`, indexer order | Context, P3, P10, P19 | Indexer segments; Indexer resolution order | 1.3, 2.2 |
-| 3P6 setter validation in tests | P12 | none | 2.4 |
-| 3P7 `#` attribution, WPF descriptions | Non-goals, Context, P7 | Unsupported WPF and Avalonia syntax | 1.4 |
-| 3P8 four-target coverage | none | none | all scenario tasks |
-| 3P-OD1 no context for argument conversion (Owner, A) | P6, P18 | Typed indexer arguments in XAML | 4.3 |
-| 3X4 task dependency gates | Change dependencies | none | prerequisites |
-
-The round-4 delta check of 2026-12-01 for this change:
-
-| Item | Decisions | Requirements | Tasks |
-| --- | --- | --- | --- |
-| 4P1 argument converter invoked with absent context | P18, Change dependencies | Typed indexer arguments in XAML | 4.3 |
-| 4P2 empty typed values print with one escaped space | P3, P4, P18 | Typed indexer arguments; Printing round trip; Property paths on save | 1.3, 1.5, 4.4 |
-| 4P3 silent receiver replacement and stable reads | P13 | Observed result matches evaluation | 3.2, 3.4 |
-| 4P4 `()` and `( )` keep the inner name (Owner decision 8) | P3, P4 | Type-qualified segments; Printing round trip | 1.3, 1.4, 1.5 |
-| 4P5 empty type prefix inside indexers follows Avalonia and MAUI | P3, P4, P6 | Typed indexer arguments; Printing round trip | 1.3, 1.5, 1.7 |
-| 4P6 one argument scope per schema context, shared by all path types | P18 | Typed indexer arguments in XAML; Property paths on save | 4.2, 4.4 |
-| 4P7 attributions for P10, P13 and save re-escaping | Context, P10, P13, P18 | Property paths on save | none |
+Item numbers in this document and in the tasks (2P1 to 4P7) are those of the review rounds of 2026-12-01. The source
+check of 2026-12-02 before the implementation replaced items 2P5, 2P11, 3P1 and 4P3 (receiver validation, equal
+results, unwatched segments, absent results), the base views of 2P1 and the argument scopes of 2P8, 3P2 and 4P6.

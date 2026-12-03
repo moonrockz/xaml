@@ -83,11 +83,10 @@ name between the parentheses verbatim, even when empty or white space, as in WPF
 
 ### Requirement: Path identity and spelling
 
-A path SHALL keep its registry id, each qualified segment's resolved member and each typed argument's
+A path SHALL keep its registry, each qualified segment's resolved member and each typed argument's
 argument type and retained text apart from the prefixes and names as written. Equality SHALL compare
-registry ids, names, members (with their declaring owners), argument-type identities and retained
-texts, and SHALL ignore spellings and source ranges. An argument-type identity SHALL be its scope and
-its name in that scope.
+registries, names, members (with their declaring owners), names of argument types and retained
+texts, and SHALL ignore spellings and source ranges.
 
 #### Scenario: Different prefixes for one owner
 - **WHEN** `(local:Grid.Row)` and `(ui:Grid.Row)` are parsed with a resolver that maps both prefixes and `Grid` to the owner type `Grid`
@@ -97,13 +96,9 @@ its name in that scope.
 - **WHEN** `(Control.FontSize)` and `(TextElement.FontSize)` are parsed and `Control` was added as an owner of `FontSize`
 - **THEN** the two paths are equal, as WPF's `NormalizePath` keeps only the resolved property
 
-#### Scenario: Argument types from one scope
-- **WHEN** `Items[(a:Int32)1]` and `Items[(b:Int32)1]` are parsed with resolvers that share one `ArgumentScope` and map both names to its `Int32`
+#### Scenario: Two prefixes for one argument type
+- **WHEN** `Items[(a:Int32)1]` and `Items[(b:Int32)1]` are parsed with a resolver that gives an argument type with one name for both
 - **THEN** the two paths are equal
-
-#### Scenario: Argument-type identity collision
-- **WHEN** `Items[(sys:Int32)1]` is parsed twice with two resolvers that each create their own `ArgumentScope` and name an argument type `Int32`
-- **THEN** the two paths are not equal, and each path's indexer argument holds the value its own converter produced
 
 ### Requirement: Indexer segments
 
@@ -341,30 +336,30 @@ plain segment SHALL be bare unless only parentheses keep it the same segment.
 
 ### Requirement: Registry of a path
 
-`parse` SHALL use the registry passed to it, the default unless one is passed, record its id in the
-path, and fail when the resolver returns an owner type from another registry. `get`, `set` and
-`observe` SHALL fail when the registry passed to them, or a dependency object they reach, belongs to
-another registry than the path's.
+`parse` SHALL use the registry passed to it, the default unless one is passed, and SHALL fail when the
+resolver returns an owner type from another registry. Evaluation SHALL use the registry of the path, and
+a dependency object of another registry, as the source or on the way, SHALL be a failure before any of
+its members is read.
 
 #### Scenario: Owner from another registry
 - **WHEN** two registries each register an owner type `Grid` with an attached property `Row`, and `(Grid.Row)` is parsed with the first registry and a resolver that returns the second registry's `Grid`
 - **THEN** parsing fails with an owner-from-another-registry diagnostic that names `Grid` and covers `Grid.Row`
 
-#### Scenario: Evaluation with another registry
-- **WHEN** `Child.Width` is parsed with a test registry and evaluated with the default registry
-- **THEN** the result is a failure that names the registry mismatch, and no getter runs
+#### Scenario: Object from another registry
+- **WHEN** `(Grid.Row)` and `Content[0]`, parsed with the first registry, are evaluated on a `Button` of the second registry, and on one of the first registry whose `Content` holds an object of the second
+- **THEN** each result is a failure that names the registry mismatch, and no value of the other object is read
 
 ### Requirement: Registered value types
 
 A MoonBit type SHALL be steppable only when registered by its `ValueKey[T]` in a `PropertyRegistry`,
-the default registry unless one is passed. A registration SHALL declare instance plain properties
-with their equality and at most one default indexer, each with a getter, an optional setter and an
-optional change source. It MAY name the dependency object a value embeds and which values are
-absent. A duplicate name or second indexer SHALL fail.
+the default registry unless one is passed. A registration SHALL declare plain properties and at most
+one default indexer, each with a getter, an optional setter and an optional change source. It MAY name
+the inner value of a value, such as the dependency object it embeds or the value of an optional one. A
+duplicate name or second indexer SHALL fail.
 
 #### Scenario: Registration in a test registry
-- **WHEN** `Point` with the plain property `X` is registered in a test `PropertyRegistry`, and `Origin.X` is parsed and evaluated with the default registry
-- **THEN** the result is a failure that names the segment `X`, and parsing and evaluating with the test registry returns the value of `X`
+- **WHEN** `Point` with the plain property `X` is registered in a test `PropertyRegistry`, and `Origin.X` is parsed with the default registry and with the test registry and evaluated
+- **THEN** the first result is a failure that names the segment `X`, and the second is the value of `X`
 
 #### Scenario: Embedded dependency object
 - **WHEN** a `Button` type embeds a dependency object, its registration names that object, and `Content.Width` is evaluated where `Content` holds a `Button` value
@@ -384,33 +379,23 @@ absent. A duplicate name or second indexer SHALL fail.
 
 ### Requirement: Owner-type registrations
 
-An owner-type registration SHALL be keyed by `OwnerType` and SHALL supply the receiver its plain
-members run on: the `DependencyObject`, or a projection from it to a receiver type, typically through
-`host()`. A derived owner type with its own receiver type SHALL supply a base view to the receiver
-type of each base owner type that registers plain members.
+A registration for an `OwnerType` SHALL declare the same members, whose getters, setters and change
+sources take the `DependencyObject`. They SHALL apply to objects of that type and of derived types.
 
-#### Scenario: Accessor through the host
-- **WHEN** the owner type `Shape` registers the plain property `Label` with a projection that unwraps `host()` as a `Shape` value, and `Label` is evaluated on a `Shape` object whose `Label` is "s"
+#### Scenario: Property of the host
+- **WHEN** the owner type `Shape` registers the plain property `Label` with a getter that reads the host value of the object, and `Label` is evaluated on a `Shape` object whose `Label` is "s"
 - **THEN** the result is "s"
 
-#### Scenario: Derived receiver through a base view
-- **WHEN** the owner type `Ellipse` derives from `Shape`, hosts `Ellipse` values, and registers a base view from `Ellipse` to `Shape`, and `Label` is evaluated on an `Ellipse` object whose `Label` is "e"
-- **THEN** the result is "e", read by `Shape`'s getter through the base view
-
-#### Scenario: Missing base view
-- **WHEN** `Ellipse` hosts `Ellipse` values and registers no base view to `Shape`, and `Label` is evaluated on an `Ellipse` object
-- **THEN** the result is a failure that names `Ellipse`, `Shape` and the member `Label`
-
 #### Scenario: Released host
-- **WHEN** `Label` is evaluated on a `Shape` object after `release_host`
-- **THEN** the result is a failure that names the segment `Label` and the missing host
+- **WHEN** that getter raises when there is no host value, and `Label` is evaluated after `release_host`
+- **THEN** the result is a failure that names the segment `Label` and has the error's message
 
 ### Requirement: Registered indexers
 
-A default indexer SHALL register one `ValueKey[V]` shared by its getter result, its equality and its
-setter input, its parameter count, the argument types each parameter accepts, and how text arguments
-convert. A different argument count, an argument type the parameter does not accept, or a failed text
-conversion SHALL be a failure that names the argument, before the indexer's getter or setter runs.
+A default indexer SHALL register the value key of its result and, for each parameter, a value key and the
+conversion of text arguments. A typed argument SHALL fit when its value has the key of the parameter. A different
+argument count, an argument that does not fit, or a failed text conversion SHALL be a failure that names the
+argument, before the indexer's getter or setter runs.
 
 #### Scenario: Indexer of a value type
 - **WHEN** a value type `Row` registers a one-parameter indexer that converts its text argument to a column index, and `Cells[2]` is evaluated on an object whose `Cells` holds a `Row`
@@ -421,31 +406,15 @@ conversion SHALL be a failure that names the argument, before the indexer's gett
 - **THEN** the result is a failure that names the indexer and the argument count, and the getter does not run
 
 #### Scenario: Argument type not accepted
-- **WHEN** `Cells[(sys:String)2]` is evaluated and the indexer's parameter does not accept the string argument type
+- **WHEN** `Cells[(sys:String)2]` is evaluated and the indexer's parameter has an integer key
 - **THEN** the result is a failure that names the argument, and the getter does not run
-
-### Requirement: Indexer resolution order
-
-When both a wrapper and its owner type register a default indexer, the receiver's own type's indexer
-SHALL win (nearest first): an indexer segment SHALL use the indexer of the value-type registration of
-the value it is applied to, else the indexer of the nearest owner-type registration along the
-embedded dependency object's owner chain.
-
-#### Scenario: Wrapper indexer before owner indexer
-- **WHEN** a `Button` value type that embeds a dependency object registers a default indexer, the owner type of that object also registers one, and `Content[0]` is evaluated where `Content` holds a `Button`
-- **THEN** the result comes from the `Button` value type's indexer, and the owner type's indexer getter does not run
-
-#### Scenario: Nearest owner indexer
-- **WHEN** the owner types `Shape` and `Ellipse`, which derives from `Shape`, both register a default indexer, and `[0]` is evaluated on an `Ellipse` object with no value-type indexer
-- **THEN** the result comes from `Ellipse`'s indexer
 
 ### Requirement: Segment resolution
 
-A property name segment SHALL resolve against the value it is applied to: on a dependency object,
-first a dependency property found by name on its owner type and base types, then a plain property of
-the value's type registration, then a plain property of an owner-type registration along the owner
-chain, nearest first; on another registered type, its plain property. A value with no embedded
-dependency object SHALL keep its plain properties.
+A property name SHALL resolve first to a dependency property of the dependency object that the value is or
+has inside, found on its owner type and base types, and then to a registered plain property: of the
+value, then of its inner value, where those of a dependency object are those of its owner type and
+base types, nearest first. An indexer SHALL resolve in the order of the plain properties.
 
 #### Scenario: Dependency property chain
 - **WHEN** `Child.Width` is evaluated on a `Border` whose `Child` is a `Panel` with `Width` = 10
@@ -459,16 +428,19 @@ dependency object SHALL keep its plain properties.
 - **WHEN** `Label` is evaluated on an `Ellipse` object, `Ellipse` derives from `Shape`, and only `Shape` registers the plain property `Label`
 - **THEN** the result is the `Ellipse`'s `Label`, read through `Shape`'s registration
 
-#### Scenario: Plain property without an embedded object
-- **WHEN** a `Label` value whose registration gives no embedded dependency object for it has the plain property `Text` = "a", and `Caption.Text` is evaluated where `Caption` holds that value
-- **THEN** the result is "a"
+#### Scenario: Indexer of the value before that of its object
+- **WHEN** a `Button` value type that embeds a dependency object registers a default indexer, the owner type of that object also registers one, and `Content[0]` is evaluated where `Content` holds a `Button`
+- **THEN** the result comes from the `Button` value type's indexer, and the owner type's indexer getter does not run
+
+#### Scenario: Nearest owner indexer
+- **WHEN** the owner types `Shape` and `Ellipse`, which derives from `Shape`, both register a default indexer, and `[0]` is evaluated on an `Ellipse` object
+- **THEN** the result comes from `Ellipse`'s indexer
 
 ### Requirement: Qualified segment resolution
 
-A qualified dependency segment SHALL read its property from any dependency object of the path's
-registry. A qualified plain segment SHALL apply only to a receiver whose owner type is the member's
-declaring owner or derives from it, reached through the declaring owner's accessor and base views.
-Another receiver, another registry, a missing base view or an unset host SHALL be a segment failure.
+A qualified dependency segment SHALL read its property from any dependency object. A qualified plain
+segment SHALL apply only to a dependency object whose owner type is the member's declaring owner or
+derives from it; another receiver SHALL be a segment failure.
 
 #### Scenario: Attached property
 - **WHEN** `(Grid.Row)` is evaluated on a `Button` that has `Grid.Row` = 2
@@ -479,23 +451,23 @@ Another receiver, another registry, a missing base view or an unset host SHALL b
 - **THEN** the result is the default value of `Panel.Width`
 
 #### Scenario: Qualified plain property on a compatible receiver
-- **WHEN** `(Shape.Label)` is evaluated on an `Ellipse` whose owner type derives from `Shape`, which registers a base view to `Shape`, and whose `Label` is "e"
+- **WHEN** `(Shape.Label)` is evaluated on an `Ellipse` whose owner type derives from `Shape` and whose `Label` is "e"
 - **THEN** the result is "e"
 
 #### Scenario: Qualified plain property on an incompatible receiver
 - **WHEN** `(Shape.Label)` is evaluated on a `Button`, which does not derive from `Shape`
 - **THEN** the result is a failure that names the segment `(Shape.Label)` and the type `Button`
 
-#### Scenario: Property from another registry
-- **WHEN** two registries each register an owner type `Grid` with an attached property `Row`, the path `(Grid.Row)` is parsed with the first registry, and it is evaluated with the first registry on a `Button` of the second registry
-- **THEN** the result is a failure that names the registry mismatch, and no value is read
+#### Scenario: Value without a dependency object
+- **WHEN** `Caption.(Panel.Width)` is evaluated where `Caption` holds text
+- **THEN** the result is a failure that names the segment `(Panel.Width)` and says that it needs a dependency object
 
 ### Requirement: Evaluation without raising
 
-Evaluating a path on a source SHALL return the value at the end of the path, `Absent`, or a failure,
+Evaluating a path on a source SHALL return the value at the end of the path or a failure,
 and SHALL not raise. A failure SHALL name the first segment that did not resolve, its index and range
 in the path, and the reason: no such member on the named type, a value that cannot be stepped into,
-an absent value, a registry mismatch, or a getter or indexer that raised.
+a null value, a registry mismatch, or a getter or indexer that raised.
 
 #### Scenario: Unresolved segment
 - **WHEN** `Child.Height` is evaluated on a `Border` whose `Child` is a `Panel` that has no `Height` property
@@ -505,32 +477,26 @@ an absent value, a registry mismatch, or a getter or indexer that raised.
 - **WHEN** `Origin.X` is evaluated and the type of `Origin`'s value is not registered
 - **THEN** the result is a failure that names the segment `X` and a value that cannot be stepped into
 
+#### Scenario: Getter that raises
+- **WHEN** the getter of the plain property `X` raises, and `Origin.X` is evaluated
+- **THEN** the result is a failure that names the segment `X` and has the error's message
+
 #### Scenario: Source path
 - **WHEN** `.` is evaluated on a source
 - **THEN** the result is the source itself
 
-### Requirement: Absent values
+### Requirement: Null values
 
-A source, or a dependency property, plain property or indexer read, whose value its type's
-registration declares absent SHALL give `Absent` when nothing follows it. Traversing past an absent
-value SHALL be a failure that names the next segment and an absent value. A segment that needs a
-dependency object on a value without one SHALL be a failure that names that segment.
+A last segment whose value is the `None` of an optional type SHALL give that value. A step past it SHALL be
+a failure that names the next segment and a null value.
 
-#### Scenario: Absent last value
-- **WHEN** `Child` is evaluated on a `Border` whose `Child` holds a value that its type's registration declares absent
-- **THEN** the result is `Absent`
+#### Scenario: Null at the end
+- **WHEN** `Child` is evaluated on a `Border` whose `Child`, of an optional type, is `None`
+- **THEN** the result is the value `None`, read back with the key of `Child`
 
-#### Scenario: Traversing past an absent value
+#### Scenario: Step past a null value
 - **WHEN** `Child.Width` is evaluated on that `Border`
-- **THEN** the result is a failure that names the segment `Width`, its index 1 and an absent value
-
-#### Scenario: Absent source
-- **WHEN** `.` and `Width` are evaluated on a source value that its type's registration declares absent
-- **THEN** `.` gives `Absent`, and `Width` gives a failure at segment 0 that names an absent value, checked before segment 0 is read
-
-#### Scenario: Value without a dependency object
-- **WHEN** `Caption.Width` is evaluated where `Caption` holds a `Label` value with no embedded dependency object and no plain property `Width`
-- **THEN** the result is a failure that names the segment `Width` and an absent dependency object
+- **THEN** the result is a failure that names the segment `Width`, its index 1 and a null value
 
 ### Requirement: Setting through a path
 
@@ -548,50 +514,30 @@ Setting the source path SHALL fail.
 
 ### Requirement: Failed sets
 
-Before it calls the last segment's getter or setter, `set` SHALL resolve the receiver and check the
-registry, writability, the value's key (the indexer's `ValueKey[V]` for an indexer) and indexer
-arguments. These failures and validation failures SHALL raise an error that names the segment and
-change nothing; registered setters SHALL raise before they mutate. A change-notification failure
-SHALL propagate after the commit, keeping the new value.
+Setting SHALL raise an error that names the segment, before a setter runs, when a segment does not
+resolve, a plain property or indexer has no setter or a value key other than the value's, or the arguments of the
+indexer do not fit. An error of the write itself, of `set_value` or of a setter, SHALL reach the
+caller unchanged. A read-only dependency property SHALL NOT be writable through a path.
 
 #### Scenario: Unresolved receiver
-- **WHEN** `Child.Width` is set on a `Border` whose `Child` holds an absent value
+- **WHEN** `Child.Width` is set on a `Border` whose `Child` is `None`
 - **THEN** setting fails with an error that names the segment `Width`, and no value changes
 
 #### Scenario: Rejected value
 - **WHEN** `Child.Width` is set to -1 and `Width`'s validation callback rejects negative values
-- **THEN** setting fails with an error that names the segment `Width`, and `Width` keeps its value
+- **THEN** setting fails with the error of `set_value`, which names `Panel.Width`, and `Width` keeps its value
 
 #### Scenario: Wrong value type
-- **WHEN** `Child.Width` is set to a string value
-- **THEN** setting fails with an error that names the segment `Width` and the expected value type, and no setter or `set_value` is called
-
-#### Scenario: Wrong value type for an indexer
-- **WHEN** `Cells[2]` is set to a string value and the indexer's value key is an integer key
-- **THEN** setting fails with an error that names the indexer and the expected value type, and neither the indexer's getter nor its setter runs
+- **WHEN** `Child.Width`, a plain property and an indexer, all with integer keys, are each set to a string value
+- **THEN** setting fails with an error that names the member and the expected value type, and no getter or setter of the last segment runs
 
 #### Scenario: Notification failure after the commit
 - **WHEN** `Child.Width` is set to 20 and a change handler on the `Panel`'s `Width` raises
 - **THEN** setting raises the handler's error, and `Width` of the `Panel` is 20
 
-### Requirement: Read-only segments
-
-Setting SHALL fail with an error that names the segment when the last segment is a plain property or
-indexer without a setter, or a dependency property registered with `register_read_only`. Setting
-through a path with a `DependencyPropertyKey[T]` SHALL write the last segment when it is that key's
-property, and SHALL fail otherwise.
-
-#### Scenario: Read-only dependency property without its key
+#### Scenario: Read-only dependency property
 - **WHEN** `Child.ActualWidth` is set and `ActualWidth` is registered with `register_read_only`
-- **THEN** setting fails with an error that names the read-only segment `ActualWidth`
-
-#### Scenario: Read-only dependency property with its key
-- **WHEN** `Child.ActualWidth` is set to 5 with the `DependencyPropertyKey` that `register_read_only` returned
-- **THEN** `ActualWidth` of the `Panel` is 5
-
-#### Scenario: Key of another property
-- **WHEN** `Child.ActualWidth` is set with the key of `ActualHeight`
-- **THEN** setting fails with an error that names the segment `ActualWidth` and the key's property `ActualHeight`
+- **THEN** setting fails with an error that names the read-only property `ActualWidth`
 
 #### Scenario: Plain property without a setter
 - **WHEN** `Origin.X` is set and `X` of `Point` has no setter
@@ -599,11 +545,10 @@ property, and SHALL fail otherwise.
 
 ### Requirement: Change observation
 
-Observing SHALL subscribe, up to and including the first resolved member whose read failed or was
-absent, to object change handlers filtered by the segment's `PropertyInfo` and to change sources,
-which return an unsubscribe function. It SHALL commit before the initial delivery, run every delivery
-inside `guard_nesting`, and dispose every subscription before an error from the initial callback
-propagates.
+Observing SHALL subscribe, up to and including the first resolved member whose read failed or which
+the next segment cannot step into, to object change handlers filtered by the segment's `PropertyInfo` and
+to change sources. It SHALL subscribe before the initial delivery, run every delivery inside
+`guard_nesting`, and dispose every subscription before an error from the initial callback propagates.
 
 #### Scenario: Initial result
 - **WHEN** `Child.Width` is observed on a `Border` whose `Panel` has `Width` = 10
@@ -639,11 +584,9 @@ propagates.
 
 ### Requirement: Re-targeting
 
-On a notification for segment k, the observer SHALL re-read its receivers from the source before
-delivering, compare them by receiver identity, and rebuild from the first changed receiver, else
-from segment k, re-reading that member even after a failed read. A subscription SHALL be reused only
-while it watches the same receiver identity; others SHALL be removed and their notifications
-ignored. The callback result SHALL follow the Observed result matches evaluation requirement.
+On a notification for segment k, the observer SHALL read that member again on its receiver, also after a
+failed read, remove its subscriptions after k, evaluate and subscribe the rest, and deliver the result, also
+when it equals the last one, as WPF does. Notifications of a removed subscription SHALL be ignored.
 
 #### Scenario: Intermediate change
 - **WHEN** `Child.Width` is observed, the `Border`'s `Child` is replaced by a `Panel` with `Width` = 30, and then the old `Panel`'s `Width` changes
@@ -651,81 +594,36 @@ ignored. The callback result SHALL follow the Observed result matches evaluation
 
 #### Scenario: Old child's leaf notifies first
 - **WHEN** `Child.Width` is observed on a `Border` whose `Child` is panel A with `Width` = 10, and the change callback of `Child` sets A's `Width` to 50 while `Child` is replaced by panel B with `Width` = 30, so A's `Width` notification reaches the observer before the `Child` notification
-- **THEN** the observer delivers 30 once and never 50, and at entry to each callback the delivered result equals a fresh `get`
+- **THEN** the observer delivers 50 and then 30, as a WPF binding does
 
 #### Scenario: Path becomes unresolved
-- **WHEN** `Child.Width` is observed and `Child` is set to a value its registration declares absent
+- **WHEN** `Child.Width` is observed and `Child` is set to `None`
 - **THEN** the observer notifies once with a failure that names the segment `Width`, and keeps its subscription on the `Border`
 
 #### Scenario: Path resolves again
 - **WHEN** `Child` is then set to a `Panel` with `Width` = 7
 - **THEN** the observer notifies once with 7
 
-#### Scenario: Equal but distinct receivers
-- **WHEN** `Origin.X` is observed on a `Shape` whose plain property `Origin`, with a change source and an equality that compares contents, holds the mutable `Point` p1 with `X` = 1; `Origin` is set to a distinct `Point` p2 with `X` = 1 and its source reports; and then p1's `X` and then p2's `X` change to 9 and their sources report
-- **THEN** the observer delivers nothing for the replacement and for p1's change, notifies once with 9 for p2's change, and holds no subscription on p1
-
-### Requirement: Equal results are not notified
-
-The observer SHALL notify only when the new result is not equal to the last result it delivered.
-Values with the same value key SHALL compare with the equality of the newly resolved terminal member:
-the dependency property's equality, or the plain property's or indexer's registered equality. Values
-with different value keys SHALL be unequal. `Absent` SHALL equal `Absent`; failures SHALL compare by
-segment index and reason.
-
-#### Scenario: Plain property equality
-- **WHEN** `Origin.X` is observed, `X` is registered with an equality that ignores differences below 0.001, and `X` changes from 1.0 to 1.0001
-- **THEN** the observer does not notify
-
-#### Scenario: Tolerance does not accumulate
-- **WHEN** `X` then changes from 1.0001 to 1.0007 and then to 1.0012
-- **THEN** the observer does not notify for 1.0007 and notifies once with 1.0012, because each value is compared with the delivered 1.0
-
 #### Scenario: Equal result
-- **WHEN** `Child.Width` is observed and `Child` is replaced by another `Panel` whose `Width` equals the current result
-- **THEN** the observer does not notify
+- **WHEN** `Child.Width` is observed and `Child` is replaced by another `Panel` with the same `Width`
+- **THEN** the observer notifies once with that value
 
-#### Scenario: Same failure
-- **WHEN** the result is a failure at segment `Width` and an intermediate change gives the same failure
-- **THEN** the observer does not notify
+#### Scenario: Member without a change source
+- **WHEN** `Origin.X` is observed, the plain property `X` of `Point` has no change source and changes, and then `Origin` is set to another `Point`
+- **THEN** the observer notifies only for the change of `Origin`, with the `X` of the new `Point`
 
 ### Requirement: Observed result matches evaluation
 
-With stable reads, at entry to each callback the delivered result SHALL equal, by the observer's
-equality rule, a fresh evaluation. For a path with no unwatched segment, once every path-affecting
-change is reported, receiver replacement included, the last delivered result SHALL equal a fresh
-evaluation. A silent replacement, or a notification skipped because a handler raised, can leave the
-observer stale until another notification reaches it.
+When every change on the path is reported, getters give stable reads and no handler raises, the last
+delivered result SHALL equal a fresh evaluation after each change has finished.
 
 #### Scenario: Random changes
-- **WHEN** random sequences of changes to intermediate values, leaf values and indexer collections are applied to an observed, fully watched path whose getters give stable reads, some of them from inside the callback or from change callbacks of intermediate properties, and every change that affects the path is reported
-- **THEN** at entry to each callback, and after each reported change has finished, the last delivered result equals a fresh `get`, on wasm, wasm-gc, js and native
-
-#### Scenario: Silent receiver replacement
-- **WHEN** `Child.Width` is observed on a `Border` whose dependency property `Child`, with an equality that compares panels by `Width`, holds panel A with `Width` = 10; `Child` is set to the distinct panel B with `Width` = 10, which does not notify; B's `Width` then changes to 40; and A's `Width` then changes to 70
-- **THEN** the replacement and B's change deliver nothing, and A's change makes the observer re-read `Child`, re-target to B and deliver 40
+- **WHEN** random sequences of changes to intermediate values, leaf values and indexer collections are applied to an observed path whose members all report their changes, some of them from inside the callback or from change callbacks of intermediate properties
+- **THEN** after each change has finished, the last delivered result equals a fresh `get`, on wasm, wasm-gc, js and native
 
 #### Scenario: Notification skipped by a raising handler
 - **WHEN** `Child.Width` is observed with `Width` = 10, a change handler added to the `Panel` before the observer subscribed raises when `Width` becomes 20, and `Width` is set to 20 and then to 25
 - **THEN** the first set raises the handler's error with `Width` = 20 committed and the observer not notified, and the second set notifies the observer once with 25
-
-### Requirement: Unwatched segments
-
-The observer SHALL list the segments it evaluated whose member has no change source, with each
-segment's index and its member name, or the `[...]` text for an indexer, and SHALL update the list
-when re-targeting. Unwatched segments SHALL still be re-evaluated when an earlier segment changes.
-
-#### Scenario: Segment without a change source
-- **WHEN** `Origin.X` is observed and the plain property `X` of `Point` has no change source
-- **THEN** the observer lists `X` at index 1 as unwatched, and still notifies when `Origin` changes to a `Point` with a different `X`
-
-#### Scenario: Unwatched qualified and indexer segments
-- **WHEN** `(Shape.Label)[2, 3]` is observed on a `Shape` object and neither the plain property `Label` nor the indexer of its value has a change source
-- **THEN** the observer lists `Label` at index 0 and `[2, 3]` at index 1 as unwatched
-
-#### Scenario: Fully watched path
-- **WHEN** `Child.Width` is observed over dependency properties
-- **THEN** the unwatched list is empty
 
 ### Requirement: Disposing an observer
 

@@ -18,30 +18,24 @@ model instead of each inventing its own.
   such as `[(sys:Int32)42]`, WPF's bracket-nesting and trailing white-space rules and the `^`
   escape. The parser takes a resolver for prefixes, owner types and argument types, and a
   `PropertyRegistry`, and reports diagnostics with UTF-16 ranges.
-- A path records its registry and keeps resolved members and argument-type identities apart from
+- A path belongs to the registry it was parsed with and keeps resolved members and argument types apart from
   their spellings. It compares by identity: a qualified segment by its member, whose declaring owner
-  is the registering owner type (as WPF's `NormalizePath` does), and a typed argument by its
-  argument-type identity and retained text. Printing gives text that parses back to an equal path,
+  is the registering owner type (as WPF's `NormalizePath` does), and a typed argument by the name of its
+  type and retained text. Printing gives text that parses back to an equal path,
   keeping parentheses around plain names only where bare text would parse differently.
 - Add value-type and owner-type registration in the `PropertyRegistry` (the global default unless
-  one is passed, through its extension tables): instance plain properties and one default indexer,
+  one is passed, through its extension tables): plain properties and one default indexer,
   each with a getter, an optional setter and an optional change source that returns an unsubscribe
-  function, plus an optional embedded dependency object and an optional absent-value test. An
-  owner-type registration reaches its receiver from the dependency object (through `host()` or the
-  object itself), with base views for derived owner types that have their own receiver type. The
-  indexer declares its value key, parameter count, accepted argument types and text conversion.
-  MoonBit has no reflection, so this stands in for .NET property lookup.
-- Add evaluation: get the value at the end of a path, an explicit absent result, or a failure that
-  names the segment and the reason, without raising. Set the value of the last segment: resolution,
-  writability, type and validation failures change nothing, and a failure from a change
-  notification propagates after the value is committed. Parsing, evaluation, setting and
+  function. A value type can name the value inside it, such as its dependency object or the value of an
+  optional one. The members of an owner type take the dependency object. MoonBit has no reflection, so this
+  stands in for .NET property lookup.
+- Add evaluation: get the value at the end of a path, or a failure that names the segment and the reason,
+  without raising. Set the value of the last segment: a path that does not resolve changes nothing, and an
+  error of the write itself reaches the caller unchanged. Parsing, evaluation, setting and
   observation do not cross registries.
-- Add observation: subscribe to every segment up to the first failing or absent producer, commit
-  before delivering the initial result, deliver inside the shared nesting guard, validate the cached
-  receivers before each delivery so that, with stable reads, every delivered result equals a fresh
-  `get`, re-read and
-  re-target on change, notify only when the result differs from the last delivered result, list
-  unwatched segments, and dispose every subscription, also when the initial callback raises.
+- Add observation as in WPF: subscribe to every segment up to the first that fails, deliver the initial
+  result, read the changed member again and re-target the segments after it, deliver inside the shared nesting
+  guard, and dispose every subscription, also when the initial callback raises.
   Evaluation and re-targeting are iterative.
 - Add the XAML property path type converter to `moonrockz/xaml/schema`: a property path type whose
   registered `TypeConverter` parses attribute text with a given registry and a resolver over the
@@ -49,13 +43,14 @@ model instead of each inventing its own.
   error), converts typed arguments with invariant rules and no conversion context, as WPF, and on
   save writes each qualified segment under its declaring owner's canonical XAML registration and each
   typed argument under its own XAML type, with the prefix from `lookup_prefix`; a path from another
-  registry, or an argument whose text-to-value registration the save schema does not share, fails.
+  registry, or an argument whose type the save schema does not have, fails.
 
 ### Out of scope
 
 - Data binding, binding modes, value converters of bindings, fallback values and `RelativeSource`.
   Paths are in scope; bindings that use them are not.
-- WPF current-item syntax (`/`) and path parameters (`(0)`, typed
+- WPF current-item syntax (`/`), the step into the current item of a collection view that WPF takes for a
+  first name without `/`, and path parameters (`(0)`, typed
   `PropertyPath(String, Object[])` construction).
 - Segments that start with `#` (Owner exclusion; WPF gives `#` no meaning, and Avalonia uses it for
   element names).
@@ -94,7 +89,7 @@ None.
   type converter. No other `moonrockz/xaml` package imports the path package.
 - Depends on `add-dependency-object` (`PropertyRegistry` with a global default, `RegistryId` and
   extension tables, `OwnerType` with `base_type` and `add_owner`, `DependencyProperty[T]`,
-  `PropertyInfo` with `owner_type` and `equal_values`, `DependencyPropertyKey[T]` and `set_with_key`,
+  `PropertyInfo` with `owner_type`,
   `ValueKey[T]` with the shared keys and `AnyValue`, host values with `host()` and `release_host`,
   `DependencyObject::registry()`, `add_change_handler` with `HandlerToken` (its task 3.4),
   `guard_nesting`, commit-before-notify, and registry isolation) and, for the XAML part, on
