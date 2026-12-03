@@ -36,7 +36,7 @@ The object reader SHALL declare every namespace the stream uses before the root,
 prefix order (`XamlObjectReader`: invariant culture; difference 22): `x` for the XAML language
 namespace; `""` for the first other one, the root type's if it is one; the preferred prefix; for a
 CLR-style namespace without a scope `local`, with one its segments' lowercased initials, `p` if
-that is `x` or `xml`, `local` if empty; else `p`. Taken prefixes get a number.
+that is `x`, `xml`, `xmlns` or no NCName, `local` if empty; else `p`. Taken prefixes get a number.
 
 #### Scenario: Prefixes for used namespaces
 - **WHEN** a `Panel` in `urn:ui` holds a `Gauge` in `urn:gauges`, which has no preferred prefix, and a `Tag` of `{x:Null}`
@@ -49,6 +49,10 @@ that is `x` or `xml`, `local` if empty; else `p`. Taken prefixes get a number.
 #### Scenario: Prefix for a CLR-style namespace
 - **WHEN** a `Panel` holds a `Dial` registered in `clr-namespace:Company.Controls;assembly=lib` and a `Knob` registered in `clr-namespace:Company.Common;assembly=lib`, neither with a preferred prefix
 - **THEN** the stream declares `cc` for the `Company.Controls` URI and `cc1` for the `Company.Common` URI, in ascending prefix order with the other declarations
+
+#### Scenario: Initials that are no prefix
+- **WHEN** a `Panel` holds a `Part` registered in `clr-namespace:X.M.L.N.S;assembly=lib`, or one in `clr-namespace:2D.Shapes;assembly=lib`
+- **THEN** the stream declares `p` for that URI, and the document can be written and loaded
 
 #### Scenario: Mixed-case prefixes
 - **WHEN** a `Panel` in `urn:ui` holds a `Gauge` in `urn:gauges` with the preferred prefix `a` and a `Dial` in `urn:dials` with the preferred prefix `B`

@@ -351,6 +351,8 @@ test "prefix for a CLR-style namespace" {
     clr_type("Company.Common", "Knob"),
     clr_type("Xaml", "Part"),
     clr_type("X.M.L", "Part"),
+    clr_type("X.M.L.N.S", "Part"),
+    clr_type("2D.Shapes", "Part"),
   ])
   let panel = ui_element("Panel", [
     ("Child", new_element(dial)),
@@ -377,6 +379,15 @@ test "prefix for a CLR-style namespace" {
     ),
   ])
   assert_eq(declared(context, panel).map(entry => entry.0), ["", "p", "p1"])
+  // These initials are no prefix. `XamlObjectReader` gives them, and its document cannot be written.
+  for clr_namespace in ["X.M.L.N.S", "2D.Shapes"] {
+    let part = @nodes.XamlTypeName::new(
+      @schema.clr_namespace_uri(clr_namespace, "lib"),
+      "Part",
+    )
+    let panel = ui_element("Panel", [("Child", new_element(part))])
+    assert_eq(declared(context, panel), [("", ui), ("p", part.namespace_uri)])
+  }
 }
 
 ///|

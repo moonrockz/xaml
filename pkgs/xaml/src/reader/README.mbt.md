@@ -365,6 +365,8 @@ one of these:
 ### Deliberate differences from System.Xaml
 
 - Root declarations are sorted by ordinal prefix comparison.
+- The prefix of a CLR-style namespace is always valid. The first letters of `X.M.L.N.S` give `xmlns` in System.Xaml, which
+  then cannot write the document.
 - A list without an item type is an `x:Array` of the common type of its items.
 - References are checked: each one must get its object when the document loads.
 - A name scope that has a name keeps it when something refers to it. System.Xaml writes a second one, and the

@@ -1363,7 +1363,8 @@ pull-reader trait, with no line information.
   namespace when the root is in the XAML language namespace (`FindPrefix`). A CLR-style
   namespace without a preferred prefix (2F61, `XamlSchemaContext.GetPrefixForClrNs`) gets `local`
   without a scope; with a scope, the lowercased initials of its segments (`cc` for
-  `Company.Controls`), `p` if that is `x` or `xml`, `local` if empty; collisions add a number. Root
+  `Company.Controls`), `p` if that is `x` or `xml`, `local` if empty; collisions add a number. It is `p`
+  also for `xmlns` and for what is no prefix, such as `2s` for `2D.Shapes` (difference 33). Root
   declarations are written in ascending prefix order: `GetSortedNamespaceNodes` sorts them in "reverse
   alphabetical order of prefixes" and the reader pushes them on a stack (`XamlObjectReader.cs:79-101,
   2544-2573`, checked with .NET 10; 3F6 read the sort alone and had them descending),
@@ -1853,7 +1854,8 @@ Difference 33 comes from task group 8 (Owner, 2026-12-02, delegated to a reviewe
 33. Where `XamlObjectReader` writes a document that does not load or that loses a value or a name, the object
     reader writes another one: a name scope with an `x:Name` alias has only that name (D24), the key of a
     name scope in a dictionary is read in the scope of the item, as it is loaded, an entry has its key when the
-    `x:Key` alias is not written (D20), a container in a writable member always has its own element (D20), and the construction cases in D23. A generated name is
+    `x:Key` alias is not written (D20), a container in a writable member always has its own element (D20), the initials of a CLR-style
+    namespace that are no prefix or are `xmlns` give `p` (D20), and the construction cases in D23. A generated name is
     not one that the graph has (D24), where `XamlObjectReader` fails. Other output of
     `XamlObjectReader` that does not load stays the same, such as arrays in a cycle and an object that its own
     arguments hold.

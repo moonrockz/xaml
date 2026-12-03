@@ -44,7 +44,8 @@ fn RootDeclarations::prefix_of(
 
 ///|
 /// The prefix of a namespace without a preferred one: for a CLR-style namespace the first letters of its segments,
-/// and `local` without a scope (System.Xaml `XamlSchemaContext.GetPrefixForClrNs`).
+/// and `local` without a scope (System.Xaml `XamlSchemaContext.GetPrefixForClrNs`). It is `p` when the letters are
+/// reserved or no prefix.
 fn default_prefix(namespace_uri : String) -> String {
   guard namespace_uri.strip_prefix("clr-namespace:") is Some(clr) else {
     return "p"
@@ -61,8 +62,9 @@ fn default_prefix(namespace_uri : String) -> String {
   }
   match initials.to_string().to_lower() {
     _ if scope.is_empty() => "local"
-    "x" | "xml" => "p"
     "" => "local"
+    "x" | "xml" | "xmlns" => "p"
+    initials if !@nodes.is_ncname(initials) => "p"
     initials => initials
   }
 }
