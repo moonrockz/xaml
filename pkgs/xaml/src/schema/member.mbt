@@ -75,8 +75,9 @@ pub struct XamlMember {
   priv event_adder : EventAdder?
   /// Whether `add_paired_event_member` registered the member.
   priv paired_registration : Bool
-  /// The other member of a pair, linked when the type is built.
-  priv paired : Ref[XamlMember?]
+  /// Whether the type that has the member has the other one of the pair too. They do not refer to each other,
+  /// because native and wasm do not free a cycle.
+  priv is_paired : Bool
 }
 
 ///|
@@ -144,7 +145,14 @@ pub fn XamlMember::event_adder(self : XamlMember) -> EventAdder? {
 /// event and the event for the attached event, as the type that the member was found on has them.
 /// `None` for every other member, and for one whose partner a derived type replaced.
 pub fn XamlMember::paired_event(self : XamlMember) -> XamlMember? {
-  self.paired.val
+  // The two are registered together and differ only in their kind.
+  if !self.is_paired {
+    None
+  } else if self.kind is Event {
+    Some({ ..self, kind: AttachedEvent, })
+  } else {
+    Some({ ..self, kind: Event, })
+  }
 }
 
 ///|
@@ -213,6 +221,6 @@ pub fn XamlMember::directive(
     should_serialize: None,
     event_adder: None,
     paired_registration: false,
-    paired: Ref(None),
+    is_paired: false,
   }
 }

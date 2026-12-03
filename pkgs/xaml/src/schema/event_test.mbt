@@ -180,6 +180,45 @@ test "paired registration" {
 }
 
 ///|
+test "a pair of a generic type" {
+  let box_of = argument => {
+    @nodes.XamlTypeName::new(ui, "Box", type_arguments=[argument])
+  }
+  let calls = []
+  let context = @schema.SchemaContextBuilder::new()
+    .add_type(
+      @schema.XamlTypeDefinition::new(ui, "Box", type_parameters=["T"]).add_paired_event_member(
+        "Click",
+        adder=recording_adder("a", calls),
+      ),
+    )
+    .add_type(
+      @schema.XamlTypeDefinition::new(
+        ui,
+        "Ints",
+        base_type=box_of(@schema.int32_type),
+      ),
+    )
+    .build()
+  let closed = box_of(@schema.int32_type)
+  for name in [closed, ui_type("Ints")] {
+    let t = context.resolve_type(name)
+    assert_eq(
+      t
+      .find_member("Click")
+      .bind(m => m.paired_event())
+      .map(m => m.member_name()),
+      Some(Attached(owner=closed, name="Click")),
+    )
+    let event = t.attached_member("Click").bind(m => m.paired_event()).unwrap()
+    assert_eq(event.member_name(), Member(owner=closed, name="Click"))
+    assert_eq(event.kind, Event)
+    call_adder(t, event, "One")
+  }
+  assert_eq(calls.length(), 2)
+}
+
+///|
 test "a redeclared instance member leaves no pair" {
   let calls = []
   let context = @schema.SchemaContextBuilder::new()

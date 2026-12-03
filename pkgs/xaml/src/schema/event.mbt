@@ -89,14 +89,12 @@ fn XamlTypeDefinition::add_event_pair(
 }
 
 ///|
-/// Link the members of each pair that a type has: the event among `members` and the attached event
-/// among `attached_events` of one name, both registered together by one declaring type. The linked
-/// copies replace the members in the maps.
-fn link_pairs(
+/// Mark the members of each pair that a type has: the event among `members` and the attached event
+/// among `attached_events` of one name, both registered together by one declaring type.
+fn mark_pairs(
   members : Map[String, XamlMember],
   attached_events : Map[String, XamlMember],
 ) -> Unit {
-  let pairs : Array[(XamlMember, XamlMember)] = []
   for name, event in members {
     guard event.kind is Event && event.paired_registration else { continue }
     guard attached_events.get(name) is Some(attached) &&
@@ -104,15 +102,8 @@ fn link_pairs(
       attached.declaring_type == event.declaring_type else {
       continue
     }
-    pairs.push((event, attached))
-  }
-  for pair in pairs {
-    let event = { ..pair.0, paired: Ref(None), }
-    let attached = { ..pair.1, paired: Ref(None), }
-    event.paired.val = Some(attached)
-    attached.paired.val = Some(event)
-    members[event.name] = event
-    attached_events[attached.name] = attached
+    members[name] = { ..event, is_paired: true, }
+    attached_events[name] = { ..attached, is_paired: true, }
   }
 }
 

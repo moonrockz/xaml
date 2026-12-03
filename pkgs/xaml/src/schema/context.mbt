@@ -714,7 +714,7 @@ pub fn SchemaContextBuilder::build(
           should_serialize: entry.should_serialize,
           event_adder: entry.event_adder,
           paired_registration: entry.paired,
-          paired: Ref(None),
+          is_paired: false,
         }
         let registered = match entry.dependency {
           Some(dependency) =>
@@ -940,7 +940,7 @@ pub fn SchemaContextBuilder::build(
         Unreachable => None
       }
     })
-    link_pairs(members, attached_events)
+    mark_pairs(members, attached_events)
     let add_item = match collection {
       Some(d) =>
         match (d.add_item, adapter(link_of(d), "add")) {
