@@ -16,9 +16,9 @@ writes the values that are set locally. This change connects the XAML pipeline t
   dependency object inside a `XamlObject` of that type. `XamlType::dependency_owner` and
   `XamlType::dependency_object` read the link back; `XamlType::declared_dependency_owner` reads only
   a declared link, and `SchemaContext::xaml_type_for_owner` returns an owner type's canonical XAML
-  type: the first type in registration order that declares a link to it (several may; a definition
+  type: the first type in registration order that declares it (several may; a definition
   declares at most one). This change defines both lookups; the foundation knows no owner types. A
-  type without its own link or converter
+  type without its own owner type, function or converter
   takes each from its nearest base registration (converters stop before `x:Object`), run on the
   derived object through the foundation's base view; `build()` rejects a missing base view and a
   mapping whose property comes from another registry than its owner type.
@@ -29,12 +29,9 @@ writes the values that are set locally. This change connects the XAML pipeline t
   dependency link, else keeps the handle; explicit null converts to a distinct null key.
 - A XAML instance member maps to a dependency property with conversions between `XamlValue` and the
   property's value type; its declaring type must be linked. A XAML attached member maps to an
-  attached dependency property with a value type, a getter, an optional target type and the
-  dependency owner type it declares for (the declaring type's link, else given explicitly, which a
-  linkless declaring type must do), and
-  loading reaches the dependency object through the receiving object, so static owners such as
-  `TextOptions` need no link. `build()` rejects a linked target type from another registry than the
-  property. A linked object whose link returns no dependency object is a load or save error.
+  attached dependency property with a value type. Its declaring type declares an owner type, without a
+  link when it is a static owner such as `TextOptions`, and
+  loading reaches the dependency object through the receiving object, which can be of any linked type. A linked object whose link returns no dependency object is a load or save error.
 - Loading sets the value through `set_value`. A failed conversion or a rejected value is a load error
   with the member, the input value, its source range and the reason. A read-only scalar has no
   setter; items are appended to the existing per-instance collection or dictionary that the getter
@@ -46,13 +43,11 @@ writes the values that are set locally. This change connects the XAML pipeline t
   it holds a local value, and the local value is what is written: instance mappings use the
   foundation's `save_reader?` (its task 2.10) returning `read_local_value`, with object-reader
   support (its task 8.3); attached mappings save the merged attached-store entry. Attached
-  dependency properties merge with the type's attached member store, once per property under its
-  canonical member (the first one whose recorded owner is the property's owner type; without one
-  the property is omitted as unmapped, Owner 2026-12-01); a direct
-  member suppresses its attached aliases in the merged store, and the dependency-property value
-  wins over the store's entry. An attached value on a receiver outside its member's target type is
-  written (Owner, 2026-12-01): saving writes the attached value, and this change's loader rejects it
-  at the target check.
+  dependency properties join the type's attached member store, once per property under its
+  canonical member (the first one whose declaring type declares the property's owner type; without one
+  the property is omitted as unmapped, Owner 2026-12-01). A direct
+  member suppresses them, and entries of the registered store for a dependency property are left out. An attached value is written
+  whatever the type of its receiver is (Owner, 2026-12-01).
 - Round trip: for a graph whose saved form the object writer can reconstruct, with the same schema
   and member conversions that preserve each property's equality, each saved dependency-property
   assignment reloads to an equal `read_local_value` when constructors, setters and callbacks keep
@@ -96,7 +91,7 @@ the in-flight `add-xaml-foundation` change are extended through `xaml-dependency
     `XamlType::dependency_object`, `XamlType::declared_dependency_owner`,
     `SchemaContext::xaml_type_for_owner`, `XamlType::any_value_converter`, the `XamlObject` and
     null value keys, ready-made primitive conversions, and dependency-property instance and attached
-    members (an attached mapping declares its value type, getter and optional target type).
+    members.
   - `moonrockz/xaml/reader`, `moonrockz/xaml/writer` and the root package have no API change; the
     object writer and object reader reach dependency properties only through schema members.
   - `pkgs/xaml/moon.mod` gains the dependency on `moonrockz/dependency-object` at the shared root

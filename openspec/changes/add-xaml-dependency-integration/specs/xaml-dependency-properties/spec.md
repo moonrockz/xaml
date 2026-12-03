@@ -8,11 +8,11 @@ to dependency properties when loading, and dependency objects written when savin
 
 ### Requirement: Link to dependency owner types
 
-A XAML type definition SHALL be able to name the dependency owner type that it maps to, with a
-function that gives the dependency object inside an object of that type, and to register a conversion
-from `XamlValue` to `AnyValue`. A type without its own link SHALL inherit the nearest base link, and
-one without its own converter the nearest base converter, stopping before `x:Object`. Inherited
-functions SHALL run on the derived object through the foundation's base view.
+A XAML type definition SHALL be able to name its dependency owner type, to give the function that
+returns the dependency object inside an object of the type, and to register a conversion from
+`XamlValue` to `AnyValue`. A type without one of the three SHALL inherit it from the nearest base type
+that has it, a converter only below `x:Object`. Inherited functions SHALL run on the derived object
+through the foundation's base view. A type with an object function, own or inherited, is linked.
 
 #### Scenario: Dependency object behind a XAML object
 - **WHEN** `Button` links to the owner type `Button` and `<Button/>` is loaded
@@ -21,6 +21,14 @@ functions SHALL run on the derived object through the foundation's base view.
 #### Scenario: Link inherited by a derived type
 - **WHEN** `ButtonBase` links to the owner type `ButtonBase`, the XAML type `Button` derives from `ButtonBase` and registers no link, and `<Button/>` is loaded
 - **THEN** `dependency_owner` of `Button` is `ButtonBase`, `declared_dependency_owner` of `Button` is absent, and `dependency_object` of `Button` returns the loaded object's dependency object
+
+#### Scenario: Own owner type with the function of a base
+- **WHEN** `ButtonBase` declares the owner type `ButtonBase` with an object function, the XAML type `Button` derives from it and declares only the owner type `Button`, and `<Button/>` is loaded
+- **THEN** `dependency_owner` of `Button` is `Button`, and `dependency_object` of `Button` returns the loaded object's dependency object
+
+#### Scenario: Owner type without objects
+- **WHEN** `TextOptions` declares the owner type `TextOptions` without an object function and has no base type with one
+- **THEN** `dependency_owner` of `TextOptions` is `TextOptions`, `TextOptions` is not linked, and `xaml_type_for_owner(TextOptions)` returns `TextOptions`
 
 #### Scenario: Link and converter from different bases
 - **WHEN** `Control` links to the owner type `Control`, `ButtonBase` derives from `Control` and registers only an `AnyValue` converter, and `Button` derives from `ButtonBase` and registers neither
@@ -44,12 +52,11 @@ functions SHALL run on the derived object through the foundation's base view.
 
 ### Requirement: Declared dependency links
 
-A XAML type definition SHALL declare its link with `XamlTypeDefinition::dependency_owner(owner,
-object~)`, at most once; a second declaration on one definition SHALL fail `build()` with an error
+A XAML type definition SHALL declare its owner type with `XamlTypeDefinition::dependency_owner(owner,
+object?)`, at most once; a second declaration on one definition SHALL fail `build()` with an error
 that names the type. No link SHALL be created implicitly. `XamlType::declared_dependency_owner()`
-SHALL return the owner type of the type's own declaration and SHALL return none for a type that only
-inherits a link or has none, while `XamlType::dependency_owner()` SHALL return the own or inherited
-link.
+SHALL return only an owner type that the type itself declares, and `XamlType::dependency_owner()` the
+own or inherited one.
 
 #### Scenario: Declared and inherited links
 - **WHEN** `ButtonBase` declares a link to the owner type `ButtonBase` and `Button` derives from it without declaring one
@@ -170,20 +177,43 @@ the link gives none), else under the `XamlObject` key. Null SHALL use the null k
 A schema registration SHALL be able to map a XAML instance member to a dependency property with its
 `value_type`, conversions between `XamlValue` and the property's value type, and the foundation's
 member options, so that the object writer sets the value through the property system and the object
-reader reads it through it. Building SHALL fail when the declaring type has no link, own or
-inherited, or when the property's registry differs from the owner type's.
+reader reads it through it. Building SHALL fail when the declaring type is not linked, or when the
+property's registry differs from the owner type's.
 
 #### Scenario: Instance dependency property from XAML
 - **WHEN** `<Button Width="10"/>` is loaded and the `Width` member of `Button` maps to the dependency property `Width`
 - **THEN** `read_local_value(Width)` on the `Button` dependency object returns 10
 
 #### Scenario: Member on a type without a dependency link
-- **WHEN** `Probe` has no link to a dependency owner type and its member `Width` maps to a dependency property
+- **WHEN** `Probe` has no object function, own or inherited, and its member `Width` maps to a dependency property
 - **THEN** `build()` fails with an error that names `Probe` and `Width`
 
 #### Scenario: Property from another registry than the owner type
 - **WHEN** `Button` links to an owner type of the default registry and its member `Width` maps to a dependency property of an isolated registry
 - **THEN** `build()` fails with an error that names `Button`, `Width` and both registries
+
+### Requirement: Values that come late or early
+
+A dependency-property member SHALL take every value that the foundation gives a member: the result of a
+markup extension, a reference that is resolved later, an object before or after its members are set, as
+`usable_during_initialization` says, and values for a supplied root. Children that a collection or a
+content property links SHALL inherit values of the parent that are set before and after them.
+
+#### Scenario: Extension and forward reference
+- **WHEN** `Width` is given by a markup extension that provides 10, and `Target`, which maps to a dependency property of the value type `x:Object`, by an `x:Reference` to a `Button` later in the document
+- **THEN** `read_local_value(Width)` is 10 and `read_local_value(Target)` is that `Button`
+
+#### Scenario: Supplied root
+- **WHEN** `<Panel Opacity="0.5"/>` is loaded with a root object of `Panel` whose `Opacity` is set locally to 1
+- **THEN** `read_local_value(Opacity)` of that object is 0.5
+
+#### Scenario: Parent value before and after the children
+- **WHEN** the content property of `Panel` is an `ElementCollection`, `FontSize` inherits, and a `Panel` is loaded with a `Button` child once with `FontSize="20"` as an attribute and once with `<Panel.FontSize>` after the child
+- **THEN** in both cases the `Button` has the `Panel` as its logical parent, `get_value(FontSize)` on it returns 20, and `read_local_value(FontSize)` on it is unset
+
+#### Scenario: Logical content from XAML
+- **WHEN** the content property of `Card` maps to a dependency property with `logical_content`, and `<Card><Button/></Card>` is loaded, saved and parsed
+- **THEN** the `Button` is the only logical child of the `Card` each time
 
 ### Requirement: Linked object without a dependency object
 
@@ -207,72 +237,58 @@ there is one, the member, and the value and its source range when available.
 
 ### Requirement: Attached dependency-property members
 
-A registration SHALL be able to map a XAML attached member to an attached dependency property with a
-`value_type`, a getter and an optional `target_type` that `build()` SHALL require to be registered;
-without it any linked object SHALL be eligible. The declaring type SHALL NOT need a link. Loading SHALL
-use the receiving object's runtime type and link. An ineligible or unlinked target and a property from
-another registry SHALL be load errors naming target type, member, value and source range.
+A registration SHALL be able to map a XAML attached member to an attached dependency property, with a
+`value_type` and conversions as for an instance member. The declaring type SHALL NOT need to be linked.
+Loading SHALL set the property on the dependency object of a receiving object of any linked type, as
+WPF does. A receiver that is not linked and a property from another registry SHALL be load errors
+naming the receiver's type, the member, the value and its source range.
 
 #### Scenario: Attached dependency property from XAML
 - **WHEN** `<Grid><Button Grid.Row="1"/></Grid>` is loaded and `Grid.Row` maps to the attached dependency property `Row` of `Grid`
 - **THEN** reading `Row` from the `Button` dependency object returns 1
 
 #### Scenario: Owner with no instance link
-- **WHEN** the static owner `TextOptions` has no dependency link, `TextOptions.TextFormattingMode` maps to an attached dependency property with the explicit owner type `TextOptions`, and `<Button TextOptions.TextFormattingMode="Display"/>` is loaded
+- **WHEN** the static owner `TextOptions` declares its owner type without an object function, `TextOptions.TextFormattingMode` maps to an attached dependency property, and `<Button TextOptions.TextFormattingMode="Display"/>` is loaded
 - **THEN** reading `TextFormattingMode` from the `Button` dependency object returns `Display`
 
 #### Scenario: Derived target with a distinct key
 - **WHEN** `Button` wraps its objects with its own object key and inherits its link from `ButtonBase` through a base view, and `<Grid><Button Grid.Row="2"/></Grid>` is loaded
 - **THEN** reading `Row` from that `Button`'s dependency object returns 2
 
-#### Scenario: Ineligible target
-- **WHEN** `Grid.Row` names the target type `UIElement` and `<Grid><Probe Grid.Row="1"/></Grid>` is loaded, where `Probe` is linked but does not derive from `UIElement`
-- **THEN** loading fails with an error that names `Probe`, `Grid.Row`, the value 1 and the source range of the attribute
+#### Scenario: Receiver of any type
+- **WHEN** `<Plain Grid.Row="1"/>` is loaded, where `Plain` is linked to an owner type that derives from no other, is no element, and has no parent
+- **THEN** reading `Row` from the `Plain` dependency object returns 1, as WPF sets it through the property system and not through `Grid.SetRow(UIElement, int)`
 
-#### Scenario: Default target type and an unlinked receiver
-- **WHEN** `Grid.Row` declares no target type and `<Grid><Label Grid.Row="1"/></Grid>` is loaded, where `Label` has no dependency link
+#### Scenario: Unlinked receiver
+- **WHEN** `<Grid><Label Grid.Row="1"/></Grid>` is loaded, where `Label` has no object function
 - **THEN** loading fails with an error that names `Label`, `Grid.Row`, the value 1 and the source range of the attribute
-
-#### Scenario: Unregistered target type
-- **WHEN** `Grid.Row` names the target type `Widget`, which is not registered in the schema context
-- **THEN** `build()` fails with an error that names `Grid.Row` and `Widget`
 
 #### Scenario: Property from another registry
 - **WHEN** `Grid.Row` maps to an attached property of an isolated registry and the `Button` dependency object belongs to the default registry
 - **THEN** loading `<Grid><Button Grid.Row="1"/></Grid>` fails with an error that names `Button`, `Grid.Row`, the value 1 and its source range
 
-### Requirement: Registry of an attached mapping's target type
-
-`build()` SHALL fail when an attached mapping's `target_type` is linked and the owner type of that
-link and the property come from different registries, with an error that names the type, the member
-and both registry ids. A receiver known only at load SHALL still be checked when loading.
-
-#### Scenario: Linked target type of another registry
-- **WHEN** `Grid.Row` maps to an attached property of an isolated registry and names the target type `UIElement`, which links to an owner type of the default registry
-- **THEN** `build()` fails with an error that names `UIElement`, `Grid.Row` and both registry ids
-
 ### Requirement: Canonical attached member
 
-An attached mapping SHALL record its dependency owner type: the declaring type's declared link, else
-one given explicitly. An explicit owner on a declaring type with a declared link, or none on one
-without, SHALL fail `build()`, naming the type and the member. The canonical attached member SHALL be
-the first registered mapping whose recorded owner equals `PropertyInfo::owner_type()`; a property
-without one SHALL be omitted from save as unmapped, with no alias fallback.
+The declaring type of an attached mapping SHALL declare its owner type itself, in the registry of the
+property; otherwise `build()` SHALL fail, naming the type and the member. The canonical attached member
+of a property SHALL be the first registered mapping whose declared owner equals
+`PropertyInfo::owner_type()`; a property without one SHALL be omitted from save as unmapped, with no
+alias fallback.
 
-#### Scenario: Linkless original owner registered after its alias
-- **WHEN** the property `TextFormattingMode` of the owner type `TextOptions` is added to the owner type `Typography` with `add_owner`, the attached member `Typography.TextFormattingMode` (recording `Typography`) is registered first, `TextOptions.TextFormattingMode` is registered second on the linkless `TextOptions` with the explicit owner type `TextOptions`, and a `Button` has a local value for the property
+#### Scenario: Original owner registered after its alias
+- **WHEN** the property `TextFormattingMode` of the owner type `TextOptions` is added to the owner type `Typography` with `add_owner`, the attached member `Typography.TextFormattingMode` is registered first, `TextOptions.TextFormattingMode` is registered second, each on a type that declares its owner type without an object function, and a `Button` has a local value for the property
 - **THEN** the saved `Button` has `TextOptions.TextFormattingMode` and no `Typography.TextFormattingMode`
 
-#### Scenario: Explicit owner on a linked declaring type
-- **WHEN** `Grid` declares a link to the owner type `Grid` and its attached member `Grid.Row` is registered with the explicit owner type `Panel`
-- **THEN** `build()` fails with an error that names `Grid` and `Grid.Row`
+#### Scenario: Attached mapping across registries
+- **WHEN** `Grid` declares an owner type of the default registry and `Grid.Row` maps to a property of an isolated registry
+- **THEN** `build()` fails with an error that names `Grid`, `Grid.Row` and both registries
 
-#### Scenario: Linkless declaring type without an owner
-- **WHEN** `TextOptions` declares no link and its attached member `TextOptions.TextFormattingMode` is registered without an explicit owner type
+#### Scenario: Declaring type without an owner type
+- **WHEN** `TextOptions` declares no owner type and has the attached mapping `TextOptions.TextFormattingMode`
 - **THEN** `build()` fails with an error that names `TextOptions` and `TextOptions.TextFormattingMode`
 
 #### Scenario: No recorded owner matches
-- **WHEN** the property `TextFormattingMode` of `TextOptions` is added to `Typography` with `add_owner`, only `Typography.TextFormattingMode` (recording `Typography`) is mapped, and a `Button` with a local value for the property is saved
+- **WHEN** the property `TextFormattingMode` of `TextOptions` is added to `Typography` with `add_owner`, only `Typography.TextFormattingMode` is mapped, and a `Button` with a local value for the property is saved
 - **THEN** saving succeeds and the saved `Button` has neither `Typography.TextFormattingMode` nor `TextOptions.TextFormattingMode`
 
 ### Requirement: Values rejected by a dependency property
@@ -302,7 +318,7 @@ the member and the source range.
 - **THEN** loading fails with an error that names `Panel`, `ActualWidth` and the source range of the attribute
 
 #### Scenario: Items appended to a constructor-supplied collection
-- **WHEN** `Items` maps to a read-only collection dependency property that the `Panel` constructor sets through its key to a new collection holding one `Item`, and `<Panel><Panel.Items><Item/></Panel.Items></Panel>` is loaded
+- **WHEN** `Items`, which is not the content property, maps to a read-only collection dependency property that the `Panel` constructor sets through its key to a new collection holding one `Item`, and `<Panel><Panel.Items><Item/></Panel.Items></Panel>` is loaded
 - **THEN** `get_value(Items)` is the collection the constructor set, now holding two `Item` objects
 
 #### Scenario: Entries added to a constructor-supplied dictionary
@@ -359,11 +375,10 @@ value written. Attached mappings SHALL save the merged attached-store entry.
 
 ### Requirement: Attached dependency properties on save
 
-A linked type's attached member store SHALL list mapped attached properties with a local value from
-`local_values`, once per registry and property identity, under the canonical attached member, merged
-with any registered store; on a collision the dependency-property value SHALL win. A direct mapping
-SHALL suppress its attached aliases in the merged store even when omitted. Unmapped and read-only
-scalar properties SHALL NOT be listed. A value on a receiver outside `target_type` SHALL be listed.
+The attached member store of a linked type SHALL list the mapped attached properties with a local value,
+from `local_values`, once each under the canonical attached member, and the entries of a registered
+store whose member maps to no dependency property. A direct mapping SHALL suppress the attached member of
+its property, even when it is omitted itself. Unmapped and read-only scalar properties SHALL NOT be listed.
 
 #### Scenario: Attached property written
 - **WHEN** a `Button` inside a `Grid` has `Grid.Row` set locally to 1 and `Grid.Column` at its default, and the `Grid` is saved
@@ -383,7 +398,11 @@ scalar properties SHALL NOT be listed. A value on a receiver outside `target_typ
 
 #### Scenario: Store-only entry for a mapped attached property
 - **WHEN** `Button`'s registered attached member store lists the mapped attached property `Grid.Row` with 3, and the `Button` has no local or current value of the `Grid.Row` dependency property
-- **THEN** the merged store lists the entry with 3, the mapping's should-serialize check is false because `read_local_value` is absent, and the saved `Button` has no `Grid.Row`
+- **THEN** the saved `Button` has no `Grid.Row`, because only the property system has values of a dependency property
+
+#### Scenario: Store entry under another name of the property
+- **WHEN** `Control.FontSize` and `TextElement.FontSize` are attached members for one property of `TextElement`, `Span`'s registered store lists `Control.FontSize` with 14, and the `Span` has a local value of 12
+- **THEN** the saved `Span` has `TextElement.FontSize="12"` and no `Control.FontSize`
 
 #### Scenario: Added owner written once
 - **WHEN** `Control.FontSize` is added as an owner of the attached property `TextElement.FontSize`, both are mapped to XAML attached members, and a `Span` has a local value for it
@@ -405,9 +424,9 @@ scalar properties SHALL NOT be listed. A value on a receiver outside `target_typ
 - **WHEN** a `Button` has a value for the read-only attached property `Validation.HasError`, set through its key and mapped to a XAML attached member
 - **THEN** the saved `Button` has no `Validation.HasError`
 
-#### Scenario: Receiver outside the target type written
-- **WHEN** `Grid.Row` names the target type `UIElement` and code calls `set_value(Grid.Row, 1)` on a linked `Probe` that does not derive from `UIElement`
-- **THEN** saving the `Probe` succeeds and writes `Grid.Row="1"`, and loading the saved text fails at the target check with an error that names `Probe` and `Grid.Row`
+#### Scenario: Receiver of any type written
+- **WHEN** code calls `set_value(Grid.Row, 1)` on a linked `Plain` whose type has nothing to do with `Grid`
+- **THEN** saving the `Plain` writes `Grid.Row="1"`, and parsing the text gives a `Plain` with the local value 1
 
 ### Requirement: Read-only dependency properties on save
 
@@ -451,7 +470,7 @@ For a graph whose saved form the object writer can reconstruct, with the same sc
 that preserve each property's equality, each written dependency-property assignment SHALL reload to
 an equal `read_local_value` when constructors, setters and callbacks keep the serialized assignments
 until loading ends. A saved current value SHALL be applied with `set_value`. Omitted properties come
-from construction and loading. Attached values on receivers outside `target_type` are excluded.
+from construction and loading.
 
 #### Scenario: Local values survive a round trip
 - **WHEN** a `Grid` holding a `Button` with `Width` 10 and `Grid.Row` 1 is saved and parsed
@@ -467,4 +486,4 @@ from construction and loading. Attached values on receivers outside `target_type
 
 #### Scenario: Order-sensitive callback outside the guarantee
 - **WHEN** the synthetic test type `RangeProbe` gives `Minimum` the metadata default 0 and a changed callback that clears the local `Maximum`, code sets `Minimum` to 2 and then `Maximum` to 10 so that both local values are present, and the `RangeProbe` is saved and parsed
-- **THEN** the saved text is `<RangeProbe Maximum="10" Minimum="2"/>` (ordinal order of text members), and the parsed `RangeProbe` has `read_local_value(Minimum)` 2 and `read_local_value(Maximum)` unset, because changing `Minimum` from 0 to 2 undid the earlier serialized assignment, so graph equality does not hold
+- **THEN** the saved element has `Maximum="10"` before `Minimum="2"` (ordinal order of text members), and the parsed `RangeProbe` has `read_local_value(Minimum)` 2 and `read_local_value(Maximum)` unset, because changing `Minimum` from 0 to 2 undid the earlier serialized assignment, so graph equality does not hold

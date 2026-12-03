@@ -45,6 +45,10 @@ resolve along its base chain.
 - **WHEN** `<Probe xmlns="urn:ui" Target="Background.(SolidColorBrush.Color)"/>` is loaded and `SolidColorBrush` in `urn:ui` is linked to an owner type with the dependency property `Color`
 - **THEN** the path's second segment is the type-qualified segment for `Color` of `SolidColorBrush`
 
+#### Scenario: Static owner
+- **WHEN** the XAML type `TextOptions` declares the owner type `TextOptions` without an object function, and `<Probe xmlns="urn:ui" Target="(TextOptions.TextFormattingMode)"/>` is loaded and saved
+- **THEN** the path has one type-qualified segment for that attached property, and the saved text is the same
+
 #### Scenario: Unprefixed owner without a default namespace
 - **WHEN** `<u:Probe xmlns:u="urn:ui" Target="(Grid.Row)"/>` is loaded and no default namespace is in scope
 - **THEN** loading fails with an error that names the `Target` member and the unresolved type `Grid`, and does not report an unknown prefix
