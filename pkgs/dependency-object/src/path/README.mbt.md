@@ -1,7 +1,7 @@
 # moonrockz/dependency-object/path
 
 Property paths with the syntax and the behavior of WPF's `PropertyPath`, such as `Customer.Orders[0].Total`. A path names a value that
-you reach from an object through its properties. You can read and set it.
+you reach from an object through its properties. You can read and set it, and hear of its changes.
 `@path` in the examples is this package, and `@dependency` is `moonrockz/dependency-object`.
 
 ## An order with a price
@@ -32,6 +32,9 @@ let order : @dependency.DependencyProperty[Order?] = try! @dependency.register(
 /// The lines have texts and prices.
 priv struct Order {
   lines : Array[(String, Int32)]
+  /// Functions to call after a change.
+  handlers : Map[Int32, () -> Unit raise]
+  mut added : Int32
 }
 
 ///|
@@ -41,12 +44,24 @@ impl Eq for Order with fn equal(self, other) {
 
 ///|
 fn Order::new(lines : Array[(String, Int32)]) -> Order {
-  { lines, }
+  { lines, handlers: Map([]), added: 0, }
 }
 
 ///|
-fn Order::set_price(self : Order, i : Int32, price : Int32) -> Unit {
+fn Order::set_price(self : Order, i : Int32, price : Int32) -> Unit raise {
   self.lines[i] = (self.lines[i].0, price)
+  for handler in self.handlers.values().to_array() {
+    handler()
+  }
+}
+
+///|
+/// Call `handler` after each change, until the returned function is called.
+fn Order::subscribe(self : Order, handler : () -> Unit raise) -> () -> Unit {
+  let number = self.added
+  self.added += 1
+  self.handlers[number] = handler
+  () => self.handlers.remove(number)
 }
 
 ///|
@@ -72,6 +87,7 @@ fn register_order() -> Unit raise {
       price
     },
     set=(order, i, price) => order.set_price(i, price),
+    subscribe=(order, changed) => order.subscribe(changed),
   )
 }
 
@@ -84,6 +100,23 @@ test "read and set the price of an order" {
   assert_eq(price.get(source).read(@dependency.int_key), Some(3))
   price.set(source, @dependency.int_key.wrap(4))
   assert_eq(price.get(source).read(@dependency.int_key), Some(4))
+}
+
+///|
+test "observe the price of an order" {
+  let page = @dependency.DependencyObject::new(page_type)
+  let log = []
+  let price = @path.parse("Order[0]")
+  let observer = price.observe(@dependency.object_key.wrap(page), result => {
+    log.push(result.read(@dependency.int_key))
+  })
+  let first = Order::new([("Tea", 3)])
+  page.set_value(order, Some(first))
+  first.set_price(0, 4)
+  page.set_value(order, Some(Order::new([("Coffee", 5)])))
+  first.set_price(0, 6)
+  observer.dispose()
+  assert_eq(log, [None, Some(3), Some(4), Some(5)])
 }
 ```
 
@@ -344,6 +377,29 @@ segment, its place in the text, a message and a reason:
 member, or the member does not take the value, it raises a `PathSetError` and changes nothing. An error of `set_value` or of the
 setter is raised as it is.
 
+## Observe
+
+`observe` calls its callback with the result of `get`, and again after each change on the path: of the value at the end, and of one
+before it, after which the observer follows the path from there and watches the new objects. It also hears when a path that failed
+works again.
+
+- A dependency property reports its changes by itself. A registered member needs `subscribe`, which calls the given function after
+  each change, and returns a function that ends this. Without it, the observer reads the member again only when a value before it
+  changes.
+- The callback gets a result for each change, also when it is equal to the last one.
+- When the callback changes the path, it is called again at once. After each change, the last result that it got is what `get` gives,
+  as long as every member on the path reports its changes and no handler raises an error.
+- When a value before the end is replaced, and code that runs before the observer changes the old value, the callback still gets this
+  change, as in WPF.
+- An error of the callback reaches the code that made the change. When the first call fails, `observe` raises the error and observes
+  nothing.
+- Changes from the callback nest at most `nesting_limit` levels deep, together with all others.
+
+## Memory
+
+An observer and the objects on its path hold each other. js and wasm-gc free them together. native and wasm count references and
+never free such a circle, so call `dispose` before you drop the observer. After that it holds nothing.
+
 ## Registries
 
 A path works with one registry, the one of the process unless you pass another one with `registry~` to `parse`. The types that the
@@ -358,8 +414,11 @@ MoonBit forces these:
    `(sys:String.Length)`.
 2. **A type has one indexer.** WPF has overloads and named indexers.
 3. **Values are `AnyValue`s, and null is a `None`.** In WPF a value is an `object`, and each reference can be null.
-4. **Typed arguments are equal when their types and texts are.** An `AnyValue` has no equality.
-5. **A path belongs to a registry.** WPF has one set of types for the process.
+4. **A member has `subscribe`.** WPF listens to `INotifyPropertyChanged` and `INotifyCollectionChanged`.
+5. **`subscribe` returns a function that ends it.** .NET compares the handlers, and functions of MoonBit have no equality.
+6. **An observer holds the objects on its path.** WPF holds them weakly, and MoonBit has no weak references.
+7. **Typed arguments are equal when their types and texts are.** An `AnyValue` has no equality.
+8. **A path belongs to a registry.** WPF has one set of types for the process.
 
 These follow Avalonia and MAUI, which agree with each other and not with WPF:
 

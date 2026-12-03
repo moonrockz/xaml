@@ -551,7 +551,7 @@ caller unchanged. A read-only dependency property SHALL NOT be writable through 
 
 Observing SHALL subscribe, up to and including the first resolved member whose read failed or which
 the next segment cannot step into, to object change handlers filtered by the segment's `PropertyInfo` and
-to change sources. It SHALL subscribe before the initial delivery, run every delivery inside
+to change sources. It SHALL subscribe before it reads, evaluate and deliver inside
 `guard_nesting`, and dispose every subscription before an error from the initial callback propagates.
 
 #### Scenario: Initial result
@@ -591,6 +591,7 @@ to change sources. It SHALL subscribe before the initial delivery, run every del
 On a notification for segment k, the observer SHALL read that member again on its receiver, also after a
 failed read, remove its subscriptions after k, evaluate and subscribe the rest, and deliver the result, also
 when it equals the last one, as WPF does. Notifications of a removed subscription SHALL be ignored.
+When a getter or change source changes the path meanwhile, only the newer result SHALL be delivered.
 
 #### Scenario: Intermediate change
 - **WHEN** `Child.Width` is observed, the `Border`'s `Child` is replaced by a `Panel` with `Width` = 30, and then the old `Panel`'s `Width` changes
@@ -611,6 +612,10 @@ when it equals the last one, as WPF does. Notifications of a removed subscriptio
 #### Scenario: Equal result
 - **WHEN** `Child.Width` is observed and `Child` is replaced by another `Panel` with the same `Width`
 - **THEN** the observer notifies once with that value
+
+#### Scenario: Getter that changes the path
+- **WHEN** `Origin.X` is observed and the getter of `X` replaces `Origin` by another `Point` while it reads the first one
+- **THEN** the callback receives only the `X` of the new `Point`, and the observer holds one subscription for each segment
 
 #### Scenario: Member without a change source
 - **WHEN** `Origin.X` is observed, the plain property `X` of `Point` has no change source and changes, and then `Origin` is set to another `Point`

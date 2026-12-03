@@ -3,6 +3,7 @@
 import {
   "moonrockz/dependency-object" @dependency,
   "moonrockz/dependency-object/events",
+  "moonrockz/dependency-object/path",
   "moonrockz/dependency-object-probes" @probes,
 } for "test"
 

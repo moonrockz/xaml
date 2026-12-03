@@ -459,6 +459,11 @@ loop gives an error and can be repaired.
 The package [`events`](events/README.mbt.md) has routed events for elements: a button raises `Click`, and handlers on the button, its
 panel and all other ancestors can run.
 
+## Property paths
+
+The package [`path`](path/README.mbt.md) has property paths: `Child.Width` reads, sets and observes the `Width` of whatever object is the
+`Child`.
+
 ## Value keys
 
 A `ValueKey[T]` stands for the type `T` at run time. It wraps a value as `AnyValue`, and only the same key gives the value

@@ -87,13 +87,14 @@ let child_key : @dependency.ValueKey[@dependency.DependencyObject?] = @dependenc
 
 ///|
 /// `border` has the property `Child`, which is null or a `Panel`, with `panel` in it. The panel has the properties `Width`, which is
-/// not negative, and the read-only `ActualWidth`. The other properties of `border` hold plain values.
+/// not negative, and `Margin`, and the read-only `ActualWidth`. The other properties of `border` hold plain values.
 priv struct Scene {
   ui : Ui
   border : @dependency.DependencyObject
   panel : @dependency.DependencyObject
   child : @dependency.DependencyProperty[@dependency.DependencyObject?]
   width : @dependency.DependencyProperty[Int32]
+  margin : @dependency.DependencyProperty[Int32]
   origin : @dependency.DependencyProperty[Point]
   cells : @dependency.DependencyProperty[Row]
   content : @dependency.DependencyProperty[Button]
@@ -101,7 +102,9 @@ priv struct Scene {
 }
 
 ///|
-fn Scene::new() -> Scene raise {
+fn Scene::new(
+  child_metadata? : @dependency.PropertyMetadata[@dependency.DependencyObject?],
+) -> Scene raise {
   let ui = Ui::new()
   ui.add("Border", base="UIElement")
   let registry = ui.registry
@@ -115,6 +118,7 @@ fn Scene::new() -> Scene raise {
     border_type,
     child_key,
     default_value=None,
+    metadata?=child_metadata,
     registry~,
   )
   let width = @dependency.register(
@@ -140,6 +144,7 @@ fn Scene::new() -> Scene raise {
     panel: @dependency.DependencyObject::new(ui.owner("Panel"), registry~),
     child,
     width,
+    margin: ui.int("Margin", "Panel", 0),
     origin: @dependency.register(
       "Origin",
       border_type,
@@ -183,6 +188,7 @@ fn Scene::new() -> Scene raise {
       point.x
     },
     set=(point, x) => point.move_to(x),
+    subscribe=(point, changed) => point.changed.subscribe(changed),
   )
   scene.point.add_property("Fixed", @dependency.int_key, get=point => point.x)
   let row = @path.register_value_type(row_key, registry~)
@@ -199,6 +205,7 @@ fn Scene::new() -> Scene raise {
       row.cells[i] = cell
       row.changed.raise_change()
     },
+    subscribe=(row, changed) => row.changed.subscribe(changed),
   )
   let button = @path.register_value_type(
     button_key,
@@ -211,6 +218,35 @@ fn Scene::new() -> Scene raise {
   scene.border.set_value(child, Some(scene.panel))
   scene.panel.set_value(width, 10)
   scene
+}
+
+///|
+/// Another panel with this width.
+fn Scene::new_panel(
+  self : Scene,
+  width : Int32,
+) -> @dependency.DependencyObject raise {
+  let panel = @dependency.DependencyObject::new(
+    self.ui.owner("Panel"),
+    registry=self.ui.registry,
+  )
+  panel.set_value(self.width, width)
+  panel
+}
+
+///|
+/// Observe `path` from `border`. The log gets what it delivers.
+fn Scene::observe(
+  self : Scene,
+  path : String,
+) -> (@path.PathObserver, Array[String]) raise {
+  let log = []
+  let observer = self.ui
+    .parse(path)
+    .observe(@dependency.object_key.wrap(self.border), result => {
+      log.push(result_text(result))
+    })
+  (observer, log)
 }
 
 ///|

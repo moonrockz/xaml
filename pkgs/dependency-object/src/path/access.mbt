@@ -50,6 +50,8 @@ priv suberror Unresolved {
 priv struct Access {
   get : () -> @dependency.AnyValue raise
   set : (@dependency.AnyValue) -> Unit raise
+  /// Calls the function after each change, until the returned function is called.
+  subscribe : (() -> Unit raise) -> () -> Unit
 }
 
 ///|
@@ -58,6 +60,7 @@ fn[V] access(
   key : @dependency.ValueKey[V],
   get : () -> V raise,
   set : ((V) -> Unit raise)?,
+  subscribe : ((() -> Unit raise) -> () -> Unit)?,
 ) -> Access {
   {
     get: () => key.wrap(get()),
@@ -73,6 +76,7 @@ fn[V] access(
       }
       set(next)
     },
+    subscribe: subscribe.unwrap_or(_ => () => ()),
   }
 }
 
@@ -85,6 +89,14 @@ fn dependency_access(
   {
     get: () => property.get_value(object),
     set: value => property.set_value(object, value),
+    subscribe: changed => {
+      let token = object.add_change_handler((_, changing, _, _) => {
+        if changing == property {
+          changed()
+        }
+      })
+      () => ignore(object.remove_change_handler(token))
+    },
   }
 }
 

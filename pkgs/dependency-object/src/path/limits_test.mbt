@@ -42,6 +42,7 @@ test "100,000 brackets in an argument" {
 /// `many` objects, each of which is the `Child` of the one before it.
 priv struct Chain {
   objects : Array[@dependency.DependencyObject]
+  child : @dependency.DependencyProperty[@dependency.DependencyObject?]
   width : @dependency.DependencyProperty[Int32]
   path : @path.PropertyPath
 }
@@ -72,7 +73,7 @@ fn Chain::new() -> Chain raise {
     objects[i - 1].set_value(child, Some(objects[i]))
   }
   let path = @path.parse("Child.".repeat(many - 1) + "Width", registry~)
-  { objects, width, path, }
+  { objects, child, width, path, }
 }
 
 ///|
@@ -82,4 +83,21 @@ test "get and set through 100,000 objects" {
   chain.path.set(source, number(5))
   assert_eq(chain.objects[many - 1].get_value(chain.width), 5)
   assert_eq(chain.path.get(source).read(@dependency.int_key), Some(5))
+}
+
+///|
+test "observe 100,000 objects" {
+  let { objects, width, child, path, } = Chain::new()
+  let log = []
+  let observer = path.observe(@dependency.object_key.wrap(objects[0]), result => {
+    log.push(result_text(result))
+  })
+  objects[many - 1].set_value(width, 2)
+  // Everything after the second object is watched again.
+  let second = objects[1].get_value(child)
+  objects[1].clear_value(child)
+  objects[1].set_value(child, second)
+  objects[many - 1].set_value(width, 3)
+  assert_eq(log, ["1", "2", "at `Child`: the value before it is null", "2", "3"])
+  observer.dispose()
 }

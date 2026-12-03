@@ -130,18 +130,26 @@ pub fn register_object_type(
 ///
 /// - `get` reads it. When it raises an error, the path has no value.
 /// - `set` writes it. Without it, the property is read-only.
+/// - `subscribe` calls the given function after each change of the property, and returns a function that ends this. Without it, an
+///   observer does not hear of the changes.
 pub fn[T, V] PathType::add_property(
   self : PathType[T],
   name : String,
   key : @dependency.ValueKey[V],
   get~ : (T) -> V raise,
   set? : (T, V) -> Unit raise,
+  subscribe? : (T, () -> Unit raise) -> () -> Unit,
 ) -> Unit raise @dependency.DependencyError {
   if name.is_empty() {
     raise InvalidRegistration("a property of `\{self.name}` needs a name")
   }
   self.add(Some(name), (value, _) => {
-    access(key, () => get(value), set.map(set => next => set(value, next)))
+    access(
+      key,
+      () => get(value),
+      set.map(set => next => set(value, next)),
+      subscribe.map(subscribe => changed => subscribe(value, changed)),
+    )
   })
 }
 
@@ -149,13 +157,14 @@ pub fn[T, V] PathType::add_property(
 /// Add the indexer, with items of `key`. A type can have one.
 ///
 /// `parameters` says which arguments it takes, such as `int_parameter`. The rest is as for `add_property`. `get` and `set` also get
-/// the arguments.
+/// the arguments, and `subscribe` is for a change of any item.
 pub fn[T, P, V] PathType::add_indexer(
   self : PathType[T],
   parameters : Parameters[P],
   key : @dependency.ValueKey[V],
   get~ : (T, P) -> V raise,
   set? : (T, P, V) -> Unit raise,
+  subscribe? : (T, () -> Unit raise) -> () -> Unit,
 ) -> Unit raise @dependency.DependencyError {
   self.add(None, (value, arguments) => {
     let arguments = parameters.read(arguments)
@@ -163,6 +172,7 @@ pub fn[T, P, V] PathType::add_indexer(
       key,
       () => get(value, arguments),
       set.map(set => next => set(value, arguments, next)),
+      subscribe.map(subscribe => changed => subscribe(value, changed)),
     )
   })
 }

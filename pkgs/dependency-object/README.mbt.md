@@ -2,11 +2,12 @@
 
 Dependency objects for MoonBit: objects whose property values the library stores and resolves, with default values,
 coercion, change notification and value inheritance, as `DependencyObject` in WPF, `BindableObject` in .NET MAUI and
-`AvaloniaObject` in Avalonia. Elements also have routed events, as in WPF.
+`AvaloniaObject` in Avalonia. Elements also have routed events, and property paths such as `Child.Width` read, set and observe
+values, both as in WPF.
 
 **Status:** in development and unpublished. You can register types and properties, set, coerce and observe values, build
-trees of elements, inherit values in them and raise events that go through them. The changes `add-dependency-object` and
-`add-routed-events` in `openspec/changes/` have the specifications.
+trees of elements, inherit values in them, raise events that go through them and follow property paths. The changes
+`add-dependency-object`, `add-routed-events` and `add-property-paths` in `openspec/changes/` have the specifications.
 
 | Package | Purpose |
 | --- | --- |

@@ -104,6 +104,11 @@ pub struct PathNamer {
 }
 pub fn PathNamer::new(owner~ : (@dependency-object.OwnerType) -> String raise, argument_type~ : (String) -> String raise) -> Self
 
+pub struct PathObserver {
+  // private fields
+}
+pub fn PathObserver::dispose(Self) -> Unit
+
 pub struct PathResolver {
   // private fields
 }
@@ -125,13 +130,14 @@ pub impl Eq for PathSegment
 pub struct PathType[T] {
   // private fields
 }
-pub fn[T, P, V] PathType::add_indexer(Self[T], Parameters[P], @dependency-object.ValueKey[V], get~ : (T, P) -> V raise, set? : (T, P, V) -> Unit raise) -> Unit raise @dependency-object.DependencyError
-pub fn[T, V] PathType::add_property(Self[T], String, @dependency-object.ValueKey[V], get~ : (T) -> V raise, set? : (T, V) -> Unit raise) -> Unit raise @dependency-object.DependencyError
+pub fn[T, P, V] PathType::add_indexer(Self[T], Parameters[P], @dependency-object.ValueKey[V], get~ : (T, P) -> V raise, set? : (T, P, V) -> Unit raise, subscribe? : (T, () -> Unit raise) -> () -> Unit) -> Unit raise @dependency-object.DependencyError
+pub fn[T, V] PathType::add_property(Self[T], String, @dependency-object.ValueKey[V], get~ : (T) -> V raise, set? : (T, V) -> Unit raise, subscribe? : (T, () -> Unit raise) -> () -> Unit) -> Unit raise @dependency-object.DependencyError
 
 pub struct PropertyPath {
   // private fields
 }
 pub fn PropertyPath::get(Self, @dependency-object.AnyValue) -> PathResult
+pub fn PropertyPath::observe(Self, @dependency-object.AnyValue, (PathResult) -> Unit raise) -> PathObserver raise
 pub fn PropertyPath::print(Self) -> String
 pub fn PropertyPath::print_with(Self, PathNamer) -> String raise
 pub fn PropertyPath::registry_id(Self) -> @dependency-object.RegistryId

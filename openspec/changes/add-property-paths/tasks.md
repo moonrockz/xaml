@@ -31,7 +31,7 @@ Bead: `xaml-bw4.1` (epic `xaml-bw4`)
 
 Bead: `xaml-bw4.2` (epic `xaml-bw4`)
 
-- [ ] 2.1 Add the registration of value types (by `ValueKey[T]`, with an optional inner value) and of owner types (members on the `DependencyObject`), with the same plain properties and one default indexer with typed parameters, getters and setters that can raise and change sources that return an unsubscribe function, and the one-line registration of optional values, stored in a `PropertyRegistry` extension table under the path package's `ValueKey` (design P9, P19); verify on wasm, wasm-gc, js and native with the `Registered value types`, `Owner-type registrations` and `Registered indexers` scenarios
+- [x] 2.1 Add the registration of value types (by `ValueKey[T]`, with an optional inner value) and of owner types (members on the `DependencyObject`), with the same plain properties and one default indexer with typed parameters, getters and setters that can raise and change sources that return an unsubscribe function, and the one-line registration of optional values, stored in a `PropertyRegistry` extension table under the path package's `ValueKey` (design P9, P19); verify on wasm, wasm-gc, js and native with the `Registered value types`, `Owner-type registrations` and `Registered indexers` scenarios
 - [x] 2.2 Add segment resolution over a value and its inner values: dependency properties first, then plain properties and the indexer, with those of owner types along the owner chain, qualified dependency segments on any dependency object, qualified plain segments on objects of the declaring owner, the registry check on each dependency object that is reached, and the indexer argument checks before the getter (design P10, P19); verify on wasm, wasm-gc, js and native with the `Registry of a path`, `Segment resolution` and `Qualified segment resolution` scenarios
 - [x] 2.3 Add `get` returning a value or a failure without raising (design P10, P11); verify on wasm, wasm-gc, js and native with the `Evaluation without raising` and `Null values` scenarios
 - [x] 2.4 Add `set`, which checks that the path resolves and that the last segment takes the value before it writes, and leaves errors of the write unchanged (design P12); verify on wasm, wasm-gc, js and native with the `Setting through a path` and `Failed sets` scenarios
@@ -43,13 +43,13 @@ Bead: `xaml-bw4.2` (epic `xaml-bw4`)
 
 Bead: `xaml-bw4.3` (epic `xaml-bw4`)
 
-- [ ] 3.1 Add `observe` with per-segment subscriptions filtered by property, change sources and their unsubscribe functions, subscriptions kept up to the first segment that fails, every delivery inside `guard_nesting`, and disposal of every subscription before an error from the initial callback propagates (design P13); verify on wasm, wasm-gc, js and native with the `Change observation` scenarios
-- [ ] 3.2 Add re-targeting as in `UpdateSourceValueState`: read the changed member again on its receiver, replace what comes after it, deliver the result, and ignore removed subscriptions (design P13); verify on wasm, wasm-gc, js and native with the `Re-targeting` scenarios
-- [ ] 3.3 Add `dispose` (design P16); verify on wasm, wasm-gc, js and native with the dispose scenarios, a test that counts live subscriptions on every object and change source after re-targeting and after dispose, and the reclamation scenario on native and linear wasm
-- [ ] 3.4 Add the property test of the `Observed result matches evaluation` requirement, with changes from inside the callback and from change callbacks of intermediate properties, and its other scenario, on wasm, wasm-gc, js and native
-- [ ] 3.5 Add a 100 000-segment re-targeting stress test on all four targets
-- [ ] 3.6 Document observation, what the last delivered result says, the ownership rule, reclamation after `dispose` and deliberate differences 3 to 5 in the README of the package; verify with `mise run test`
-- [ ] 3.7 Run `mise run format`, `mise run lint` and `mise run validate`
+- [x] 3.1 Add `observe` with per-segment subscriptions filtered by property, change sources and their unsubscribe functions, subscriptions kept up to the first segment that fails, every delivery inside `guard_nesting`, and disposal of every subscription before an error from the initial callback propagates (design P13); verify on wasm, wasm-gc, js and native with the `Change observation` scenarios
+- [x] 3.2 Add re-targeting as in `UpdateSourceValueState`: read the changed member again on its receiver, replace what comes after it, deliver the result, and ignore removed subscriptions (design P13); verify on wasm, wasm-gc, js and native with the `Re-targeting` scenarios
+- [x] 3.3 Add `dispose` (design P16); verify on wasm, wasm-gc, js and native with the dispose scenarios, a test that counts live subscriptions on every object and change source after re-targeting and after dispose, and the reclamation scenario on native and linear wasm
+- [x] 3.4 Add the property test of the `Observed result matches evaluation` requirement, with changes from inside the callback and from change callbacks of intermediate properties, and its other scenario, on wasm, wasm-gc, js and native
+- [x] 3.5 Add a 100 000-segment re-targeting stress test on all four targets
+- [x] 3.6 Document observation, what the last delivered result says, the ownership rule, reclamation after `dispose` and deliberate differences 3 to 5 in the README of the package; verify with `mise run test`
+- [x] 3.7 Run `mise run format`, `mise run lint` and `mise run validate`
 
 ## 4. XAML property path values
 

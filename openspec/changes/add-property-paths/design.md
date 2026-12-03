@@ -383,7 +383,7 @@ object.
 
 ### P13. Observation and re-targeting (Call)
 
-`observe(path, source, callback) -> PathObserver raise` evaluates the path and keeps, for each segment, the
+`path.observe(source, callback) -> PathObserver raise` evaluates the path and keeps, for each segment, the
 receiver it reads from and its subscription:
 
 - a dependency property segment adds an object change handler on that object and ignores calls
@@ -417,8 +417,13 @@ publish the current value on subscription; WPF transfers the value when a bindin
 inside the callback is handled as a nested change. If the initial callback raises, the observer disposes
 every subscription before the error propagates from `observe`. A later callback error propagates out of
 the change that triggered it, as handler errors do in `add-dependency-object`, and the observer stays
-subscribed. Every delivery runs inside `guard_nesting`, so a callback that changes the path's values
-counts against the shared nesting limit.
+subscribed. The evaluation and the delivery run inside `guard_nesting`, so a callback, a getter or a change source that
+changes the path's values counts against the shared nesting limit.
+
+A segment is subscribed before it is read, so a getter or a change source that changes the path while the observer evaluates it
+is a notification of a segment that is watched already, and the observer handles it at once, to the end of the path. A
+counter tells the evaluation that it interrupted that another one has overtaken it. It then stops and delivers nothing, also no
+error that came out of the interrupting one through a getter.
 
 A removed subscription is marked, and its notifications are ignored, because `add-dependency-object`
 calls handlers over a copy of the handler list, so a removed handler can still run once.
