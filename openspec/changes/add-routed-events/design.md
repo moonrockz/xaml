@@ -201,11 +201,9 @@ before any argument field is assigned:
 1. Enter `guard_nesting` of `add-dependency-object` (D7).
 2. Fail if the arguments have no routed event, if the sender is not an element, or if the sender's
    registry id differs from the event's (D2).
-3. Preflight registry membership: walk the elements the route will hold (the sender alone for
-   Direct, else the sender and each `route_parent`, up to the route limit of step 5) and fail if one
-   is not an element of the event's registry. The preflight stops at the limit without an error;
-   step 5 reports the tree loop. A failure in step 2 or 3 names the element and the event and leaves
-   the arguments unchanged, because no argument field has been written yet. WPF has no isolated
+3. Nothing else is checked on the route. Every logical parent is an element of the registry of its
+   child, because `add-dependency-object` links no others (`check_link` in `tree.mbt`). A failure in
+   step 2 names the element and the event and leaves the arguments unchanged. WPF has no isolated
    registries and no such check.
 4. Set `source` to the sender through the normal setter (when both fields are empty this also sets
    `original_source`) before building the route, as `RaiseEventImpl` runs `args.Source = sender`
@@ -287,8 +285,8 @@ Lifetime (Call, review item 2R11): class handlers live as long as their registry
 them in an extension table of that registry. A class handler that captures its registry, or an
 element of it, forms a cycle that a reference-counted backend does not reclaim. An isolated registry
 therefore has a teardown step, `release_class_handlers(registry)`, that releases this package's
-class-handler storage of that registry, including closures that capture the registry; afterwards no
-class handler of that registry runs. The default registry lives for the process, as WPF's class
+class-handler storage of that registry, including closures that capture the registry. A raise that has
+copied its handlers finishes with them (D5 step 6), and later raises find none until new ones are registered. The default registry lives for the process, as WPF's class
 handlers do, and releasing it fails. WPF has no isolated registries and needs no teardown; see
 Deliberate differences.
 
@@ -305,6 +303,10 @@ type of its own; `remove_handler(element, token)` removes that entry. `add_routi
 - `remove_handler` returns `true` when it removed an entry and `false` for a token that was already
   removed or belongs to another element, and changes nothing then (Call). WPF `RemoveHandler` ignores
   a handler that is not present.
+- `release_handlers(element)` removes all instance handlers of an element (forced by MoonBit). WPF
+  removes a handler that XAML attached by its delegate, which is the method of the root object. Here
+  the handler table attaches it and nobody gets the token, and on a target that counts references a
+  handler that captures its element keeps it alive.
 - Instance handler lists live with the element, in an object extension slot of
   `add-dependency-object` under this package's private `ValueKey`, as WPF keeps them in the
   `EventHandlersStore` of an uncommon field on the object (Call).
@@ -417,7 +419,8 @@ the adders it builds, and `HandlerTable` with its handle.
   when the member has a type converter (`:739-744`), while an attribute's `Value` node is its
   `AttributeText` (`:877-883`).
 - Event values (review item 2R7): an event member holds exactly one string value that matches the
-  `x:XamlEvent` text syntax of MS-XAML-2017 §7.4.14 (a XamlName, not trimmed), compared
+  `x:XamlEvent` text syntax of MS-XAML-2017 §7.4.14 (the pattern of its Table 79, which also allows a
+  modifier letter (Lm) at the start, as C# method names do; not trimmed), compared
   case-sensitively. These checks run inside the event's `EventAdder`, on the value nodes that the
   foundation's object writer passes unchanged: a missing, invalid or extra value, a get object, a
   non-string value, and a nested start object or markup extension, which arrives as its start node,
@@ -427,6 +430,8 @@ the adders it builds, and `HandlerTable` with its handle.
 - Adder invocation (review items 2R2 and 3R3): an event member's adder is the foundation's
   `EventAdder`,
   `(XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise`.
+  An `XamlWriteError` of the adder keeps its message and its span, and the writer adds the member and
+  its span to any other error.
   At the member's end member the object writer always calls it once, with the target's XAML type,
   the target, the member's unchanged top-level value nodes (nested objects as their start node,
   never constructed), its span and `LoadSettings.event_handlers`; the writer checks nothing about the
@@ -501,7 +506,8 @@ MS-XAML-2017 instead of, or as well as, WPF:
 
 - **Handler removal by token.** MoonBit closures have no equality, so `RemoveHandler(event, handler)`
   cannot find a handler. `add_handler` returns a `HandlerToken` instead, like Avalonia
-  `AddDisposableHandler`.
+  `AddDisposableHandler`. Handlers that a document attached have no token, so `release_handlers` removes
+  all handlers of an element.
 - **Typed arguments.** No struct inheritance: arguments are `RoutedEventArgs[A]` with data `A`, not a
   subclass, and a typed handler's type is checked by the compiler in code and by key identity in
   XAML. A handler for every event uses the `RoutingArgs` view instead of WPF's base
@@ -520,8 +526,8 @@ MS-XAML-2017 instead of, or as well as, WPF:
 - **Explicit registry with a global default.** Owner decision 4 of `add-dependency-object`; the
   default registry gives WPF's process-wide behavior. Registry identity is part of event identity,
   and operations across registries fail, because isolated registries do not exist in WPF. A
-  registry mismatch leaves the arguments unchanged, so raising preflights the route's registries
-  before it sets `source`. A tree-loop failure still ends with `source` set to the sender, as in
+  registry mismatch leaves the arguments unchanged, because the sender is checked before `source` is
+  set. A tree-loop failure still ends with `source` set to the sender, as in
   WPF, because `source` is set before the route is built (D5 steps 3 to 5).
 - **Class-handler teardown.** Reference counting: a class handler that captures its registry forms a
   cycle on some backends, so an isolated registry releases its class handlers with
@@ -548,7 +554,8 @@ MS-XAML-2017 instead of, or as well as, WPF:
 ## Risks / Trade-offs
 
 - [Handlers and class handlers hold strong references; a handler that captures its element forms a
-  cycle, and some backends use reference counting] → `remove_handler` releases an entry and
+  cycle, and some backends use reference counting] → `remove_handler` releases an entry,
+  `release_handlers` all of an element, and
   `release_class_handlers` releases an isolated registry's class handlers; the README says detached
   elements should have their handlers removed. The reclamation fixture with events, class handlers
   that capture their registry and a handler that captures its element is a joint, later

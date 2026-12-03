@@ -121,19 +121,14 @@ different registries. Each error SHALL name the owner type or element and the ev
 
 ### Requirement: Registry checks before a raise
 
-Raising SHALL enter the shared nesting guard, then check that the arguments have a routed event, that
-the sender is an element of the event's registry, and, in a preflight walk up to the route limit,
-that every element the route will hold is one too, before it sets `source` or `original_source`. A
+Raising SHALL enter the shared nesting guard, then check that the arguments have a routed event and
+that the sender is an element of the event's registry, before it sets `source` or `original_source`. A
 mismatch SHALL name the element and the event, SHALL leave the arguments unchanged and SHALL run no
 handler. Class handlers SHALL be read from the sender's registry.
 
 #### Scenario: Sender from another registry
 - **WHEN** arguments for R2's `Click` created with source `w2`, an element of R2, are raised on an element of R1
 - **THEN** raising fails with an error that names the R1 element and `ButtonBase.Click`, no handler runs, and `source` and `original_source` are still `w2`
-
-#### Scenario: Malformed route
-- **WHEN** an internal test fixture links the route parent of an R1 element to an element of R2, which tree edits cannot do, and R1's `Click` is raised with new arguments on the R1 element
-- **THEN** raising fails before any handler runs with an error that names the R2 element and `ButtonBase.Click`, and `source` and `original_source` are still empty
 
 ### Requirement: Event arguments
 
@@ -247,7 +242,7 @@ a raise SHALL NOT change which handlers that raise runs.
 A route SHALL allow 4,097 elements, as WPF's `BuildRouteHelper` checks `cElements++ >
 MAX_ELEMENTS_IN_ROUTE` from 0. The 4,098th SHALL trigger the tree-loop error "Potential cycle in
 tree found while building the event route." before any handler runs. Raising SHALL set `source` to
-the sender through the normal setter after the registry preflight and before building the route, as
+the sender through the normal setter after its checks and before building the route, as
 WPF does, and a tree-loop failure SHALL leave that value in place. Building the route SHALL NOT change
 `source`.
 
@@ -332,6 +327,16 @@ removed or belongs to another element SHALL return false and change nothing.
 #### Scenario: Remove by token
 - **WHEN** a handler is added twice to `button`, the first token is removed, and `Click` is raised on `button`
 - **THEN** the function runs once, and removing the first token again returns false
+
+### Requirement: Release the handlers of an element
+
+`release_handlers(element)` SHALL remove every instance handler of the element, so that nothing in this
+package keeps them alive, also those that a XAML document attached, for which there is no token. A raise
+that has already copied its handlers SHALL finish with them.
+
+#### Scenario: Element captured by its own handler
+- **WHEN** a handler that captures `button` is added to it, `release_handlers(button)` is called, and `Click` is raised on `button`
+- **THEN** the handler does not run, its token removes nothing, and on native and linear wasm `button` is reclaimed when the program drops it
 
 ### Requirement: Handlers independent of the payload type
 

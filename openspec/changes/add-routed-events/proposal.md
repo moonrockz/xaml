@@ -41,7 +41,7 @@ event members. This change adds both, following WPF (Owner, 2026-12-01).
   - Class handlers registered per owner type, static and inherited, released only when an isolated
     registry is torn down (`release_class_handlers`); instance handlers on any element for any event
     (attached events), kept in an object extension slot and removed through the `HandlerToken` that
-    adding returns.
+    adding returns, or all at once with `release_handlers`.
   - The preview and bubble event pair is a documented convention, not a mechanism.
 - Extend `moonrockz/xaml/schema` with `add_routed_event_member` on a type definition, the member
   accessor `routed_event()`, and a `HandlerTable` keyed by handler name and argument key identity,
