@@ -195,6 +195,54 @@ test "one handler for events with different data" {
 }
 ```
 
+## Handlers of types
+
+`register_class_handler` runs a handler for each element of a type and of the types that derive from it. This is how a control
+reacts to its own events, before the program that uses it does:
+
+```mbt check
+///|
+let check_box_type : @dependency.OwnerType = try! @dependency.register_owner_type(
+  "CheckBox",
+  base=button_type,
+)
+
+///|
+let is_checked : @dependency.DependencyProperty[Bool] = try! @dependency.register(
+  "IsChecked",
+  check_box_type,
+  @dependency.bool_key,
+  default_value=false,
+)
+
+///|
+fn init {
+  try! @events.register_class_handler(check_box_type, click, (check_box, _) => {
+    check_box.set_value(is_checked, !check_box.get_value(is_checked))
+  })
+}
+
+///|
+test "a click checks a check box" {
+  let check_box = @dependency.DependencyObject::new(check_box_type)
+  let log = []
+  ignore(
+    @events.add_handler(check_box, click, (sender, _) => {
+      log.push(sender.get_value(is_checked))
+    }),
+  )
+  click_on(check_box)
+  click_on(check_box)
+  assert_eq(log, [true, false])
+}
+```
+
+- On one element, the handlers of its type run first, then those of each base type, the nearest one first, and then those of the
+  element. A tunnel event reverses only the order of the elements.
+- A class handler that handles the event stops the handlers of the element too, unless these have `handled_events_too`.
+- Only element types have class handlers. They are there from the next raise on, and cannot be removed.
+- `register_class_routing_handler` is for a handler that does not need the data.
+
 ## Preview events
 
 WPF has pairs of events such as `PreviewKeyDown` and `KeyDown`: one tunnels from the root to the element, and then the other bubbles
@@ -244,3 +292,26 @@ test "a panel that accepts only digits" {
 An element holds its handlers, and a handler holds what it uses. js and wasm-gc free both together. native and wasm count references,
 and never free a handler that uses its own element, or an ancestor of it. Use the element that the handler gets, which is no
 circle, or call `remove_handler` or `release_handlers` before you drop the element.
+
+Class handlers are in their registry. The registry of the process lives as long as the process. When a class handler uses a registry
+of your own, call `release_class_handlers` before you drop the registry.
+
+## Differences from WPF
+
+MoonBit forces these:
+
+1. **Handlers are removed with a token.** WPF compares the handlers, and functions of MoonBit have no equality. The handlers of a XAML
+   document have no token, so `release_handlers` removes all handlers of an element.
+2. **The arguments have data.** In WPF an event has a class of arguments that derives from `RoutedEventArgs`. Here it has
+   `RoutedEventArgs[A]`, and the key of `A` stands for the type. `RoutingArgs` are what all arguments have in common.
+3. **A lookup gives an event without the type of its data.** `typed` gives the type back.
+4. **A source is an `EventSource`.** In WPF it is an `object`.
+5. **An element is an object of an element type.** In WPF it is an object of `UIElement`, `ContentElement` or `UIElement3D`, and only
+   these have `AddHandler` and `RaiseEvent`. Here these functions fail for other objects.
+6. **A registry is a value**, and the events and elements of two registries cannot be used together. `release_class_handlers` is for
+   a registry of your own.
+7. **Raises nest at most `nesting_limit` levels deep**, together with changes of properties. WPF has no limit, and its process ends
+   when the stack is full.
+
+Avalonia differs from WPF and from this package. There an event can tunnel and bubble in one raise, and a class handler can be
+removed.

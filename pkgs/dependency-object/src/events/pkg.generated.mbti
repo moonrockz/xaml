@@ -15,7 +15,13 @@ pub fn lookup_routed_event(@dependency-object.OwnerType, String, registry? : @de
 
 pub fn[A] raise_event(@dependency-object.DependencyObject, RoutedEventArgs[A]) -> Unit raise
 
+pub fn[A] register_class_handler(@dependency-object.OwnerType, RoutedEvent[A], (@dependency-object.DependencyObject, RoutedEventArgs[A]) -> Unit raise, handled_events_too? : Bool, registry? : @dependency-object.PropertyRegistry) -> Unit raise @dependency-object.DependencyError
+
+pub fn register_class_routing_handler(@dependency-object.OwnerType, RoutedEventInfo, (@dependency-object.DependencyObject, RoutingArgs) -> Unit raise, handled_events_too? : Bool, registry? : @dependency-object.PropertyRegistry) -> Unit raise @dependency-object.DependencyError
+
 pub fn[A] register_routed_event(String, RoutingStrategy, @dependency-object.OwnerType, @dependency-object.ValueKey[A], registry? : @dependency-object.PropertyRegistry) -> RoutedEvent[A] raise @dependency-object.DependencyError
+
+pub fn release_class_handlers(@dependency-object.PropertyRegistry) -> Unit raise @dependency-object.DependencyError
 
 pub fn release_handlers(@dependency-object.DependencyObject) -> Unit
 

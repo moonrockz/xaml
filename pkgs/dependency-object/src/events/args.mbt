@@ -65,7 +65,7 @@ pub fn RoutingArgs::set_source(
   source : EventSource?,
 ) -> Unit raise @dependency.DependencyError {
   ignore(self.need_event())
-  if self.source is None && self.original_source is None {
+  if self.original_source is None {
     self.original_source = source
   }
   self.source = source

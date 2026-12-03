@@ -113,6 +113,11 @@ priv struct EventTable {
   /// The events by the types that own them and by name. `add_owner` adds some too.
   events : Map[(@dependency.OwnerType, String), RoutedEventInfo]
   mut event_count : Int32
+  /// The handlers of each type, in the order in which they were registered.
+  mut class_handlers : Map[
+    RoutedEventInfo,
+    Map[@dependency.OwnerType, Array[Handler]],
+  ]
 }
 
 ///|
@@ -126,7 +131,7 @@ fn event_table(registry : @dependency.PropertyRegistry) -> EventTable {
   if registry.extension(event_table_key) is Some(table) {
     return table
   }
-  let table = { events: Map([]), event_count: 0, }
+  let table = { events: Map([]), event_count: 0, class_handlers: Map([]), }
   registry.set_extension(event_table_key, table)
   table
 }
@@ -170,6 +175,22 @@ pub fn[A] register_routed_event(
 }
 
 ///|
+/// Fail when the event, `owner` and `registry` do not belong together.
+fn RoutedEventInfo::check_owner(
+  self : RoutedEventInfo,
+  owner : @dependency.OwnerType,
+  registry : @dependency.PropertyRegistry,
+) -> Unit raise @dependency.DependencyError {
+  let of_owner = owner.registry_id()
+  let given = registry.id()
+  if of_owner != self.registry_id || of_owner != given {
+    raise RegistryMismatch(
+      "`\{owner}`, `\{self}` and `registry~` have to belong to one registry, but belong to \{of_owner}, \{self.registry_id} and \{given}",
+    )
+  }
+}
+
+///|
 /// Make the event one of `owner` too, so that `lookup_routed_event` finds it there by its name. Returns the same event.
 ///
 /// When `owner` has another event with this name, this is no error, as in WPF, and the lookup goes on to find the other one.
@@ -179,12 +200,7 @@ pub fn[A] RoutedEvent::add_owner(
   registry~ : @dependency.PropertyRegistry = @dependency.PropertyRegistry::default(),
 ) -> RoutedEvent[A] raise @dependency.DependencyError {
   let info = self.info
-  if owner.registry_id() != info.registry_id {
-    raise RegistryMismatch(
-      "`\{owner}` cannot be an owner of `\{info}`, which belongs to another registry",
-    )
-  }
-  registry.check_owner(owner)
+  info.check_owner(owner, registry)
   let events = event_table(registry).events
   if !events.contains((owner, info.name)) {
     events[(owner, info.name)] = info

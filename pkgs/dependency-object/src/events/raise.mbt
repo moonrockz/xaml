@@ -42,12 +42,16 @@ fn RoutingArgs::raise_on(
 }
 
 ///|
-/// The elements with handlers for a raise on `sender`, in the order of the route, each with copies of its handlers in the order
-/// in which they run.
+/// The elements with handlers for a raise on `sender`, in the order of the route, each with copies of its handlers and those of
+/// its types in the order in which they run.
 fn RoutedEventInfo::handlers_from(
   self : RoutedEventInfo,
   sender : @dependency.DependencyObject,
 ) -> Array[(@dependency.DependencyObject, Array[Handler])] raise @dependency.DependencyError {
+  let of_types = sender
+    .registry()
+    .extension(event_table_key)
+    .bind(table => table.class_handlers.get(self))
   let found = []
   // Those of the next element that has some.
   let mut handlers = []
@@ -59,6 +63,14 @@ fn RoutedEventInfo::handlers_from(
       )
     }
     distance += 1
+    if of_types is Some(of_types) {
+      for next = Some(element.owner_type()); next is Some(owner); {
+        if of_types.get(owner) is Some(of_type) {
+          handlers.append(of_type)
+        }
+        continue owner.base_type()
+      }
+    }
     if element.extension(handlers_key) is Some(of_element) {
       for handler in of_element {
         if handler.event == self {

@@ -316,6 +316,14 @@ copied its handlers finishes with them (D5 step 6), and later raises find none u
 handlers do, and releasing it fails. WPF has no isolated registries and needs no teardown; see
 Deliberate differences.
 
+Checked against WPF (.NET 10, 2026-12-02): 1,500 random cases with the generator of `random_test.mbt`,
+each with five types, seven logical-only elements, three events and 40 steps, gave the same 110,422
+handler runs in the same order with the same event, `handled`, `source` and `original_source`. The
+steps and the handlers register class handlers, add and remove instance handlers, move elements, set
+all fields of the arguments, raise again with the same arguments, and fail. Not compared: elements
+with a visual tree, sources that are not elements, handlers of WPF's own input events, and the
+differences below.
+
 ### D9. Instance handlers, attached events and tokens (Owner)
 
 Owner, 2026-12-01: `add_handler(element, event, handler, handled_events_too=false)` accepts any event

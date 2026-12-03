@@ -85,3 +85,47 @@ fn removed_handler() -> Unit raise {
 test "a removed handler is freed while its element is in use" {
   @probes.check_freed(removed_handler)
 }
+
+///|
+/// Class handlers with the registry, a type and an element of it.
+fn captured_by_class_handlers() -> Unit raise {
+  let registry = @dependency.PropertyRegistry::new()
+  registry.set_extension(marker_key, @probes.Marker::new())
+  let button = @dependency.register_owner_type(
+    "Button",
+    element=true,
+    registry~,
+  )
+  let click = @events.register_routed_event(
+    "Click",
+    Bubble,
+    button,
+    @dependency.unit_key,
+    registry~,
+  )
+  let element = @dependency.DependencyObject::new(button, registry~)
+  let runs = Ref(0)
+  for _ in 0..<2 {
+    @events.register_class_handler(
+      button,
+      click,
+      (sender, _) => {
+        if sender == element && registry.id() == button.registry_id() {
+          runs.val += 1
+        }
+      },
+      registry~,
+    )
+  }
+  let args = @events.RoutedEventArgs::new((), event=click)
+  @events.raise_event(element, args)
+  assert_eq(runs.val, 2)
+  @events.release_class_handlers(registry)
+  @events.raise_event(element, args)
+  assert_eq(runs.val, 2)
+}
+
+///|
+test "a registry that its class handlers captured is freed after release_class_handlers" {
+  @probes.check_freed(captured_by_class_handlers)
+}

@@ -65,7 +65,7 @@ test "an isolated registry must be given" {
   ]
   for message in messages {
     assert_true(message.contains("`ButtonBase`"))
-    assert_true(message.contains("another registry"))
+    assert_true(message.contains("registry~"))
   }
   assert_eq(
     @events.lookup_routed_event(ui.button_base, "Tap", registry=ui.registry),
@@ -184,9 +184,9 @@ test "an owner type of another registry is rejected" {
   let first = Ui::new()
   let second = Ui::new()
   for registry in [first.registry, second.registry] {
-    inspect(
+    assert_eq(
       failure(() => second.click.add_owner(first.panel, registry~)),
-      content="`Panel` cannot be an owner of `ButtonBase.Click`, which belongs to another registry",
+      "`Panel`, `ButtonBase.Click` and `registry~` have to belong to one registry, but belong to \{first.registry.id()}, \{second.registry.id()} and \{registry.id()}",
     )
   }
   assert_eq(first.find_click(first.panel), None)

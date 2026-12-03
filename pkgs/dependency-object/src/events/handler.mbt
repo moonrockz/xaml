@@ -1,5 +1,5 @@
 ///|
-/// A handler in the list of an element.
+/// A handler in the list of an element or of a type.
 priv struct Handler {
   event : RoutedEventInfo
   token : @dependency.HandlerToken
