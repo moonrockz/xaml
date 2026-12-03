@@ -505,7 +505,6 @@ pub struct XamlMember {
   item_type : @nodes.XamlTypeName?
   // private fields
 }
-pub fn XamlMember::directive(String, String, value_type? : @nodes.XamlTypeName, item_type? : @nodes.XamlTypeName, allowed_locations? : AllowedLocations) -> Self
 pub fn XamlMember::event_adder(Self) -> ((XamlType, @nodes.XamlObject, ReadOnlyArray[(@nodes.XamlNode, @nodes.SourceSpan?)], @nodes.SourceSpan?, @nodes.XamlObject?) -> Unit raise)?
 pub fn XamlMember::getter(Self) -> ((@nodes.XamlObject) -> @nodes.XamlValue raise)?
 pub fn XamlMember::is_attached(Self) -> Bool

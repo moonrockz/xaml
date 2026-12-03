@@ -190,7 +190,7 @@ let anywhere : AllowedLocations = { attribute: true, element: true, }
 ///|
 /// A directive member of a XAML namespace: a collection directive when `item_type` is given, and
 /// allowed as an attribute and as an element unless `allowed_locations` says otherwise.
-pub fn XamlMember::directive(
+fn XamlMember::directive(
   namespace_uri : String,
   name : String,
   value_type? : @nodes.XamlTypeName,
