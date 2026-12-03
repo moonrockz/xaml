@@ -167,6 +167,20 @@ key that are already in the table, SHALL fail with an error that names the handl
 - **WHEN** `OnAny` is added once for the `Unit` key and `<Button Click="OnAny" Pressed="OnAny"/>` is loaded
 - **THEN** loading succeeds, and raising `Click` and raising `Pressed` each run `OnAny` once
 
+### Requirement: Handlers for events with any data
+
+A handler table SHALL accept, for a name, one handler that takes the `RoutingArgs` view, and loading
+SHALL use it for each event for whose argument key the name has no handler of its own. Adding a second
+one for a name SHALL fail with an error that names the handler.
+
+#### Scenario: One handler for two kinds of data
+- **WHEN** `OnInput` is added with `add_routing`, `ButtonBase` has `Click` with the `Unit` key and `KeyPress` with the `KeyInfo` key, and `<Button Click="OnInput" KeyPress="OnInput"/>` is loaded
+- **THEN** loading succeeds, and raising `Click` and raising `KeyPress` each run `OnInput` once with that event
+
+#### Scenario: Handler of the key first
+- **WHEN** `OnInput` is added with `add_routing` and for the `KeyInfo` key, and the same document is loaded
+- **THEN** raising `KeyPress` runs only the `KeyInfo` handler, and raising `Click` runs the other one
+
 ### Requirement: Handler table handle
 
 A handler table SHALL reach the adders only through the foundation's erased

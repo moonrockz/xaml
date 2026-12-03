@@ -258,6 +258,7 @@ pub struct HandlerTable {
   // private fields
 }
 pub fn[A] HandlerTable::add(Self, String, @dependency-object.ValueKey[A], (@dependency-object.DependencyObject, @events.RoutedEventArgs[A]) -> Unit raise) -> Unit raise ValueError
+pub fn HandlerTable::add_routing(Self, String, (@dependency-object.DependencyObject, @events.RoutingArgs) -> Unit raise) -> Unit raise ValueError
 pub fn HandlerTable::from_handle(@nodes.XamlObject) -> Self?
 pub fn HandlerTable::new() -> Self
 pub fn HandlerTable::to_handle(Self) -> @nodes.XamlObject

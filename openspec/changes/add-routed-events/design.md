@@ -512,6 +512,12 @@ the adders it builds, and `HandlerTable` with its handle.
   be registered under several keys, as WPF's markup compiler builds the delegate from the event's
   signature and MAUI `TryConnectEvent` selects among overloads. When no entry has the name, the error
   is an unknown handler; when entries exist only for other keys, the error is a wrong handler type.
+- `HandlerTable::add_routing(name, handler)` adds a handler for events with any data. In compiled WPF a
+  method that takes `RoutedEventArgs` can handle every routed event, because C# lets the method take a base
+  type of the delegate's parameter, and MAUI creates the delegate from the method, which .NET allows too.
+  System.Xaml `EventConverter` binds the method by its name, for which .NET wants equal types (checked on
+  .NET 10), so it is the only one that refuses. A handler for the key of the event comes first, as a better
+  overload does in C#.
 - Handler codec (review item 2R6): `ValueKey[A]` recovers an `A`, not a handler, so the table does
   not unwrap handlers through the argument key. Registration and dispatch share one typed codec for
   `Handler[A]` tied to the argument key: `add` stores, with the entry, a closure that captures the

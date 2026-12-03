@@ -71,7 +71,8 @@ type HandlerAdder = (@events.RoutedEventInfo, @dependency.DependencyObject) -> U
 /// It has the place of the root object in WPF, whose methods are the handlers. A handler is found by its name and by the key of
 /// the data that it takes, so one name can have handlers for data of different types.
 pub struct HandlerTable {
-  priv handlers : Map[String, Map[@dependency.ValueKeyId, HandlerAdder]]
+  /// By name, and then by key. A handler for events with any data has no key.
+  priv handlers : Map[String, Map[@dependency.ValueKeyId?, HandlerAdder]]
 }
 
 ///|
@@ -88,19 +89,42 @@ pub fn[A] HandlerTable::add(
   args_key : @dependency.ValueKey[A],
   handler : (@dependency.DependencyObject, @events.RoutedEventArgs[A]) -> Unit raise,
 ) -> Unit raise ValueError {
+  self.add_entry(name, Some(args_key.id()), (event, element) => {
+    ignore(@events.add_handler(element, event.typed(args_key), handler))
+  })
+}
+
+///|
+/// Add a handler for events with any data, as a method in WPF that takes `RoutedEventArgs`. An event for whose data the name has
+/// a handler of its own does not use it.
+pub fn HandlerTable::add_routing(
+  self : HandlerTable,
+  name : String,
+  handler : (@dependency.DependencyObject, @events.RoutingArgs) -> Unit raise,
+) -> Unit raise ValueError {
+  self.add_entry(name, None, (event, element) => {
+    ignore(@events.add_routing_handler(element, event, handler))
+  })
+}
+
+///|
+fn HandlerTable::add_entry(
+  self : HandlerTable,
+  name : String,
+  args_key : @dependency.ValueKeyId?,
+  add : HandlerAdder,
+) -> Unit raise ValueError {
   if !@nodes.is_handler_name(name) {
     raise ValueError("`\{name}` is not a valid handler name")
   }
-  let id = args_key.id()
   let of_name = self.handlers.get_or_init(name, () => Map([]))
-  if of_name.contains(id) {
+  if of_name.contains(args_key) {
+    let data = args_key.map_or("any", id => "`\{id}`")
     raise ValueError(
-      "the handler table has a handler `\{name}` for `\{id}` data already",
+      "the handler table has a handler `\{name}` for \{data} data already",
     )
   }
-  of_name[id] = (event, element) => {
-    ignore(@events.add_handler(element, event.typed(args_key), handler))
-  }
+  of_name[args_key] = add
 }
 
 ///|
@@ -142,8 +166,15 @@ fn find_handler(
     raise ValueError("the handler table has no handler `\{name}`")
   }
   let id = event.args_key_id()
-  guard of_name.get(id) is Some(add) else {
-    let keys = of_name.keys().map(key => "`\{key}`").collect().join(" and ")
+  if of_name.get(Some(id)) is Some(add) {
+    return add
+  }
+  guard of_name.get(None) is Some(add) else {
+    let keys = of_name
+      .keys()
+      .filter_map(key => key.map(key => "`\{key}`"))
+      .collect()
+      .join(" and ")
     raise ValueError(
       "the type of the handler `\{name}` does not match the event: it takes \{keys} data, and `\{event}` has `\{id}` data",
     )

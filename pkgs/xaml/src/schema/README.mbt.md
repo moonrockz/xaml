@@ -274,7 +274,8 @@ another type, here a panel that hears of the clicks in it. A type can have an ev
 - `Click="OnAdd"` and `<Button.Click>OnAdd</Button.Click>` are the same. The handler is added to the element that has the
   member, as `add_handler` does without `handled_events_too`.
 - The table finds a handler by its name and by the key of its data. So one name can have a handler for each type of data, as a
-  method with overloads, and one handler serves all events with its key.
+  method with overloads, and one handler serves all events with its key. `add_routing` adds a handler for events with any data,
+  as a method that takes `RoutedEventArgs` in WPF.
 - A handler name is a name as in C#, which is the pattern of [MS-XAML-2017] 7.4.14. Upper and lower case differ.
 - A name that the table does not have, a handler for other data and an object that is no element are errors at the member. So is a
   load without a table, when the document has an event.

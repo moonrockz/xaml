@@ -465,6 +465,37 @@ test "the name of a handler for events with different data" {
 }
 
 ///|
+test "a handler for events with any data" {
+  let ui = EventUi::new([])
+  let on_any : (@dependency.DependencyObject, @events.RoutingArgs) -> Unit raise = (
+    _,
+    args,
+  ) => ui.log.push(args.event().map_or("", event => "any \{event}"))
+  ui.handlers.add_routing("OnInput", on_any)
+  let document = "<Button Click='OnInput' KeyPress='OnInput'/>"
+  let button = ui.loaded(document)
+  assert_eq(ui.click_on(button), "any ButtonBase.Click")
+  assert_eq(
+    ui.raise_on(button, ui.key_press, "Enter"),
+    "any ButtonBase.KeyPress",
+  )
+  let error = try ui.handlers.add_routing("OnInput", on_any) catch {
+    @schema.ValueError(message) => message
+  } noraise {
+    _ => fail("added")
+  }
+  inspect(
+    error,
+    content="the handler table has a handler `OnInput` for any data already",
+  )
+  // The one for the data of the event comes first.
+  ui.handlers.add("OnInput", key_info_key, (_, args) => ui.log.push(args.data))
+  let button = ui.loaded(document)
+  assert_eq(ui.click_on(button), "any ButtonBase.Click")
+  assert_eq(ui.raise_on(button, ui.key_press, "Enter"), "Enter")
+}
+
+///|
 test "names in a handler table" {
   let { handlers, .. } = EventUi::new(["OnOk"])
   let error = (name : String) => {
