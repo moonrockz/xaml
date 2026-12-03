@@ -96,4 +96,13 @@ test "an extension slot belongs to one object and one key" {
   )
   assert_eq(first.extension(other), Some(["other"]))
   assert_true(second.extension(handlers) is None)
+  first.remove_extension(handlers)
+  first.remove_extension(handlers)
+  second.remove_extension(handlers)
+  assert_true(first.extension(handlers) is None)
+  assert_eq(first.extension(other), Some(["other"]))
+  first.remove_extension(other)
+  assert_true(first.extension(other) is None)
+  first.set_extension(other, ["again"])
+  assert_eq(first.extension(other), Some(["again"]))
 }

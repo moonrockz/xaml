@@ -3,6 +3,64 @@
 Routed events with the behavior of WPF, for the [elements](../README.mbt.md#the-logical-tree) of `moonrockz/dependency-object`.
 `@events` in the examples is this package, and `@dependency` is `moonrockz/dependency-object`.
 
+## A button with an event
+
+A `Click` on a button goes up the logical tree, so the panel hears of the clicks of all its buttons:
+
+```mbt check
+///|
+let button_type : @dependency.OwnerType = try! @dependency.register_owner_type(
+  "Button",
+  element=true,
+)
+
+///|
+let panel_type : @dependency.OwnerType = try! @dependency.register_owner_type(
+  "Panel",
+  element=true,
+)
+
+///|
+let click : @events.RoutedEvent[Unit] = try! @events.register_routed_event(
+  "Click",
+  Bubble,
+  button_type,
+  @dependency.unit_key,
+)
+
+///|
+/// What a control does when the mouse or a key clicks it.
+fn click_on(button : @dependency.DependencyObject) -> Unit raise {
+  @events.raise_event(button, @events.RoutedEventArgs::new((), event=click))
+}
+
+///|
+test "a panel hears of the clicks of its buttons" {
+  let panel = @dependency.DependencyObject::new(panel_type)
+  let ok = @dependency.DependencyObject::new(button_type)
+  let cancel = @dependency.DependencyObject::new(button_type)
+  let items = @dependency.ElementCollection::new(panel)
+  items.add(ok)
+  items.add(cancel)
+  let log = []
+  let token = @events.add_handler(ok, click, (_, args) => {
+    log.push("OK")
+    args.set_handled(true)
+  })
+  ignore(
+    @events.add_handler(panel, click, (_, args) => {
+      if args.source() is Some(Object(button)) && button == cancel {
+        log.push("a click on Cancel")
+      }
+    }),
+  )
+  click_on(ok)
+  click_on(cancel)
+  assert_eq(log, ["OK", "a click on Cancel"])
+  assert_true(@events.remove_handler(ok, token))
+}
+```
+
 ## Register events
 
 A program registers each event on the type that raises it, with a routing strategy and the
@@ -10,32 +68,16 @@ A program registers each event on the type that raises it, with a routing strate
 
 ```mbt check
 ///|
-let button_base_type : @dependency.OwnerType = try! @dependency.register_owner_type(
-  "ButtonBase",
-  element=true,
-)
-
-///|
-let button_type : @dependency.OwnerType = try! @dependency.register_owner_type(
-  "Button",
-  base=button_base_type,
-)
-
-///|
-let click : @events.RoutedEvent[Unit] = try! @events.register_routed_event(
-  "Click",
-  Bubble,
-  button_base_type,
-  @dependency.unit_key,
-)
-
-///|
-test "register and look up" {
-  guard @events.lookup_routed_event(button_type, "Click") is Some(found) else {
+test "look up" {
+  let toggle_button = @dependency.register_owner_type(
+    "ToggleButton",
+    base=button_type,
+  )
+  guard @events.lookup_routed_event(toggle_button, "Click") is Some(found) else {
     fail("no such event")
   }
   assert_eq(found, click.info())
-  inspect(found, content="ButtonBase.Click")
+  inspect(found, content="Button.Click")
 }
 ```
 
@@ -55,3 +97,150 @@ type has another event of the same name, `add_owner` is no error, as in WPF, and
 
 Events are in the registry of the process, unless you pass another one with `registry~`. See
 [Registries](../README.mbt.md#registries).
+
+## Raise events
+
+`raise_event` runs the handlers for the event on the elements of its route, and goes on when they have run. It settles which
+handlers run before the first one does, so a change of the tree or of the handlers is for the next raise.
+
+All handlers of a raise get the same arguments, and what one changes is there for the next one:
+
+| Function | What it is |
+| --- | --- |
+| `data` | the data of the raise, of the type of the event |
+| `event` | the event that is raised |
+| `handled`, `set_handled` | whether a handler has dealt with the event. Then only handlers with `handled_events_too` still run. A handler can also take this back |
+| `source`, `set_source` | where the event comes from: the element on which it is raised, unless a handler says otherwise |
+| `original_source` | the first source, which handlers cannot change |
+
+```mbt check
+///|
+priv struct KeyInfo {
+  key : Char
+}
+
+///|
+let key_info_key : @dependency.ValueKey[KeyInfo] = @dependency.ValueKey::by_identity(
+  "KeyInfo",
+)
+
+///|
+let key_down : @events.RoutedEvent[KeyInfo] = try! @events.register_routed_event(
+  "KeyDown",
+  Bubble,
+  button_type,
+  key_info_key,
+)
+
+///|
+test "an event with data" {
+  let button = @dependency.DependencyObject::new(button_type)
+  let log = []
+  ignore(
+    @events.add_handler(button, key_down, (_, args) => log.push(args.data.key)),
+  )
+  @events.raise_event(
+    button,
+    @events.RoutedEventArgs::new({ key: 'a', }, event=key_down),
+  )
+  assert_eq(log, ['a'])
+}
+```
+
+- The `source` is a dependency object, which does not have to be an element, or an `AnyValue`. `RoutedEventArgs::new` can get one
+  with `source`, such as the part of the button on which the mouse was. It is the `original_source` of the raise, and also the
+  `source` after it.
+- Arguments without an event need `set_event` before anything else. They can get another event later, also from a handler. The raise
+  that runs then goes on with the handlers of its event. All events of one `RoutedEventArgs` have the same key for their data.
+- A handler can raise events, also with the arguments that it gets. Such a raise is complete when the handler goes on. Raises and
+  changes of properties count together for the [`nesting_limit`](../README.mbt.md#changes).
+- An error of a handler ends the raise and reaches the code that made it. The arguments stay as they are at that moment, and can be
+  raised again.
+- A route can have 4,097 elements, as in WPF. When it gets longer, such as in a tree with a loop, the raise fails before a handler
+  runs.
+
+## Handlers of elements
+
+`add_handler` adds a handler for any event to any element, also when the type of the element has nothing to do with the event, as
+the panel above. Such an event is an attached event in XAML. The handler gets the element to which it was added and the arguments.
+
+- Handlers of an element run in the order in which they were added. One that is added twice runs twice.
+- `handled_events_too=true` is for a handler that also runs when the event is handled.
+- `remove_handler` removes the handler with the token that `add_handler` gave. `release_handlers` removes all of an element, also
+  those that a [XAML document](../../../xaml/src/schema/README.mbt.md) has added, for which there is no token.
+- `add_routing_handler` is for a handler that does not need the data. It can be one of events with data of different types. It gets
+  `RoutingArgs`, which have everything but the data and `set_event`.
+
+```mbt check
+///|
+test "one handler for events with different data" {
+  let button = @dependency.DependencyObject::new(button_type)
+  let log = []
+  for event in [click.info(), key_down.info()] {
+    ignore(
+      @events.add_routing_handler(button, event, (_, args) => {
+        if args.event() is Some(event) {
+          log.push(event.name())
+        }
+      }),
+    )
+  }
+  click_on(button)
+  @events.raise_event(
+    button,
+    @events.RoutedEventArgs::new({ key: 'a', }, event=key_down),
+  )
+  assert_eq(log, ["Click", "KeyDown"])
+  @events.release_handlers(button)
+}
+```
+
+## Preview events
+
+WPF has pairs of events such as `PreviewKeyDown` and `KeyDown`: one tunnels from the root to the element, and then the other bubbles
+back. With the first one, a panel can handle a key before the element in it gets it. This is a convention, and not a strategy of
+its own. The control raises both events with the same arguments, so the second raise starts with the `handled` of the first one:
+
+```mbt check
+///|
+let preview_key_down : @events.RoutedEvent[KeyInfo] = try! @events.register_routed_event(
+  "PreviewKeyDown",
+  Tunnel,
+  button_type,
+  key_info_key,
+)
+
+///|
+fn press(button : @dependency.DependencyObject, key : Char) -> Unit raise {
+  let args = @events.RoutedEventArgs::new({ key, }, event=preview_key_down)
+  @events.raise_event(button, args)
+  args.set_event(key_down)
+  @events.raise_event(button, args)
+}
+
+///|
+test "a panel that accepts only digits" {
+  let panel = @dependency.DependencyObject::new(panel_type)
+  let button = @dependency.DependencyObject::new(button_type)
+  panel.add_logical_child(button)
+  let log = []
+  ignore(
+    @events.add_handler(panel, preview_key_down, (_, args) => {
+      args.set_handled(!args.data.key.is_ascii_digit())
+    }),
+  )
+  ignore(
+    @events.add_handler(button, key_down, (_, args) => log.push(args.data.key)),
+  )
+  press(button, 'a')
+  press(button, '1')
+  assert_eq(log, ['1'])
+  panel.remove_logical_child(button)
+}
+```
+
+## Memory
+
+An element holds its handlers, and a handler holds what it uses. js and wasm-gc free both together. native and wasm count references,
+and never free a handler that uses its own element, or an ancestor of it. Use the element that the handler gets, which is no
+circle, or call `remove_handler` or `release_handlers` before you drop the element.

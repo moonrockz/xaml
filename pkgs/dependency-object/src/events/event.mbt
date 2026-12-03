@@ -96,7 +96,6 @@ pub fn[A] RoutedEventInfo::typed(
 
 ///|
 /// A routed event with data of type `A`.
-#warnings("-unused_field")
 pub struct RoutedEvent[A] {
   priv info : RoutedEventInfo
   priv key : @dependency.ValueKey[A]

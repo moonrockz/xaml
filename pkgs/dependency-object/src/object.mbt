@@ -151,3 +151,15 @@ pub fn[T] DependencyObject::set_extension(
     None => self.extensions = Some([key.wrap(value)])
   }
 }
+
+///|
+/// Let go of the value under `key`, when there is one.
+pub fn[T] DependencyObject::remove_extension(
+  self : DependencyObject,
+  key : ValueKey[T],
+) -> Unit {
+  guard self.extensions is Some(items) else { return }
+  // A new list, because `Array::remove` leaves the item in the memory of the old one.
+  let others = items.filter(item => item.key_id != key.id)
+  self.extensions = if others.is_empty() { None } else { Some(others) }
+}

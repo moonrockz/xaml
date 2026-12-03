@@ -134,9 +134,9 @@ handler. Class handlers SHALL be read from the sender's registry.
 
 Event arguments SHALL carry the argument data, the routed event, a `handled` flag that starts false
 and that handlers can set to true or back to false, `source` and `original_source`. Setting `handled`
-SHALL require a routed event. Raising arguments that have no routed event SHALL fail with an error. A
-handler MAY set the routed event during a raise, as WPF allows for events not raised by the input
-system; the route and handlers of that raise SHALL NOT change.
+and raising SHALL fail without a routed event. A handler MAY set the routed event during a raise to
+one with the same data key, as WPF allows for events not raised by the input system; the route and
+handlers of that raise SHALL NOT change.
 
 #### Scenario: Raise without a routed event
 - **WHEN** arguments created without a routed event are raised on `button`
@@ -153,6 +153,10 @@ system; the route and handlers of that raise SHALL NOT change.
 #### Scenario: Change the event while routing
 - **WHEN** a `Click` handler on `button` sets the routed event of its arguments to another bubble event with the same data key
 - **THEN** the call succeeds, the `Click` handlers on `panel` and `window` still run in that raise, and the arguments hold the new event afterwards
+
+#### Scenario: Event with another data key
+- **WHEN** a `Click` handler on `button` sets the routed event of its arguments to an event whose data has the same type and another key
+- **THEN** the call fails with an error that names `ButtonBase.Click` and both keys, the arguments keep `Click`, and the raise goes on
 
 ### Requirement: Source and original source
 
@@ -255,8 +259,8 @@ WPF does, and a tree-loop failure SHALL leave that value in place. Building the 
 - **THEN** raising fails with the tree-loop error, no handler runs, and the arguments' `source` and `original_source` both equal that deepest element
 
 #### Scenario: Parent cycle
-- **WHEN** the route parents starting at `button` form a cycle and `Click` is raised on `button` with arguments created with source `window`
-- **THEN** raising fails with a tree-loop error, no handler runs, `source` is `button` and `original_source` is still `window`
+- **WHEN** `window` is added to `button` as a logical child, which fails and leaves a loop in the tree, and `Click` is raised on `button` with arguments created with source `window`
+- **THEN** raising fails with a tree-loop error, no handler runs, `source` is `button` and `original_source` is still `window`, and after `window` is removed from `button` the arguments can be raised
 
 #### Scenario: No source adjustment along the route
 - **WHEN** `Click` is raised on `button` with arguments created with source `other`, an element of the same registry outside the tree of `window`

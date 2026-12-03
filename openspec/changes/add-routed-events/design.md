@@ -168,6 +168,13 @@ handlers and arguments of the same `A`, so the compiler checks what WPF checks a
   Events without data use the shared `Unit` key of the root package (`A = Unit`).
 - A typed handler is `(sender, RoutedEventArgs[A]) -> Unit raise`, where `sender` is the element the
   handler was added to, as in WPF.
+- One erased form inside (Call): a handler entry takes the sender and the `RoutingArgs`, and a typed
+  handler is an adapter over it. So there is one list, one way to add to it and one raise. The state has
+  the data as an `AnyValue` that the key of the event wrapped, which the adapter unwraps. Two keys can
+  stand for one type, so `RoutedEventArgs::set_event` fails for an event with another key than the one
+  that the arguments have; the handlers of a raise in progress could not read the data any more.
+- `RoutedEventArgs::new(data, event?, source?)` makes arguments (Call). `data` is a field, and the state is
+  read and set with functions of the names above.
 - Handlers independent of the payload type (review item 2R12): WPF `RoutedEvent.IsLegalHandler`
   accepts `RoutedEventHandler` for every event (`dl-wpf/RoutedEvent.cs:85-91`). Here a handler of
   type `(sender, RoutingArgs) -> Unit raise` may be added to any event with `add_routing_handler` or
@@ -238,7 +245,8 @@ before any argument field is assigned:
    may change `source` or `handled`, and later handlers see it.
 7. When every entry has run, reset `source` to `original_source`.
 
-The work is a loop over an array; no step recurses over the tree.
+The work is a loop over an array; no step recurses over the tree. Step 6 copies in the walk of step 5, and
+only an element with handlers for the event gets an entry, so a raise without handlers is one walk.
 
 Nested raises with shared arguments (review item 2R10): a handler may raise the same arguments
 object again. The nested raise builds its own route and snapshot and applies the same source and
@@ -269,8 +277,20 @@ handler toggles `Width` between 0 and 1, and every effective change of `Width` r
 synchronously. The shared guard fails at the configured depth and the error reaches the first caller.
 After the failure the fixture disables its recursive branch and raises `Click` through a finite
 sequence that reaches exactly `nesting_limit`, which succeeds on all four targets (review item 2R14),
-so the guard's depth was restored. The limit of 128 was measured for changes of properties only and is checked against both event-only
-and mixed recursion on all four targets (task 2.3).
+so the guard's depth was restored. 
+The limit of 128 was measured for changes of properties. How many levels fit in the stack before it
+overflows, with this package (measured 2026-12-02, each level a handler; Node 24 with
+its default stack for js, `moonrun` for wasm and wasm-gc):
+
+| Recursion | js debug / release | wasm-gc | wasm | native |
+|---|---|---|---|---|
+| A handler raises the event again | 736 / 768 | 960 / 992 | 1120 / 1184 | 896 / 1984 |
+| The same with ten calls of other functions per level | 288 / 304 | 416 / 432 | 416 / 464 | 304 / 832 |
+| A raise and a property change in turn | 624 / 640 | 768 / 800 | 896 / 928 | 736 / 1920 |
+| The same with ten calls per level | 264 / 280 | 384 / 384 | 384 / 416 | 280 / 800 |
+| A handler sets logical content, whose inherited change raises | 384 / 384 | 480 / 496 | 528 / 560 | 432 / 1280 |
+
+So 128 stays, with about twice that much in the worst case.
 
 ### D8. Class handlers (Owner)
 
@@ -315,7 +335,9 @@ type of its own; `remove_handler(element, token)` removes that entry. `add_routi
   handler that captures its element keeps it alive.
 - Instance handler lists live with the element, in an object extension slot of
   `add-dependency-object` under this package's private `ValueKey`, as WPF keeps them in the
-  `EventHandlersStore` of an uncommon field on the object (Call).
+  `EventHandlersStore` of an uncommon field on the object (Call). An element without handlers has no list,
+  for which the root package gets `DependencyObject::remove_extension`. A removal makes a new list, because
+  `Array::remove` leaves the entry in the buffer on targets that count references.
 
 ### D10. XAML event members and the handler table (Owner, with Call details)
 

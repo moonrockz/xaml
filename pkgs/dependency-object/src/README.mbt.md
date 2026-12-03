@@ -251,7 +251,7 @@ An error of the coercion stops the operation before it stores the value. An erro
 rest of the notification, and the new value stays. The caller of the operation gets the error as it is.
 
 Changes can cause each other. At `nesting_limit` levels the next change fails with a `DependencyError`, before the stack is
-full. Other code that calls handlers takes part with `guard_nesting`.
+full. Raises of [events](#events) count too, and other code that calls handlers takes part with `guard_nesting`.
 
 ## The logical tree
 
@@ -454,6 +454,11 @@ a later change of the value or of their place reaches them.
 An evaluation fails when it gets more than 4,096 levels deep, and the search for an ancestor ends after as many. So a tree with a
 loop gives an error and can be repaired.
 
+## Events
+
+The package [`events`](events/README.mbt.md) has routed events for elements: a button raises `Click`, and handlers on the button, its
+panel and all other ancestors can run.
+
 ## Value keys
 
 A `ValueKey[T]` stands for the type `T` at run time. It wraps a value as `AnyValue`, and only the same key gives the value
@@ -513,8 +518,8 @@ test "from the object to the control" {
 }
 ```
 
-An object has at most one host value in its life. Other packages can keep data on an object, with `extension` and
-`set_extension` and a key of their own.
+An object has at most one host value in its life. Other packages can keep data on an object, with `extension`,
+`set_extension` and `remove_extension` and a key of their own.
 
 ## Memory
 

@@ -89,6 +89,7 @@ pub fn DependencyObject::registry(Self) -> PropertyRegistry
 pub fn DependencyObject::registry_id(Self) -> RegistryId
 pub fn DependencyObject::release_host(Self) -> Unit
 pub fn DependencyObject::remove_change_handler(Self, HandlerToken) -> Bool
+pub fn[T] DependencyObject::remove_extension(Self, ValueKey[T]) -> Unit
 pub fn DependencyObject::remove_logical_child(Self, Self) -> Unit raise
 pub fn DependencyObject::route_parent(Self) -> Self?
 pub fn[T] DependencyObject::set_current_value(Self, DependencyProperty[T], T) -> Unit raise
