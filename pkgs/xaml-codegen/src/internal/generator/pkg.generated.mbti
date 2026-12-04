@@ -1,0 +1,13 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/xaml-codegen/internal/generator"
+
+// Values
+pub fn generate(Array[(String, String)]) -> Result[String, Array[String]]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,17 @@
+// The generator without files: the texts of the inputs give the code or a list of problems.
+import {
+  "moonbitlang/core/int64",
+  "moonbitlang/core/list",
+  "moonbitlang/core/string",
+  "moonbitlang/lexer",
+  "moonbitlang/lexer/basic",
+  "moonbitlang/lexer/tokens",
+  "moonbitlang/parser",
+  "moonbitlang/parser/attribute",
+  "moonbitlang/parser/syntax",
+}
+
+import {
+  "moonbitlang/core/cmp",
+  "moonbitlang/parser",
+} for "test"

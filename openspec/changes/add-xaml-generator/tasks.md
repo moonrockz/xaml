@@ -12,12 +12,12 @@ The epic and one task for each group are created in Beads when the implementatio
 
 ## 2. Structs
 
-- [ ] 2.1 Add the module `moonrockz/xaml-codegen` to `moon.work`, with the package `internal/generator`, which reads sources with `moonbitlang/parser` and collects problems with their places (design G1, G2, G7); verify with the scenarios "Syntax error" and "Type without attributes" on all four targets
-- [ ] 2.2 Generate the key and the implementation of a struct with `#xaml.type` and `#xaml.member(name=...)` (design G3, G4, G6); verify with snapshots of the code and the scenario "Two members with one name"
-- [ ] 2.3 Add lists, maps, `content` and `is_name`; verify with snapshots and the failing scenarios of "Lists, maps, content and names"
-- [ ] 2.4 Add defaults (design G5); verify with the failing scenarios of "Defaults", a test of each number type with its smallest, its largest and a too large value, and a test of texts with quotes, escapes and braces
-- [ ] 2.5 Refuse unknown attributes and arguments, attributes in other places, and declarations without a description; verify with the scenarios of "Mistakes in attributes" and "Types that have no description"
-- [ ] 2.6 Add a property test that generates random structs with attributes, and checks that the output has no syntax error, is the same for CRLF and has each field once, and another one that breaks random sources and checks that the generator gives code or problems; verify that both pass on all four targets
+- [x] 2.1 Add the module `moonrockz/xaml-codegen` to `moon.work`, with the package `internal/generator`, which reads sources with `moonbitlang/parser` and collects problems with their places (design G1, G2, G7); verify with the scenarios "Syntax error" and "Type without attributes" on all four targets
+- [x] 2.2 Generate the key and the implementation of a struct with `#xaml.type` and `#xaml.member(name=...)` (design G3, G4, G6); verify with snapshots of the code and the scenario "Two members with one name"
+- [x] 2.3 Add lists, maps, `content` and `is_name`; verify with snapshots and the failing scenarios of "Lists, maps, content and names"
+- [x] 2.4 Add defaults (design G5); verify with the failing scenarios of "Defaults", a test of each number type with its smallest, its largest and a too large value, and a test of texts with quotes, escapes and braces
+- [x] 2.5 Refuse unknown attributes and arguments, attributes in other places, and declarations without a description; verify with the scenarios of "Mistakes in attributes" and "Types that have no description"
+- [x] 2.6 Add a property test that generates random structs with attributes, and checks that the output has no syntax error, is the same for CRLF and has each field once, and another one that breaks random sources and checks that the generator gives code or problems; verify that both pass on all four targets
 
 ## 3. The program and the probes
 
