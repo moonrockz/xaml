@@ -21,10 +21,10 @@ The epic and one task for each group are created in Beads when the implementatio
 
 ## 3. The program and the probes
 
-- [ ] 3.1 Add the root package with the command line, `--check`, `--help` and `--version`, for wasm and native, and its version to `version_files` in `scripts/versions.mbtx`; verify with the scenarios of "The command", "Checking without writing" and "File that is not there" in a feature file that `mise run test:scripts` runs
-- [ ] 3.2 Add `mise run generate` with `scripts/generate.mbtx`, which builds the program and runs it for the probes, and run it with `--check` in `mise run lint` (design G9); verify that `mise run lint` fails after a field is added to a probe
-- [ ] 3.3 Add the module `moonrockz/xaml-codegen-probes` with the structs of the specification of codecs and their generated code; verify with the scenarios of "Implementations from attributes", "Names in XAML" and "Code that compiles", the other scenarios of "Defaults" and "Lists, maps, content and names", and a package that uses types of another one
-- [ ] 3.4 Test the program as the command of a `dev_build` rule in a temporary workspace; verify with the scenarios of "Build rules" in `mise run test:scripts`
+- [x] 3.1 Add the root package with the command line, `--check`, `--help` and `--version`, for wasm and native, and its version to `version_files` in `scripts/versions.mbtx`; verify with the scenarios of "The command", "Checking without writing" and "File that is not there" in tests of `scripts/generate.mbtx`, which `mise run test:scripts` runs; they are not a feature file, because steps of moonspec cannot start a process
+- [x] 3.2 Add `mise run generate` with `scripts/generate.mbtx`, which builds the program and runs it for the probes, and run it with `--check` in `mise run lint` (design G9); verify that `mise run lint` fails after a field is added to a probe
+- [x] 3.3 Add the module `moonrockz/xaml-codegen-probes` with the structs of the specification of codecs and their generated code; verify with the scenarios of "Implementations from attributes", "Names in XAML" and "Code that compiles", the other scenarios of "Defaults" and "Lists, maps, content and names", and a package that uses types of another one
+- [x] 3.4 Test the program as the command of a `dev_build` rule in a temporary workspace; verify with the scenarios of "Build rules" in `mise run test:scripts`
 
 ## 4. Enums
 

@@ -1,0 +1,7 @@
+// A package that uses types of another one, whose code is generated too.
+import {
+  "moonrockz/xaml",
+  "moonrockz/xaml-codegen-probes" @probes,
+}
+
+formatter(ignore: [ "boards.g.mbt" ])

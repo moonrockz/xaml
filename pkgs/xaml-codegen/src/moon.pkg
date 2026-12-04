@@ -1,0 +1,11 @@
+// The program. It needs files, which `moonbitlang/async` has for these two targets.
+supported_targets = "+native+wasm"
+
+pkgtype(kind: "executable")
+
+import {
+  "moonrockz/xaml-codegen/internal/generator",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/stdio",
+  "moonbitlang/core/env",
+}

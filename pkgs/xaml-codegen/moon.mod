@@ -13,6 +13,7 @@ keywords = [ "xaml", "xml", "serialization", "codegen" ]
 source = "src"
 
 import {
+  "moonbitlang/async@0.22.11",
   "moonbitlang/lexer@0.4.5",
   "moonbitlang/parser@0.4.10",
 }

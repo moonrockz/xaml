@@ -1,0 +1,116 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/xaml-codegen-probes"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/xaml",
+}
+
+// Values
+pub const TASKS : String = "urn:tasks"
+
+pub fn private_again(Int32) -> Int32 raise
+
+pub let usual_limit : Int64
+
+// Errors
+
+// Types and methods
+type Abstract
+pub impl @xaml.Xaml for Abstract
+
+pub(all) struct Empty {
+}
+pub impl @xaml.Xaml for Empty
+
+#derive(@debug.Debug)
+pub struct Key {
+  mut field : Int32
+  // private fields
+}
+pub fn Key::increase(Self) -> Unit
+pub impl @xaml.Xaml for Key
+
+#derive(@debug.Debug)
+pub(all) struct Names {
+  t : Int32
+  m : Int32
+  it : Int32
+  key : Int32
+  object : Int32
+  members : Int32
+  m_t : Int32
+  default : Int32
+  content : Int32
+  name : String
+  xaml : Int32
+  story_points : Int32
+  dueDate : Int32
+  _a__b1 : Int32
+  self : Int32
+}
+pub impl @xaml.Xaml for Names
+
+#derive(@debug.Debug)
+pub(all) struct Numbers {
+  items : Array[Int32?]
+  by_point : Map[Point, Priority]
+}
+pub impl @xaml.Xaml for Numbers
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct Point {
+  x : Int32
+  y : Int32
+}
+pub impl @xaml.Xaml for Point
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Priority {
+  Low
+  High
+}
+pub impl @xaml.Xaml for Priority
+
+#derive(@debug.Debug)
+pub(all) struct Settings {
+  bool : Bool
+  priority : Priority
+  other_priority : Priority?
+  byte : Byte
+  int16 : Int16
+  int : Int32
+  int64 : Int64
+  hexadecimal : Int64
+  float : Float
+  double : Double
+  whole : Double
+  quote : Char
+  double_quote : Char
+  line_break : Char
+  text : String
+  escaped : String
+  limit : Int64
+  place : Point
+  maybe : Int32?
+  nothing : Int32?
+}
+pub impl @xaml.Xaml for Settings
+
+#derive(@debug.Debug)
+pub(all) struct WorkItem {
+  id : String
+  title : String
+  done : Bool
+  priority : Priority
+  at : Point?
+  after : WorkItem?
+  tags : Array[String]
+  owners : Map[String, Int32]
+  tasks : Array[WorkItem]
+}
+pub impl @xaml.Xaml for WorkItem
+
+// Type aliases
+
+// Traits

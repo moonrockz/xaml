@@ -81,13 +81,21 @@ run = "moonx scripts/build.mbtx native --release"
 description = "Run tests for all workspace members (args: targets; default: wasm wasm-gc js native)"
 run = "moonx scripts/test.mbtx"
 
+[tasks.generate]
+description = "Write the code that moonrockz/xaml-codegen gives for the types in this repository (args: --check to compare only)"
+run = "moonx scripts/generate.mbtx"
+
 [tasks.format]
 description = "Format MoonBit code"
 run = "moonx scripts/format.mbtx"
 
 [tasks.lint]
-description = "Run all lint tasks (YAML, MoonBit format and check)"
+description = "Run all lint tasks (YAML, MoonBit format and check, generated code)"
 run = "moonx scripts/lint.mbtx"
+
+[tasks."lint:generated"]
+description = "Check that the code of moonrockz/xaml-codegen is up to date"
+run = "moonx scripts/generate.mbtx --check"
 
 [tasks."lint:moonbit"]
 description = "Check MoonBit formatting and run moon check"

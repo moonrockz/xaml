@@ -56,7 +56,8 @@ mise run hooks:install
 | Task | What it does |
 | --- | --- |
 | `mise run format` | Format MoonBit code |
-| `mise run lint` | Check YAML, MoonBit formatting and `moon check` |
+| `mise run generate` | Write the code that `xaml-codegen` gives for types in this repository |
+| `mise run lint` | Check YAML, MoonBit formatting, `moon check` and generated code |
 | `mise run validate` | Check the workspace structure, versions and OpenSpec specs and changes |
 | `mise run test` | Run the tests on wasm, wasm-gc, js and native (args: targets) |
 | `mise run build` | Build all targets (args: targets, `--release`) |

@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/xaml-codegen-probes/client"
+
+import {
+  "moonrockz/xaml",
+  "moonrockz/xaml-codegen-probes",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) struct Board {
+  limit : Int64
+  priority : @xaml-codegen-probes.Priority
+  tasks : Array[@xaml-codegen-probes.WorkItem]
+}
+pub impl @xaml.Xaml for Board
+
+// Type aliases
+
+// Traits
