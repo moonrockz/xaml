@@ -129,7 +129,7 @@ pub impl @xaml.Xaml for Task with fn xaml_codec() {
 - The key has the name of the type as it is, so two types never share one.
 - The variables have the prefix `m_`, so no field hides `object` or `members`, or a constant that a default names. In the first
   prototype a field `t` did.
-- Constructors have the names of their types, such as `Option::Some` and `Shape::Circle`, so cases of the user hide none.
+- Constructors have the names of their types, also in patterns, such as `Option::Some` and `Shape::Circle`, so cases of the user hide none.
 - `pub impl` is for every type that is not `priv`. Without `pub`, other packages cannot call `from_text` for the type.
 - The struct is created with a record literal. A constructor function of the struct does not run, so a type with checks in it has to be
   described by hand. The README says so.
@@ -143,15 +143,19 @@ refuses what it does not know. It collects the problems of all inputs, sorts the
 `models.mbt:8:3: ...`, which terminals and editors make a link. An attribute has one place for all its arguments.
 
 It refuses what it can see in the declaration and what would be an error in generated code or at run time: generic types, tuple structs,
-lists in lists, two members with one name, two contents, two elements with one name in one namespace. It cannot see
-whether a type has an implementation of `Xaml`. The compiler reports that at the generated line with the member.
+lists in lists, two members with one name, two contents, two elements with one name in one namespace, and two inline cases with the same
+type. The codecs also refuse these when the program runs, so the generator does so before: an empty namespace, a `name` that is no
+XAML name, an optional value of an optional one, and a default `Char` above U+FFFF. An argument that would have no effect is a mistake
+too, such as `name` in `#xaml.type` of an enum with values, or `name` of an inline case. The program does not write to a file that is one of its
+inputs. It cannot see whether a type has an implementation of `Xaml`. The compiler reports that at the generated line with the member.
 
 It writes nothing after a problem, so the last good code stays for editors.
 
 ### G8: Generated files are committed (Call)
 
 Moon does not run the rule for dependencies, so a published package needs its generated files. `--check` compares without writing, for
-CI and for packages that run the program in another way than with `dev_build`.
+CI and for packages that run the program in another way than with `dev_build`. Those packages name the file in `formatter(ignore: ...)`
+of `moon.pkg`. The generator breaks lines as `moon fmt` does it for usual lengths only, and `moon fmt` would change the others.
 
 ### G9: Tests in this repository (Call)
 
@@ -180,7 +184,8 @@ of the case, and its values are its members. An enum in which no case has a valu
 | `Picture(Image)` with `inline=true` | `<Image Source="logo.png"/>` |
 
 Values without labels need names. F# has the same question for its union cases. It calls the only one `Item` and several ones `Item1`,
-`Item2` and so on, so .NET programs know these names.
+`Item2` and so on, so .NET programs know these names. The rule counts the values without a label, so in `Bar(String, width~ : Double)` the
+text is `Item` and the content.
 
 Alternatives:
 

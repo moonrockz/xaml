@@ -1,4 +1,4 @@
-// The members of structs (design G3 and G4 of add-xaml-generator).
+// The members of structs and cases (design G3 and G4 of add-xaml-generator).
 
 ///|
 /// How the codecs add a member.
@@ -11,8 +11,7 @@ priv enum MemberKind {
 
 ///|
 priv struct Member {
-  /// The name of the field.
-  label : String
+  value : Value
   name : String
   kind : MemberKind
   /// The code of the default.
@@ -21,17 +20,36 @@ priv struct Member {
 }
 
 ///|
-/// The members of one element, with the places of what they are made from.
+/// What a member is made from: a field of a struct or a value of a case.
+priv struct Value {
+  /// What problems call it.
+  label : String
+  /// The name that the member has without an attribute.
+  name : String
+  ty : @syntax.Type
+  loc : @basic.Location
+  /// Whether the member is the content without an attribute.
+  is_content : Bool
+  /// The variable in the code that has the member.
+  variable : String
+  /// What reads the value from `it` in the code.
+  getter : String
+  /// What stands before the value in the code that creates the struct or the case.
+  target : String
+}
+
+///|
+/// The members of one element.
 priv struct Members {
   found : Array[Member]
   names : Map[String, Unit]
-  mut content : Bool
+  mut content : Value?
   mut name : Bool
 }
 
 ///|
 fn Members::new() -> Members {
-  { found: [], names: Map([]), content: false, name: false, }
+  { found: [], names: Map([]), content: None, name: false, }
 }
 
 ///|
@@ -51,31 +69,39 @@ fn member_name(label : String) -> String {
 }
 
 ///|
-/// Add the member for the field `label` at `loc` with the type `ty`.
+/// Add the member for `value`.
 fn Generator::add_member(
   self : Generator,
   members : Members,
-  label : String,
-  ty : @syntax.Type,
-  loc : @basic.Location,
+  value : Value,
   attribute : Attribute?,
 ) -> Unit {
+  let { label, ty, loc, .. } = value
   let problem = message => self.problems.add(loc, "\{label}: \{message}")
   if type_problem(ty) is Some(message) {
     problem(message)
   }
-  let name = self.xaml_name(attribute, "member", member_name(label), loc)
+  let name = self.xaml_name(attribute, "member", value.name, loc)
   if members.names.contains(name) {
     problem(
-      "there is already a member \{name}. Give one of them another name with #xaml.member(name=...)",
+      "there is already a member \{name}. The argument name of #xaml.member gives one of them another name",
     )
   }
   members.names[name] = ()
-  let content = self.flag(attribute, "content")
-  if content && members.content {
-    problem("there is already a member with content=true")
+  let content = self.flag(attribute, "content") || value.is_content
+  if content {
+    match members.content {
+      Some(other) => {
+        let reason = if value.is_content || other.is_content {
+          ". The only value without a label is always the content"
+        } else {
+          ""
+        }
+        problem("\{other.label} is already the content\{reason}")
+      }
+      None => members.content = Some(value)
+    }
   }
-  members.content = members.content || content
   let is_name = self.flag(attribute, "is_name")
   let kind = if is_name {
     if members.name {
@@ -120,7 +146,7 @@ fn Generator::add_member(
       }
     _ => None
   }
-  members.found.push({ label, name, kind, default, content, })
+  members.found.push({ value, name, kind, default, content, })
 }
 
 ///|

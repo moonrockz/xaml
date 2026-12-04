@@ -150,7 +150,7 @@ test "two members with one name" {
       ),
     ),
     content=(
-      #|models.mbt:4:3: dueDate: there is already a member DueDate. Give one of them another name with #xaml.member(name=...)
+      #|models.mbt:4:3: dueDate: there is already a member DueDate. The argument name of #xaml.member gives one of them another name
     ),
   )
   inspect(
@@ -162,7 +162,7 @@ test "two members with one name" {
       ),
     ),
     content=(
-      #|models.mbt:4:3: place: there is already a member At. Give one of them another name with #xaml.member(name=...)
+      #|models.mbt:4:3: place: there is already a member At. The argument name of #xaml.member gives one of them another name
     ),
   )
 }
@@ -249,7 +249,7 @@ test "lists, maps, content and names" {
       "#xaml.member(content=true)\n  a : Int\n  #xaml.member(content=true)\n  b : Int",
     ),
     content=(
-      #|models.mbt:5:3: b: there is already a member with content=true
+      #|models.mbt:5:3: b: a is already the content
     ),
   )
   inspect(
@@ -395,7 +395,7 @@ test "attributes that are not known" {
   inspect(
     field_problems("#xaml.mebmer(default=false)\n  done : Bool"),
     content=(
-      #|models.mbt:3:3: there is no #xaml.mebmer, only #xaml.type and #xaml.member
+      #|models.mbt:3:3: there is no #xaml.mebmer, only #xaml.type, #xaml.case and #xaml.member
     ),
   )
   inspect(
@@ -451,7 +451,7 @@ test "attributes that are not known" {
   inspect(
     field_problems("#xaml.type(namespace=\"u\")\n  title : String"),
     content=(
-      #|models.mbt:3:3: #xaml.type is for a struct
+      #|models.mbt:3:3: #xaml.type is for a struct or an enum
     ),
   )
   // Attributes of others are not ours.
@@ -484,7 +484,7 @@ test "attributes at other places" {
   inspect(
     problems_of("struct Task {\n  #xaml.member(name=\"Id\")\n  id : Int\n}"),
     content=(
-      #|models.mbt:2:3: #xaml.member is for a field of a struct with #xaml.type
+      #|models.mbt:2:3: #xaml.member is for a field of a struct or a case of an enum with #xaml.type
     ),
   )
   inspect(
@@ -544,7 +544,7 @@ test "problems of several inputs" {
     problems.join("\n"),
     content=(
       #|src/a.mbt:3:3: #xaml.member: there is no argument nmae, only name, default, content and is_name
-      #|src/a.mbt:7:1: there is no #xaml.tpye, only #xaml.type and #xaml.member
+      #|src/a.mbt:7:1: there is no #xaml.tpye, only #xaml.type, #xaml.case and #xaml.member
       #|src/b.mbt:1:1: #xaml.type: namespace is missing, as in #xaml.type(namespace="urn:tasks")
     ),
   )

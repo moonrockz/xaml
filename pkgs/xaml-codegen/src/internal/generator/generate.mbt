@@ -86,32 +86,58 @@ fn Generator::describe(self : Generator, decl : @syntax.TypeDecl) -> Unit {
       let members = Members::new()
       for field in fields {
         let attribute = self.attribute(field.attrs, "member")
+        let { name: { label, .. }, ty, loc, .. } = field
         self.add_member(
           members,
-          field.name.label,
-          field.ty,
-          field.loc,
+          {
+            label,
+            name: member_name(label),
+            ty,
+            loc,
+            is_content: false,
+            variable: "m_\{label}",
+            getter: "it.\{label}",
+            target: "\{label}: ",
+          },
           attribute,
         )
       }
-      let name = self.xaml_name(Some(attribute), "type", tycon, tycon_loc)
-      let namespace_ = self.namespace_(attribute)
-      self.add_element(
-        namespace_,
-        name,
-        tycon_loc,
-        "the type \{tycon}",
-        "#xaml.type(name=...)",
-      )
-      self.code.push(key_code("xaml_key_\{tycon}", tycon, namespace_, name))
-      self.code.push(impl_code(decl, struct_code(tycon, members.found)))
+      let key = self.type_key(decl, attribute)
+      self.code.push(impl_code(decl, struct_code(key, tycon, members.found)))
+    }
+    Variant(cases) => {
+      let cases = cases.to_array().map(case_ => self.case_(case_))
+      self.describe_enum(decl, cases, attribute)
     }
     TupleStruct(_) =>
       problem(
         "the fields have no names. Use a struct with names, or describe the type by hand with XamlKey::text, which gives it a text such as 1,2",
       )
-    _ => self.problems.add(attribute.loc, "#xaml.type is for a struct")
+    _ =>
+      self.problems.add(attribute.loc, "#xaml.type is for a struct or an enum")
   }
+}
+
+///|
+/// Add the key of a type that has one name, and give the name of the key.
+fn Generator::type_key(
+  self : Generator,
+  decl : @syntax.TypeDecl,
+  attribute : Attribute,
+) -> String {
+  let { tycon, tycon_loc, .. } = decl
+  let name = self.xaml_name(Some(attribute), "type", tycon, tycon_loc)
+  let namespace_ = self.namespace_(attribute)
+  self.add_element(
+    namespace_,
+    name,
+    tycon_loc,
+    "the type \{tycon}",
+    "#xaml.type(name=...)",
+  )
+  let key = "xaml_key_\{tycon}"
+  self.code.push(key_code(key, tycon, namespace_, name))
+  key
 }
 
 ///|

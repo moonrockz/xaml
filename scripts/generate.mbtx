@@ -27,6 +27,7 @@ let probes : String = "pkgs/xaml-codegen-probes/src"
 let files : Array[(Array[String], String)] = [
   (["\{probes}/tasks.mbt"], "\{probes}/tasks.g.mbt"),
   (["\{probes}/names.mbt"], "\{probes}/names.g.mbt"),
+  (["\{probes}/shapes.mbt"], "\{probes}/shapes.g.mbt"),
   (["\{probes}/client/boards.mbt"], "\{probes}/client/boards.g.mbt"),
 ]
 

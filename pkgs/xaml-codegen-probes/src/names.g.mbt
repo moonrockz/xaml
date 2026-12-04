@@ -97,3 +97,221 @@ pub impl @xaml.Xaml for Abstract with fn xaml_codec() {
     }
   })
 }
+
+///|
+let xaml_key_Maybe_Some : @xaml.XamlKey[Maybe] = @xaml.XamlKey::new(
+  "urn:names", "Some",
+)
+
+///|
+let xaml_key_Maybe_None : @xaml.XamlKey[Maybe] = @xaml.XamlKey::new(
+  "urn:names", "None",
+)
+
+///|
+let xaml_key_Maybe_Ok : @xaml.XamlKey[Maybe] = @xaml.XamlKey::new(
+  "urn:names", "Ok",
+)
+
+///|
+let xaml_key_Maybe_Err : @xaml.XamlKey[Maybe] = @xaml.XamlKey::new(
+  "urn:names", "Err",
+)
+
+///|
+pub impl @xaml.Xaml for Maybe with fn xaml_codec() {
+  @xaml.XamlCodec::choice(cases => {
+    cases.add_object(
+      xaml_key_Maybe_Some,
+      it => if it is Maybe::Some(x) { Option::Some(x) } else { Option::None },
+      object => {
+        let m_1 = object.add_member("Item", it => it, content=true)
+        members => Maybe::Some(members.get(m_1))
+      },
+    )
+    cases.add_constant(
+      xaml_key_Maybe_None,
+      Maybe::None,
+      it => it is Maybe::None,
+    )
+    cases.add_object(
+      xaml_key_Maybe_Ok,
+      it => if it is Maybe::Ok(x) { Option::Some(x) } else { Option::None },
+      object => {
+        let m_1 = object.add_member("Item", it => it, content=true)
+        members => Maybe::Ok(members.get(m_1))
+      },
+    )
+    cases.add_object(
+      xaml_key_Maybe_Err,
+      it => if it is Maybe::Err(x) { Option::Some(x) } else { Option::None },
+      object => {
+        let m_1 = object.add_member("Item", it => it, content=true)
+        members => Maybe::Err(members.get(m_1))
+      },
+    )
+  })
+}
+
+///|
+let xaml_key_Labels_Labels : @xaml.XamlKey[Labels] = @xaml.XamlKey::new(
+  "urn:names", "Labels",
+)
+
+///|
+let xaml_key_Labels_Two : @xaml.XamlKey[Labels] = @xaml.XamlKey::new(
+  "urn:names", "Two",
+)
+
+///|
+let xaml_key_Labels_One : @xaml.XamlKey[Labels] = @xaml.XamlKey::new(
+  "urn:names", "One",
+)
+
+///|
+pub impl @xaml.Xaml for Labels with fn xaml_codec() {
+  @xaml.XamlCodec::choice(cases => {
+    cases.add_object(
+      xaml_key_Labels_Labels,
+      it => {
+        if it is Labels::Labels(
+            t~,
+            m~,
+            it~,
+            key~,
+            object~,
+            members~,
+            cases~,
+            x~,
+            x1~,
+            item1~,
+          ) {
+          Option::Some((t, m, it, key, object, members, cases, x, x1, item1))
+        } else {
+          Option::None
+        }
+      },
+      object => {
+        let m_t = object.add_member("T", it => it.0)
+        let m_m = object.add_member("M", it => it.1)
+        let m_it = object.add_member("It", it => it.2)
+        let m_key = object.add_member("Key", it => it.3)
+        let m_object = object.add_member("Object", it => it.4)
+        let m_members = object.add_member("Members", it => it.5)
+        let m_cases = object.add_member("Cases", it => it.6)
+        let m_x = object.add_member("X", it => it.7)
+        let m_x1 = object.add_member("X1", it => it.8)
+        let m_item1 = object.add_member("Item1", it => it.9)
+        members => Labels::Labels(
+          t=members.get(m_t),
+          m=members.get(m_m),
+          it=members.get(m_it),
+          key=members.get(m_key),
+          object=members.get(m_object),
+          members=members.get(m_members),
+          cases=members.get(m_cases),
+          x=members.get(m_x),
+          x1=members.get(m_x1),
+          item1=members.get(m_item1),
+        )
+      },
+    )
+    cases.add_object(
+      xaml_key_Labels_Two,
+      it => {
+        if it is Labels::Two(x1, x2, x1=x3, x2=x4) {
+          Option::Some((x1, x2, x3, x4))
+        } else {
+          Option::None
+        }
+      },
+      object => {
+        let m_1 = object.add_member("Item1", it => it.0)
+        let m_2 = object.add_member("Item2", it => it.1)
+        let m_x1 = object.add_member("X1", it => it.2)
+        let m_x2 = object.add_member("X2", it => it.3)
+        members => Labels::Two(
+          members.get(m_1),
+          members.get(m_2),
+          x1=members.get(m_x1),
+          x2=members.get(m_x2),
+        )
+      },
+    )
+    cases.add_object(
+      xaml_key_Labels_One,
+      it => {
+        if it is Labels::One(x1, x=x2) {
+          Option::Some((x1, x2))
+        } else {
+          Option::None
+        }
+      },
+      object => {
+        let m_1 = object.add_member("Item", it => it.0, content=true)
+        let m_x = object.add_member("X", it => it.1)
+        members => Labels::One(members.get(m_1), x=members.get(m_x))
+      },
+    )
+  })
+}
+
+///|
+let xaml_key_Counter_Counter : @xaml.XamlKey[Counter] = @xaml.XamlKey::new(
+  "urn:names", "Counter",
+)
+
+///|
+pub impl @xaml.Xaml for Counter with fn xaml_codec() {
+  @xaml.XamlCodec::choice(cases => {
+    cases.add_object(
+      xaml_key_Counter_Counter,
+      it => {
+        if it is Counter::Counter(count~) {
+          Option::Some(count)
+        } else {
+          Option::None
+        }
+      },
+      object => {
+        let m_count = object.add_member("Count", it => it)
+        members => Counter::Counter(count=members.get(m_count))
+      },
+    )
+  })
+}
+
+///|
+let xaml_key_Hidden_Number : @xaml.XamlKey[Hidden] = @xaml.XamlKey::new(
+  "urn:names", "Number",
+)
+
+///|
+let xaml_key_Hidden_Nothing : @xaml.XamlKey[Hidden] = @xaml.XamlKey::new(
+  "urn:names", "Nothing",
+)
+
+///|
+impl @xaml.Xaml for Hidden with fn xaml_codec() {
+  @xaml.XamlCodec::choice(cases => {
+    cases.add_object(
+      xaml_key_Hidden_Number,
+      it => {
+        if it is Hidden::Number(x) {
+          Option::Some(x)
+        } else {
+          Option::None
+        }
+      },
+      object => {
+        let m_1 = object.add_member("Item", it => it, content=true)
+        members => Hidden::Number(members.get(m_1))
+      },
+    )
+    cases.add_constant(
+      xaml_key_Hidden_Nothing,
+      Hidden::Nothing,
+      it => it is Hidden::Nothing,
+    )
+  })
+}

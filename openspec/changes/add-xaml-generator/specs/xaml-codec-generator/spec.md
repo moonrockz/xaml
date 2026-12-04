@@ -125,7 +125,7 @@ with one value without a label SHALL have the member `Item` as its content, and 
 
 #### Scenario: Values with labels
 - **WHEN** the enum `Shape` has the case `Rectangle(width~ : Double, height~ : Double)`
-- **THEN** `<Rectangle xmlns="urn:shapes" Width="2" Height="3"/>` gives `Rectangle(width=2, height=3)`, and writing it gives the same document
+- **THEN** `<Rectangle xmlns="urn:shapes" Height="3" Width="2"/>` gives `Rectangle(width=2, height=3)`, and writing it gives the same document
 
 #### Scenario: One value without a label
 - **WHEN** `Shape` has the cases `Label(String)` and `Group(Array[Shape])`
@@ -134,6 +134,11 @@ with one value without a label SHALL have the member `Item` as its content, and 
 #### Scenario: Several values without labels
 - **WHEN** `Shape` has the case `Line(Double, Double)`
 - **THEN** `<Line xmlns="urn:shapes" Item1="1" Item2="2"/>` gives `Line(1, 2)`
+
+#### Scenario: Values with and without labels
+- **WHEN** `Shape` has the case `Bar(String, width~ : Double)`
+- **THEN** `<Bar xmlns="urn:shapes" Width="2">hi</Bar>` gives `Bar("hi", width=2)`
+- **AND** generating fails when `width` has `content=true`, because `Item` is already the content
 
 #### Scenario: Case without values
 - **WHEN** `Shape` has the case `Empty`, and a list has it twice
@@ -183,6 +188,10 @@ A case with `#xaml.case(inline=true)` SHALL hold one value without a label, and 
 #### Scenario: Several values
 - **WHEN** a case with two values has `inline=true`
 - **THEN** generating fails with the place of the case
+
+#### Scenario: Two cases with the same type
+- **WHEN** two cases with `inline=true` hold a `String`
+- **THEN** generating fails with the place of the second one, because a document cannot tell them apart
 
 ### Requirement: Code that compiles
 

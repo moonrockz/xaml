@@ -82,7 +82,59 @@ fn random_struct(state : Ref[UInt32], index : Int32) -> (String, Array[String]) 
 }
 
 ///|
-/// A file with a few declarations, and what reads each member in the code.
+/// An enum, and how often the code has each case: when it creates it and when it looks for it, or once in an enumeration.
+fn random_enum(
+  state : Ref[UInt32],
+  index : Int32,
+) -> (String, Array[(String, Int32)]) {
+  let text = StringBuilder()
+  text.write_string(
+    "#xaml.type(namespace=TASKS)\n\{pick(state, ["", "pub(all) ", "priv "])}enum E\{index} {\n",
+  )
+  let has_values = random(state, 4) > 0
+  let names = []
+  for i in 0..<=random(state, 5) {
+    let name = "C\{index}_\{i}"
+    names.push("E\{index}::\{name}")
+    // The first case decides what the enum is.
+    let count = if has_values { random(state, 4) + (1 - i).max(0) } else { 0 }
+    if count == 1 && random(state, 2) == 0 {
+      text.write_string("  #xaml.case(inline=true)\n  \{name}(Inline\{i})\n")
+      continue
+    }
+    if random(state, 4) == 0 {
+      text.write_string("  #xaml.case(name=\"N\{index}_\{i}\")\n")
+    }
+    let labelled = Array::makei(count, _ => random(state, 2) == 0)
+    let free = Map([])
+    if labelled.iter().filter(is_labelled => !is_labelled).count() == 1 {
+      free["content"] = false
+    }
+    let values = []
+    for j, is_labelled in labelled {
+      if is_labelled {
+        let label = "\{pick(state, random_labels)}_\{j}"
+        let (arguments, ty) = random_member(state, free)
+        if !arguments.is_empty() {
+          text.write_string(
+            "  #xaml.member(of=\{label}, \{arguments.join(", ")})\n",
+          )
+        }
+        values.push("\{label}~ : \{ty}")
+      } else {
+        values.push(pick(state, random_types).0)
+      }
+    }
+    let values = if values.is_empty() { "" } else { "(\{values.join(", ")})" }
+    text.write_string("  \{name}\{values}\n")
+  }
+  text.write_string("}\n\n")
+  let times = if has_values { 2 } else { 1 }
+  (text.to_string(), names.map(name => (name, times)))
+}
+
+///|
+/// A file with a few declarations, and how often the code has the text for each member or case.
 fn random_source(state : Ref[UInt32]) -> (String, Array[(String, Int32)]) {
   let text = StringBuilder()
   text.write_string("const TASKS : String = \"urn:tasks\"\n\n")
@@ -93,6 +145,13 @@ fn random_source(state : Ref[UInt32]) -> (String, Array[(String, Int32)]) {
     for label in labels {
       let getter = "it => it.\{label}"
       counts[getter] = counts.get_or_default(getter, 0) + 1
+    }
+    if random(state, 2) == 0 {
+      let (declaration, cases) = random_enum(state, i)
+      text.write_string(declaration)
+      for entry in cases {
+        counts[entry.0] = entry.1
+      }
     }
   }
   (text.to_string(), counts.to_array())
@@ -113,15 +172,16 @@ fn count_of(text : String, part : String) -> Int32 {
 ///|
 test "random sources" {
   for seed in 1U..<200 {
-    let (text, getters) = random_source(Ref(seed))
+    let (text, counts) = random_source(Ref(seed))
     let code = code_of(text)
     let (_, reports) = @parser.parse_string(code)
     assert_true(reports.is_empty(), msg="seed \{seed}: \{text}\{code}")
-    for getter in getters {
+    for entry in counts {
+      let (part, times) = entry
       assert_eq(
-        count_of(code, getter.0),
-        getter.1,
-        msg="seed \{seed}: \{getter.0} in \{code}",
+        count_of(code, part),
+        times,
+        msg="seed \{seed}: \{part} in \{code}",
       )
     }
     assert_eq(code_of(text.replace_all(old="\n", new="\r\n")), code)
@@ -133,7 +193,8 @@ test "random mistakes" {
   let pieces = [
     "\"", "(", ")", "[", "{", "}", "#xaml.", "#xaml.type", "#xaml.member(", "=",
     ",", "\n", "\\", "\\{", "'", ":", "?", "Array[", "Some(", "enum ", "struct ",
-    "//", "😀", "\u{0}", "\r", "default=", "content=true", " ",
+    "//", "😀", "\u{0}", "\r", "default=", "content=true", " ", "#xaml.case(inline=true)\n",
+    "of=",
   ]
   let mut codes = 0
   let mut problems = 0

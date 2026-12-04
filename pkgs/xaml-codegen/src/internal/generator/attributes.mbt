@@ -1,14 +1,21 @@
-// The attributes `#xaml.type` and `#xaml.member` (design G3 of add-xaml-generator).
+// The attributes `#xaml.type`, `#xaml.case` and `#xaml.member` (design G3 of add-xaml-generator).
 
 ///|
 /// The attributes that there are, with their arguments and what they are for.
 let known_attributes : Map[String, (Array[String], String)] = {
-  "type": (["namespace", "name"], "a struct"),
+  "type": (["namespace", "name"], "a struct or an enum"),
+  "case": (["name", "inline"], "a case of an enum with #xaml.type"),
   "member": (
     ["name", "default", "content", "is_name"],
-    "a field of a struct with #xaml.type",
+    "a field of a struct or a case of an enum with #xaml.type",
   ),
 }
+
+///|
+/// The arguments of `#xaml.member` on a case, which needs the label of the value.
+let case_member_arguments : Array[String] = [
+  "of", "name", "default", "content", "is_name",
+]
 
 ///|
 priv struct Attribute {
@@ -44,15 +51,27 @@ fn Generator::attribute(
   attributes : @list.List[@attribute.Attribute],
   name : String,
 ) -> Attribute? {
-  let mut found = None
+  let (known, _) = known_attributes.get_or_default(name, ([], ""))
+  let found = self.attributes(attributes, name, known)
+  for i in 1..<found.length() {
+    self.problems.add(found[i].loc, "a second #xaml.\{name}")
+  }
+  found.get(0)
+}
+
+///|
+/// All attributes `#xaml.name` of one declaration, with the arguments `known`.
+fn Generator::attributes(
+  self : Generator,
+  attributes : @list.List[@attribute.Attribute],
+  name : String,
+  known : Array[String],
+) -> Array[Attribute] {
+  let found = []
   for attribute in attributes {
     guard attribute_name(attribute) == Some(name) else { continue }
     self.used.insert(attribute.loc.start.cnum)
-    if found is Some(_) {
-      self.problems.add(attribute.loc, "a second #xaml.\{name}")
-      continue
-    }
-    found = Some(self.read_attribute(attribute, name))
+    found.push(self.read_attribute(attribute, name, known))
   }
   found
 }
@@ -62,9 +81,9 @@ fn Generator::read_attribute(
   self : Generator,
   attribute : @attribute.Attribute,
   name : String,
+  known : Array[String],
 ) -> Attribute {
   let { loc, .. } = attribute
-  let (known, _) = known_attributes.get_or_default(name, ([], ""))
   let arguments = Map([])
   let problem = message => self.problems.add(loc, "#xaml.\{name}: \{message}")
   match attribute.parsed {

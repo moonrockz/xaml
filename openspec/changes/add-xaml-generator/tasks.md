@@ -28,10 +28,10 @@ The epic and one task for each group are created in Beads when the implementatio
 
 ## 4. Enums
 
-- [ ] 4.1 Generate enumerations with the names of their cases (design G10); verify with the scenarios of "Enums without values" and a probe
-- [ ] 4.2 Generate cases with values and without (design G10, G11); verify with the scenarios of "Enums with values", "Two elements with one name" and "Cases with the names of other constructors", and a probe with a case of each kind that is written and read
-- [ ] 4.3 Add `#xaml.case`, and `#xaml.member` with `of`; verify with the scenarios of "Attributes of cases", "Inline cases" and "Attribute of a field on a case", and probes of an inline struct that has the enum in a list and of a struct that is in two enums
-- [ ] 4.4 Add enums to the property tests of 2.6, and the enums of the specification of codecs to the probes; add a property test that writes and reads random values of a generated enum with shared cases, and compares values and physical equality; verify that all pass on all four targets
+- [x] 4.1 Generate enumerations with the names of their cases (design G10); verify with the scenarios of "Enums without values" and a probe
+- [x] 4.2 Generate cases with values and without (design G10, G11); verify with the scenarios of "Enums with values", "Two elements with one name" and "Cases with the names of other constructors", and a probe with a case of each kind that is written and read
+- [x] 4.3 Add `#xaml.case`, and `#xaml.member` with `of`; verify with the scenarios of "Attributes of cases", "Inline cases" and "Attribute of a field on a case", and probes of an inline struct that has the enum in a list and of a struct that is in two enums
+- [x] 4.4 Add enums to the property tests of 2.6, and the enums of the specification of codecs to the probes; add a property test that writes and reads random values of a generated enum with shared cases, and compares values and physical equality; verify that all pass on all four targets
 
 ## 5. Documentation and release
 

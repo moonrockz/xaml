@@ -1,24 +1,14 @@
-// The structs of the specification of codecs, and a member of each kind.
+// The types of the specification of codecs, and a member of each kind.
 
 ///|
 pub const TASKS : String = "urn:tasks"
 
 ///|
+#xaml.type(namespace=TASKS)
 #derive(Eq, Debug)
 pub(all) enum Priority {
   Low
   High
-}
-
-///|
-let priority_key : @xaml.XamlKey[Priority] = @xaml.XamlKey::new(
-  TASKS,
-  "Priority",
-)
-
-///|
-pub impl @xaml.Xaml for Priority with fn xaml_codec() {
-  priority_key.enumeration([("Low", Low), ("High", High)])
 }
 
 ///|
