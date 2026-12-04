@@ -88,6 +88,8 @@ is found only when it runs.
 | `add_list(name, get, content?)` | `Array[V]` |
 | `add_map(name, get, content?)` | `Map[K, V]` |
 
+That a member without a default is required, unless it is optional, is an Owner decision (2026-12-03).
+
 `content` makes the member the content property, as `ContentPropertyAttribute` does. Lists and maps have methods of their own and
 no implementation of `Xaml`, so a list of lists does not compile. XAML would need a named type for the inner list.
 
@@ -101,7 +103,8 @@ When the callback runs, the objects that a member refers to are usually complete
 object that itself waits. Such a value is created after the document ends, by a loop with its own stack. 100 000 siblings that each
 refer to the next one load on all four targets.
 
-A circle is found in the same loop and is an error. .NET has no counterpart, because its objects exist before their members.
+A circle is found in the same loop and is an error (Owner, 2026-12-03). .NET has no counterpart, because its objects exist before
+their members.
 
 Loading objects of all types share one private object key, so the loop needs no types. A finished one holds its value under the key
 of its type. `from_xaml` of the codec takes the value out, for a loaded object as for one that `to_text` wraps.
@@ -143,7 +146,7 @@ The cases of a choice must have different XAML types, and a case cannot be optio
 - A circle, and a check that fails for a value that was created after the document, have no place. They are a `ReaderFailed` with one
   diagnostic that names the type, and the name of the object if it has one.
 
-### F9: In the root package (Call)
+### F9: In the root package (Owner, 2026-12-03)
 
 `@xaml.from_text` and `@xaml.Xaml` are in `moonrockz/xaml`, beside `parse` and `save`, which they call. A user imports one package
 for the usual case. A package of its own, `moonrockz/xaml/data`, would make every user import two.
