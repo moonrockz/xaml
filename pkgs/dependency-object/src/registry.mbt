@@ -11,6 +11,9 @@ pub impl Show for RegistryId with fn output(self, logger) {
 }
 
 ///|
+pub extend RegistryId with Show::{to_string}
+
+///|
 pub impl Debug for RegistryId with fn to_repr(self) {
   @debug.Repr::literal("\{self}")
 }
@@ -133,6 +136,9 @@ pub impl Show for OwnerType with fn output(self, logger) {
 }
 
 ///|
+pub extend OwnerType with Show::{to_string}
+
+///|
 pub impl Debug for OwnerType with fn to_repr(self) {
   @debug.Repr::literal(self.name)
 }
@@ -161,7 +167,7 @@ pub fn register_owner_type(
     raise InvalidRegistration("`\{name}` is registered already")
   }
   let number = registry.type_names.length()
-  registry.type_names.add(name)
+  registry.type_names.insert(name)
   {
     registry_id: registry.id,
     number,

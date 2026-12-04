@@ -37,6 +37,9 @@ pub impl Show for PropertyInfo with fn output(self, logger) {
 }
 
 ///|
+pub extend PropertyInfo with Show::{to_string}
+
+///|
 pub impl Debug for PropertyInfo with fn to_repr(self) {
   @debug.Repr::literal("\{self}")
 }

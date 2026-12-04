@@ -91,7 +91,7 @@ fn type_in_path(
         resolve_prefix: Some(resolve_prefix),
         schema_context,
         ..
-      }
+      },
     ) else {
     raise UnknownType
   }

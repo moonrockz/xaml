@@ -82,7 +82,7 @@ pub(all) suberror XamlWriteError {
     reason~ : UnbalancedReason,
     node~ : XamlNode?,
     index~ : Int32,
-    span~ : SourceSpan?
+    span~ : SourceSpan?,
   )
   /// The writer cannot use a node of a balanced stream, such as an unregistered member. `span` is
   /// the source range active when the writer failed, if any.
@@ -90,7 +90,7 @@ pub(all) suberror XamlWriteError {
     node~ : XamlNode,
     index~ : Int32,
     message~ : String,
-    span~ : SourceSpan?
+    span~ : SourceSpan?,
   )
   /// `transfer` stopped because the reader reported errors.
   ReaderFailed(diagnostics~ : ReadOnlyArray[Diagnostic])
@@ -133,7 +133,7 @@ pub fn XamlWriteError::message(self : XamlWriteError) -> String {
           "second value in the member \{name}, which holds at most one"
         SecondValueInMember(
           Directive(namespace_uri~, name~)
-          | UnknownDirective(namespace_uri~, name~)
+          | UnknownDirective(namespace_uri~, name~),
         ) =>
           "second value in the directive {\{namespace_uri}}\{name}, which holds at most one"
         UnclosedNodes => "objects or members still open"
@@ -493,6 +493,14 @@ pub impl XamlReader for NodeListReader with fn source_span(self) {
 }
 
 ///|
+pub extend NodeListReader with XamlReader::{
+  read,
+  node,
+  diagnostics,
+  source_span,
+}
+
+///|
 /// A writer that checks that a stream is balanced and keeps its nodes.
 pub struct NodeListWriter {
   priv validator : NodeStreamValidator
@@ -543,6 +551,9 @@ pub impl XamlWriter for NodeListWriter with fn close(self) {
   self.validator.finish()
   self.closed = true
 }
+
+///|
+pub extend NodeListWriter with XamlWriter::{write_node, close, set_source_span}
 
 ///|
 /// Read every node of `reader`. As soon as the reader reports an error diagnostic it raises

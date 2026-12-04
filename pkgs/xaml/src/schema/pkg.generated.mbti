@@ -467,6 +467,7 @@ pub struct XamlDecimal {
 pub fn XamlDecimal::coefficient(Self) -> @bigint.BigInt
 pub fn XamlDecimal::new(@bigint.BigInt, Int32) -> Self raise ValueError
 pub fn XamlDecimal::scale(Self) -> Int32
+pub fn XamlDecimal::to_string(Self) -> String
 pub impl Eq for XamlDecimal
 pub impl Hash for XamlDecimal
 pub impl Show for XamlDecimal
@@ -663,6 +664,7 @@ pub struct XamlUri {
 pub fn XamlUri::is_absolute(Self) -> Bool
 pub fn XamlUri::parse(String) -> Self raise ValueError
 pub fn XamlUri::text(Self) -> String
+pub fn XamlUri::to_string(Self) -> String
 pub impl Eq for XamlUri
 pub impl Hash for XamlUri
 pub impl Show for XamlUri

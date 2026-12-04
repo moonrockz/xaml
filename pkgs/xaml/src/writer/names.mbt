@@ -11,7 +11,7 @@ priv enum Spelling {
   Qualified(
     local_name~ : (String) -> String?,
     namespaces~ : UriChoices,
-    needs_prefix~ : Bool
+    needs_prefix~ : Bool,
   )
 }
 

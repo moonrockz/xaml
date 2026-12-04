@@ -20,7 +20,7 @@ pub(all) suberror TypeResolutionError {
   ArityMismatch(
     name~ : @nodes.XamlTypeName,
     expected~ : ReadOnlyArray[Int32],
-    given~ : Int32
+    given~ : Int32,
   )
 }
 

@@ -452,7 +452,7 @@ fn round_digits(digits : StringView, count : Int32) -> @bigint.BigInt {
   let kept = if count == 0 {
     @bigint.BigInt::from_int(0)
   } else {
-    @bigint.BigInt::from_string(digits[:count].to_owned())
+    try! @string.parse_bigint(digits[:count])
   }
   let up = match digits[count:] {
     [] | ['0'..<='4', ..] => false

@@ -203,26 +203,26 @@ pub(all) suberror ArgumentsError {
   NoMatchingConstructor(
     type_name~ : @nodes.XamlTypeName,
     factory_method~ : String?,
-    argument_types~ : ReadOnlyArray[@nodes.XamlTypeName?]
+    argument_types~ : ReadOnlyArray[@nodes.XamlTypeName?],
   )
   /// Several candidates accept the arguments and none is more specific than the others.
   AmbiguousConstructor(
     type_name~ : @nodes.XamlTypeName,
     factory_method~ : String?,
-    candidates~ : ReadOnlyArray[ReadOnlyArray[@nodes.XamlTypeName]]
+    candidates~ : ReadOnlyArray[ReadOnlyArray[@nodes.XamlTypeName]],
   )
   /// An instance descriptor gave a factory method that its type does not register, or a constructor
   /// of a type without constructors.
   InvalidDescriptor(
     type_name~ : @nodes.XamlTypeName,
-    factory_method~ : (@nodes.XamlTypeName, String)?
+    factory_method~ : (@nodes.XamlTypeName, String)?,
   )
   /// No constructor, or factory method of that name, has as many parameters as an instance
   /// descriptor gave arguments.
   WrongDescriptorArgumentCount(
     type_name~ : @nodes.XamlTypeName,
     factory_method~ : (@nodes.XamlTypeName, String)?,
-    count~ : Int32
+    count~ : Int32,
   )
   /// An instance descriptor gave an argument that is no value of the parameter type; `argument_type`
   /// is `None` for null and for a list.
@@ -230,14 +230,14 @@ pub(all) suberror ArgumentsError {
     type_name~ : @nodes.XamlTypeName,
     factory_method~ : (@nodes.XamlTypeName, String)?,
     argument_type~ : @nodes.XamlTypeName?,
-    parameter_type~ : @nodes.XamlTypeName
+    parameter_type~ : @nodes.XamlTypeName,
   )
   /// A constructor or factory method gave null, or a value of a type that is not assignable to the
   /// type being constructed; `result_type` is `None` for null.
   InvalidResult(
     type_name~ : @nodes.XamlTypeName,
     factory_method~ : String?,
-    result_type~ : @nodes.XamlTypeName?
+    result_type~ : @nodes.XamlTypeName?,
   )
 }
 
@@ -280,7 +280,7 @@ pub fn ArgumentsError::message(self : ArgumentsError) -> String {
       type_name~,
       factory_method~,
       argument_type~,
-      parameter_type~
+      parameter_type~,
     ) => {
       let argument = argument_type.map(t => t.to_string()).unwrap_or("null")
       "the instance descriptor of \{type_name} gave an argument of the type \{argument} for a parameter of the type \{parameter_type}\{described(factory_method)}"

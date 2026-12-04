@@ -64,6 +64,9 @@ pub impl Show for XamlTypeName with fn output(self, logger) {
 }
 
 ///|
+pub extend XamlTypeName with Show::{to_string}
+
+///|
 /// The name with `qualifier` giving the text before each local name, arguments in parentheses.
 fn XamlTypeName::format(
   self : XamlTypeName,

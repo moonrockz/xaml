@@ -63,6 +63,7 @@ pub fn RoutedEventInfo::name(Self) -> String
 pub fn RoutedEventInfo::owner_type(Self) -> @dependency-object.OwnerType
 pub fn RoutedEventInfo::registry_id(Self) -> @dependency-object.RegistryId
 pub fn RoutedEventInfo::strategy(Self) -> RoutingStrategy
+pub fn RoutedEventInfo::to_string(Self) -> String
 pub fn[A] RoutedEventInfo::typed(Self, @dependency-object.ValueKey[A]) -> RoutedEvent[A] raise @dependency-object.DependencyError
 pub impl Eq for RoutedEventInfo
 pub impl Hash for RoutedEventInfo

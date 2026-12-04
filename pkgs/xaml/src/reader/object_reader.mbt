@@ -82,6 +82,14 @@ pub impl @nodes.XamlReader for XamlObjectReader with fn diagnostics(self) {
 }
 
 ///|
+pub extend XamlObjectReader with @nodes.XamlReader::{
+  read,
+  node,
+  diagnostics,
+  source_span,
+}
+
+///|
 fn XamlObjectReader::next_node(self : XamlObjectReader) -> @nodes.XamlNode? {
   let { objects, declarations, } = self.description
   if self.next_declaration < declarations.length() {

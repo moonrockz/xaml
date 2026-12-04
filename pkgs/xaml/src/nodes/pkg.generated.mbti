@@ -57,15 +57,22 @@ pub(all) struct MemberRule {
 pub struct NodeListReader {
   // private fields
 }
+pub fn NodeListReader::diagnostics(Self) -> ReadOnlyArray[Diagnostic]
 pub fn NodeListReader::new(ArrayView[XamlNode]) -> Self
+pub fn NodeListReader::node(Self) -> XamlNode?
+pub fn NodeListReader::read(Self) -> Bool
+pub fn NodeListReader::source_span(Self) -> SourceSpan?
 pub fn NodeListReader::with_spans(ArrayView[(XamlNode, SourceSpan?)]) -> Self
 pub impl XamlReader for NodeListReader
 
 pub struct NodeListWriter {
   // private fields
 }
+pub fn NodeListWriter::close(Self) -> Unit raise XamlWriteError
 pub fn NodeListWriter::new() -> Self
 pub fn NodeListWriter::nodes(Self) -> ReadOnlyArray[XamlNode]?
+pub fn NodeListWriter::set_source_span(Self, SourceSpan?) -> Unit
+pub fn NodeListWriter::write_node(Self, XamlNode) -> Unit raise XamlWriteError
 pub impl XamlWriter for NodeListWriter
 
 pub struct NodeStreamValidator {
@@ -183,6 +190,7 @@ pub fn XamlTypeName::arity(Self) -> Int32
 pub fn XamlTypeName::new(String, String, type_arguments? : ArrayView[Self]) -> Self
 pub fn XamlTypeName::parse(String, (String) -> String?) -> Self raise TypeNameError
 pub fn XamlTypeName::parse_list(String, (String) -> String?) -> Array[Self] raise TypeNameError
+pub fn XamlTypeName::to_string(Self) -> String
 pub fn XamlTypeName::to_text(Self, (String) -> String?) -> String raise TypeNameError
 pub impl Compare for XamlTypeName
 pub impl Eq for XamlTypeName

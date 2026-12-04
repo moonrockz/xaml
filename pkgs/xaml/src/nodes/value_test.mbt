@@ -63,8 +63,8 @@ test "NaN equals NaN" {
   let nan = 0.0 / 0.0
   assert_true(@nodes.XamlValue::Double(nan) == Double(nan))
   assert_eq(
-    @nodes.XamlValue::Double(nan).hash(),
-    @nodes.XamlValue::Double(nan).hash(),
+    Hash::hash(@nodes.XamlValue::Double(nan)),
+    Hash::hash(@nodes.XamlValue::Double(nan)),
   )
   assert_true(
     @nodes.XamlValue::list([Double(nan)]) ==
@@ -73,8 +73,8 @@ test "NaN equals NaN" {
   assert_false(@nodes.XamlValue::Double(nan) == Double(1.0))
   assert_true(@nodes.XamlValue::Double(0.0) == Double(-0.0))
   assert_eq(
-    @nodes.XamlValue::Double(0.0).hash(),
-    @nodes.XamlValue::Double(-0.0).hash(),
+    Hash::hash(@nodes.XamlValue::Double(0.0)),
+    Hash::hash(@nodes.XamlValue::Double(-0.0)),
   )
 }
 
@@ -102,7 +102,7 @@ test "a deeply nested value list is compared, hashed and debug-formatted" {
   let second = nested_value(depth)
   assert_true(first == second)
   assert_false(first == nested_value(depth - 1))
-  assert_eq(first.hash(), second.hash())
+  assert_eq(Hash::hash(first), Hash::hash(second))
   let debug = @debug.to_string(first)
   assert_true(debug.has_prefix("List([String(\"a\"), List([String(\"a\"), "))
   assert_eq(debug, @debug.to_string(second))
@@ -153,7 +153,7 @@ test "Byte, Int16, Single and Char are distinct cases" {
   assert_true(char == Char(0x61))
   assert_false(char == Char(0x62))
   assert_true(single == Single(1.0))
-  assert_eq(int16.hash(), @nodes.XamlValue::Int16(1).hash())
+  assert_eq(Hash::hash(int16), Hash::hash(@nodes.XamlValue::Int16(1)))
 }
 
 ///|
@@ -161,15 +161,15 @@ test "Single NaN equals Single NaN but not Double NaN" {
   let nan : Float = Float::from_double(0.0 / 0.0)
   let single : @nodes.XamlValue = Single(nan)
   assert_true(single == Single(nan))
-  assert_eq(single.hash(), @nodes.XamlValue::Single(nan).hash())
+  assert_eq(Hash::hash(single), Hash::hash(@nodes.XamlValue::Single(nan)))
   assert_false(single == Double(0.0 / 0.0))
   assert_true(
     @nodes.XamlValue::list([single]) == @nodes.XamlValue::list([single]),
   )
   assert_true(@nodes.XamlValue::Single(0.0) == Single(-0.0))
   assert_eq(
-    @nodes.XamlValue::Single(0.0).hash(),
-    @nodes.XamlValue::Single(-0.0).hash(),
+    Hash::hash(@nodes.XamlValue::Single(0.0)),
+    Hash::hash(@nodes.XamlValue::Single(-0.0)),
   )
 }
 
@@ -198,7 +198,7 @@ test "two handles of one object" {
   assert_eq(first.key_id(), key.id())
   assert_eq(first.key_id(), second.key_id())
   assert_eq(first.object_hash(), None)
-  assert_eq(first.hash(), second.hash())
+  assert_eq(Hash::hash(first), Hash::hash(second))
 }
 
 ///|
@@ -240,7 +240,7 @@ test "an object key hash" {
   assert_eq(first.object_hash(), Some("a".hash()))
   assert_false(first.is_value())
   // Handles of one object hash alike, through the key's hash as well.
-  assert_eq(first.hash(), key.wrap(label_type, label).hash())
+  assert_eq(Hash::hash(first), Hash::hash(key.wrap(label_type, label)))
   let values : @nodes.ObjectKey[Widget] = @nodes.ObjectKey::new(
     equal=(a, b) => a.label == b.label,
     hash=w => w.label.hash(),
@@ -248,7 +248,7 @@ test "an object key hash" {
   let one = values.wrap(label_type, { label: "x", })
   let two = values.wrap(label_type, { label: "x", })
   assert_true(one == two)
-  assert_eq(one.hash(), two.hash())
+  assert_eq(Hash::hash(one), Hash::hash(two))
   let table : Map[@nodes.XamlObject, Int32] = Map([])
   table[one] = 1
   assert_eq(table.get(two), Some(1))

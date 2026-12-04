@@ -30,7 +30,7 @@ pub(all) suberror PathParseError {
     code~ : PathErrorCode,
     message~ : String,
     start~ : Int32,
-    end~ : Int32
+    end~ : Int32,
   )
 }
 
@@ -40,3 +40,6 @@ pub impl Show for PathParseError with fn output(self, logger) {
   let PathParseError(message~, start~, end~, ..) = self
   logger.write_string("\{message}, at [\{start}, \{end}) of the path")
 }
+
+///|
+pub extend PathParseError with Show::{to_string}

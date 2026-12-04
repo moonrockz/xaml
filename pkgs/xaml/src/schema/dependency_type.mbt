@@ -11,7 +11,7 @@ pub type AnyValueConverter = (@nodes.XamlValue) -> @dependency.AnyValue raise
 ///|
 /// The key of XAML objects that are dependency objects, such as those of `XamlTypeDefinition::dependency_objects`.
 pub let dependency_object_key : @nodes.ObjectKey[@dependency.DependencyObject] = @nodes.ObjectKey::new(hash=object => {
-    object.hash()
+    Hash::hash(object)
   },
 )
 

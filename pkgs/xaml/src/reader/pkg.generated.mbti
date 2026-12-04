@@ -20,13 +20,21 @@ pub fn ObjectReaderSettings::new(require_explicit_content_visibility? : Bool, co
 pub struct XamlObjectReader {
   // private fields
 }
+pub fn XamlObjectReader::diagnostics(Self) -> ReadOnlyArray[@nodes.Diagnostic]
 pub fn XamlObjectReader::new(@nodes.XamlValue, @schema.SchemaContext, settings? : ObjectReaderSettings) -> Self
+pub fn XamlObjectReader::node(Self) -> @nodes.XamlNode?
+pub fn XamlObjectReader::read(Self) -> Bool
+pub fn XamlObjectReader::source_span(Self) -> @nodes.SourceSpan?
 pub impl @nodes.XamlReader for XamlObjectReader
 
 pub struct XamlTextReader {
   // private fields
 }
+pub fn XamlTextReader::diagnostics(Self) -> ReadOnlyArray[@nodes.Diagnostic]
 pub fn XamlTextReader::new(String, @schema.SchemaContext, local_scope? : String, max_depth? : Int32, max_extension_depth? : Int32, understood_namespaces? : ReadOnlyArray[String]) -> Self
+pub fn XamlTextReader::node(Self) -> @nodes.XamlNode?
+pub fn XamlTextReader::read(Self) -> Bool
+pub fn XamlTextReader::source_span(Self) -> @nodes.SourceSpan?
 pub impl @nodes.XamlReader for XamlTextReader
 
 // Type aliases

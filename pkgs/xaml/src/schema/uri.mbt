@@ -39,6 +39,9 @@ pub impl Show for XamlUri with fn output(self, logger) {
 }
 
 ///|
+pub extend XamlUri with Show::{to_string}
+
+///|
 pub impl Debug for XamlUri with fn to_repr(self) {
   @debug.Repr::literal("XamlUri(\{@debug.to_string(self.text)})")
 }

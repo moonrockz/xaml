@@ -40,6 +40,9 @@ pub impl Show for PathFailure with fn output(self, logger) {
 }
 
 ///|
+pub extend PathFailure with Show::{to_string}
+
+///|
 /// The failure of a segment that does not know its place in the path. It never leaves the package.
 priv suberror Unresolved {
   Unresolved(FailureReason, String)
@@ -297,6 +300,9 @@ pub impl Show for PathSetError with fn output(self, logger) {
     CannotSet(failure) => logger.write_string(failure.message)
   }
 }
+
+///|
+pub extend PathSetError with Show::{to_string}
 
 ///|
 /// Set the last segment of the path from `source` to `value`. This sets the local value of a dependency property, or calls the

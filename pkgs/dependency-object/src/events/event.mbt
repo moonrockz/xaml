@@ -42,6 +42,9 @@ pub impl Show for RoutedEventInfo with fn output(self, logger) {
 }
 
 ///|
+pub extend RoutedEventInfo with Show::{to_string}
+
+///|
 pub impl Debug for RoutedEventInfo with fn to_repr(self) {
   @debug.Repr::literal("\{self}")
 }

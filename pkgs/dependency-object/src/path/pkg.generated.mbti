@@ -24,6 +24,7 @@ pub let string_parameter : Parameters[String]
 pub(all) suberror PathParseError {
   PathParseError(code~ : PathErrorCode, message~ : String, start~ : Int32, end~ : Int32)
 }
+pub fn PathParseError::to_string(Self) -> String
 pub impl Show for PathParseError
 
 pub(all) suberror PathResolveError {
@@ -35,6 +36,7 @@ pub(all) suberror PathSetError {
   SourcePath
   CannotSet(PathFailure)
 }
+pub fn PathSetError::to_string(Self) -> String
 pub impl Show for PathSetError
 
 // Types and methods
@@ -89,6 +91,7 @@ pub struct PathFailure {
   reason : FailureReason
   message : String
 }
+pub fn PathFailure::to_string(Self) -> String
 pub impl Show for PathFailure
 
 #derive(Eq)
@@ -143,6 +146,7 @@ pub fn PropertyPath::print_with(Self, PathNamer) -> String raise
 pub fn PropertyPath::registry_id(Self) -> @dependency-object.RegistryId
 pub fn PropertyPath::segments(Self) -> ReadOnlyArray[PathSegment]
 pub fn PropertyPath::set(Self, @dependency-object.AnyValue, @dependency-object.AnyValue) -> Unit raise
+pub fn PropertyPath::to_string(Self) -> String
 pub impl Eq for PropertyPath
 pub impl Show for PropertyPath
 pub impl @debug.Debug for PropertyPath
