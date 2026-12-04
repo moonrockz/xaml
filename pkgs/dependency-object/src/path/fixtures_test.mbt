@@ -75,7 +75,7 @@ fn Ui::int(
 /// argument, and no error.
 fn Ui::resolver(self : Ui) -> @path.PathResolver {
   let int_type = @path.ArgumentType::new("Int32", text => {
-    @dependency.int_key.wrap(@string.parse_int(text, base=10))
+    @dependency.int_key.wrap(@string.parse_int(text, radix=10))
   })
   let string_type = @path.ArgumentType::new("String", text => {
     @dependency.string_key.wrap(text)

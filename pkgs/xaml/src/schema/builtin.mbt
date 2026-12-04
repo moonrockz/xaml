@@ -121,7 +121,7 @@ pub let directive_arguments : String = "Arguments"
 ///|
 let type_key : @nodes.ObjectKey[@nodes.XamlTypeName] = @nodes.ObjectKey::new(
   equal=(a, b) => a == b,
-  hash=name => name.hash(),
+  hash=name => Hash::hash(name),
 )
 
 ///|

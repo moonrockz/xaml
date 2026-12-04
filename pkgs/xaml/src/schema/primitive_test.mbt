@@ -1,6 +1,6 @@
 ///|
 fn decimal(coefficient : String, scale : Int32) -> @schema.XamlDecimal raise {
-  @schema.XamlDecimal::new(@bigint.BigInt::from_string(coefficient), scale)
+  @schema.XamlDecimal::new(@string.parse_bigint(coefficient), scale)
 }
 
 ///|
@@ -12,8 +12,8 @@ test "decimals are equal by numeric value" {
   assert_false(one_and_a_half == decimal("16", 1))
   assert_true(decimal("0", 0) == decimal("0", 28))
   assert_true(decimal("0", 3) == decimal("-0", 0))
-  assert_eq(one_and_a_half.hash(), decimal("150", 2).hash())
-  assert_eq(decimal("0", 5).hash(), decimal("0", 0).hash())
+  assert_eq(Hash::hash(one_and_a_half), Hash::hash(decimal("150", 2)))
+  assert_eq(Hash::hash(decimal("0", 5)), Hash::hash(decimal("0", 0)))
   assert_eq(one_and_a_half.coefficient(), @bigint.BigInt::from_int(15))
   assert_eq(one_and_a_half.scale(), 1)
 }
@@ -70,9 +70,9 @@ test "decimal, time span and array values" {
     @schema.uri_value(@schema.XamlUri::parse("b")),
     @schema.enum_value({ type_name: @schema.int32_type, bits: 1, }),
     @schema.enum_value({ type_name: @schema.int32_type, bits: 2, }),
-  ].map(value => value.hash())
+  ].map(value => Hash::hash(value))
   assert_eq(Set::from_iter(hashes.iter()).length(), hashes.length())
-  assert_eq(a.hash(), @schema.decimal_value(decimal("150", 2)).hash())
+  assert_eq(Hash::hash(a), Hash::hash(@schema.decimal_value(decimal("150", 2))))
   assert_eq(@schema.as_time_span(a), None)
   assert_eq(@schema.as_decimal(b), None)
 }
@@ -96,8 +96,10 @@ test "arrays keep their item type and compare items" {
     first == @schema.XamlArray::new(@schema.double_type, [Double(1.0)]),
   )
   assert_eq(
-    first.hash(),
-    @schema.XamlArray::new(@schema.double_type, [Double(nan), Double(1.0)]).hash(),
+    Hash::hash(first),
+    Hash::hash(
+      @schema.XamlArray::new(@schema.double_type, [Double(nan), Double(1.0)]),
+    ),
   )
   let empty = @schema.XamlArray::new(@schema.string_type, [])
   assert_eq(empty.item_type, @schema.string_type)

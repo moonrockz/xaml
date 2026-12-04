@@ -74,7 +74,7 @@ pub fn ElementCollection::insert(
   check_index(index, self.slots.length() + 1)
   self.check_new(element)
   self.slots.insert(index, element)
-  self.elements.add(element)
+  self.elements.insert(element)
   self.link_slot(index, element)
 }
 
@@ -104,7 +104,7 @@ pub fn ElementCollection::replace(
   }
   self.slots[index] = element
   self.elements.remove(old)
-  self.elements.add(element)
+  self.elements.insert(element)
   self.link_slot(index, element)
 }
 

@@ -100,6 +100,13 @@ pub impl @nodes.XamlWriter for XamlTextWriter with fn close(self) {
 }
 
 ///|
+pub extend XamlTextWriter with @nodes.XamlWriter::{
+  write_node,
+  close,
+  set_source_span,
+}
+
+///|
 fn XamlTextWriter::add(
   self : XamlTextWriter,
   node : @nodes.XamlNode,

@@ -128,6 +128,9 @@ pub impl Show for XamlDecimal with fn output(self, logger) {
 }
 
 ///|
+pub extend XamlDecimal with Show::{to_string}
+
+///|
 /// The value of `x:TimeSpan`: a signed count of 100-nanosecond ticks, as `System.TimeSpan` holds.
 #derive(Eq, Hash, Compare, Debug)
 pub struct XamlTimeSpan {

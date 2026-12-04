@@ -39,3 +39,6 @@ pub impl Show for DependencyError with fn output(self, logger) {
     | NestingLimit(text) => logger.write_string(text)
   }
 }
+
+///|
+pub extend DependencyError with Show::{to_string}

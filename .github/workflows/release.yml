@@ -58,8 +58,8 @@ jobs:
           ref: ${{ needs.validate.outputs.sha }}
       - uses: hustcer/setup-moonbit@v1
         with:
-          version: '0.10.20+65efd5b93'
-          core-version: '0.10.20+65efd5b93'
+          version: '1.0.0-rc1+3c0520448'
+          core-version: '1.0.0-rc1+3c0520448'
       - run: moon update
       - run: moon check --deny-warn
       - run: moon build --target native --release

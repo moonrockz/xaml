@@ -40,8 +40,10 @@ test "a generic type name includes its type arguments" {
     @nodes.XamlTypeName::new("urn:ui", "List", type_arguments=[x_string()]),
   )
   assert_eq(
-    of_string.hash(),
-    @nodes.XamlTypeName::new("urn:ui", "List", type_arguments=[x_string()]).hash(),
+    Hash::hash(of_string),
+    Hash::hash(
+      @nodes.XamlTypeName::new("urn:ui", "List", type_arguments=[x_string()]),
+    ),
   )
   assert_eq(of_string.arity(), 1)
   assert_eq(list.arity(), 0)
@@ -102,14 +104,17 @@ test "a deeply nested generic name is compared, hashed, formatted and parsed" {
   let second = nested_list(depth)
   assert_true(first == second)
   assert_false(first == nested_list(depth - 1))
-  assert_eq(first.hash(), second.hash())
+  assert_eq(Hash::hash(first), Hash::hash(second))
   let text = first.to_text(prefix_of)
   assert_eq(text.length(), depth * "List()".length() + "x:String".length())
   assert_true(@nodes.XamlTypeName::parse(text, namespace_of) == first)
-  assert_eq(first.compare(second), 0)
+  assert_eq(Compare::compare(first, second), 0)
   let shallower = nested_list(depth - 1)
-  assert_true(shallower.compare(first) != 0)
-  assert_eq(shallower.compare(first) < 0, first.compare(shallower) > 0)
+  assert_true(Compare::compare(shallower, first) != 0)
+  assert_eq(
+    Compare::compare(shallower, first) < 0,
+    Compare::compare(first, shallower) > 0,
+  )
   let debug = @debug.to_string(first)
   assert_true(debug.has_prefix("{urn:ui}List({urn:ui}List("))
   assert_eq(debug, @debug.to_string(second))
@@ -125,11 +130,12 @@ test "type names compare by namespace, name, then type arguments" {
     x_string(),
     x_string(),
   ])
-  assert_true(list.compare(of_string) < 0)
-  assert_true(of_string.compare(of_two) < 0)
-  assert_true(of_two.compare(of_string) > 0)
+  assert_true(Compare::compare(list, of_string) < 0)
+  assert_true(Compare::compare(of_string, of_two) < 0)
+  assert_true(Compare::compare(of_two, of_string) > 0)
   assert_true(
-    @nodes.XamlTypeName::new("urn:a", "Z").compare(
+    Compare::compare(
+      @nodes.XamlTypeName::new("urn:a", "Z"),
       @nodes.XamlTypeName::new("urn:b", "A"),
     ) <
     0,

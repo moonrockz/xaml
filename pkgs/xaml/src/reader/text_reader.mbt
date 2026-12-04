@@ -146,6 +146,14 @@ pub impl @nodes.XamlReader for XamlTextReader with fn source_span(self) {
 }
 
 ///|
+pub extend XamlTextReader with @nodes.XamlReader::{
+  read,
+  node,
+  diagnostics,
+  source_span,
+}
+
+///|
 /// The queue that nodes go to now.
 fn XamlTextReader::route(self : XamlTextReader) -> NodeQueue {
   match self.frames.last() {

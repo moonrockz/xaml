@@ -621,7 +621,7 @@ test "the place of a producer that runs again" {
   let wait = (text : String, context : @schema.ServiceContext?) => {
     guard context
       is Some(
-        { name_resolver: Some(resolver), resolve_prefix: Some(prefix), .. } as context
+        { name_resolver: Some(resolver), resolve_prefix: Some(prefix), .. } as context,
       ) else {
       fail("no services")
     }

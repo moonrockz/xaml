@@ -18,8 +18,3 @@ import {
   "moonrockz/xaml/reader",
   "moonrockz/xaml/writer",
 } for "test"
-
-// Derived trait methods are reached through the traits (`==`, `compare`), not as methods, so the
-// deprecated implicit promotion of derived methods (warning 79) does not matter here.
-
-warnings = "-79"

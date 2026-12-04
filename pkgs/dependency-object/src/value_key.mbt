@@ -21,6 +21,9 @@ pub impl Show for ValueKeyId with fn output(self, logger) {
 }
 
 ///|
+pub extend ValueKeyId with Show::{to_string}
+
+///|
 pub impl Debug for ValueKeyId with fn to_repr(self) {
   @debug.Repr::literal(self.name)
 }

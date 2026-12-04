@@ -1,11 +1,10 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.5/sys",
-  "moonrockz/moonspec@0.12.0/async" @moonspec,
-  "moonrockz/expect@0.6.1",
+  "moonrockz/moonspec@0.13.0/async" @moonspec,
+  "moonrockz/expect@0.8.0",
 }
 ----
 
@@ -43,7 +42,7 @@ let version_head : String = "pub fn version() -> String {\n  \""
 ///|
 fn fail_with(message : String) -> Unit {
   eprintln("❌ \{message}")
-  @sys.exit(1)
+  @env.exit(1)
 }
 
 ///|

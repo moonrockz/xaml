@@ -38,16 +38,22 @@ pub(all) enum WriterMode {
 pub struct XamlObjectWriter {
   // private fields
 }
+pub fn XamlObjectWriter::close(Self) -> Unit raise @nodes.XamlWriteError
 pub fn XamlObjectWriter::new(@schema.SchemaContext, settings? : LoadSettings) -> Self
 pub fn XamlObjectWriter::result(Self) -> @nodes.XamlValue?
 pub fn XamlObjectWriter::root_name_scope(Self) -> LoadedNameScope?
+pub fn XamlObjectWriter::set_source_span(Self, @nodes.SourceSpan?) -> Unit
+pub fn XamlObjectWriter::write_node(Self, @nodes.XamlNode) -> Unit raise @nodes.XamlWriteError
 pub impl @nodes.XamlWriter for XamlObjectWriter
 
 pub struct XamlTextWriter {
   // private fields
 }
+pub fn XamlTextWriter::close(Self) -> Unit raise @nodes.XamlWriteError
 pub fn XamlTextWriter::new(@schema.SchemaContext, mode? : WriterMode, indent? : Bool) -> Self
+pub fn XamlTextWriter::set_source_span(Self, @nodes.SourceSpan?) -> Unit
 pub fn XamlTextWriter::text(Self) -> String?
+pub fn XamlTextWriter::write_node(Self, @nodes.XamlNode) -> Unit raise @nodes.XamlWriteError
 pub impl @nodes.XamlWriter for XamlTextWriter
 
 // Type aliases

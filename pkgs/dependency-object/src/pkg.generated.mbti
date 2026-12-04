@@ -59,6 +59,7 @@ pub(all) suberror DependencyError {
   TreeLoop(String)
   NestingLimit(String)
 }
+pub fn DependencyError::to_string(Self) -> String
 pub impl Show for DependencyError
 
 // Types and methods
@@ -151,6 +152,7 @@ pub fn OwnerType::derives_from(Self, Self) -> Bool
 pub fn OwnerType::is_element(Self) -> Bool
 pub fn OwnerType::name(Self) -> String
 pub fn OwnerType::registry_id(Self) -> RegistryId
+pub fn OwnerType::to_string(Self) -> String
 pub impl Eq for OwnerType
 pub impl Hash for OwnerType
 pub impl Show for OwnerType
@@ -173,6 +175,7 @@ pub fn PropertyInfo::registry_id(Self) -> RegistryId
 pub fn PropertyInfo::set_current_value(Self, DependencyObject, AnyValue) -> Unit raise
 pub fn PropertyInfo::set_value(Self, DependencyObject, AnyValue) -> Unit raise
 pub fn PropertyInfo::set_with_key(Self, DependencyObject, PropertyKeyInfo, AnyValue) -> Unit raise
+pub fn PropertyInfo::to_string(Self) -> String
 pub fn PropertyInfo::value_key_id(Self) -> ValueKeyId
 pub impl Eq for PropertyInfo
 pub impl Hash for PropertyInfo
@@ -204,6 +207,7 @@ pub fn[T] PropertyRegistry::set_extension(Self, ValueKey[T], T) -> Unit
 pub struct RegistryId {
   // private fields
 }
+pub fn RegistryId::to_string(Self) -> String
 pub impl Show for RegistryId
 pub impl @debug.Debug for RegistryId
 
@@ -219,6 +223,7 @@ pub fn[T] ValueKey::wrap(Self[T], T) -> AnyValue
 pub struct ValueKeyId {
   // private fields
 }
+pub fn ValueKeyId::to_string(Self) -> String
 pub impl Eq for ValueKeyId
 pub impl Hash for ValueKeyId
 pub impl Show for ValueKeyId

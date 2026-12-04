@@ -30,7 +30,7 @@ pub(all) suberror NamespaceError {
   AmbiguousType(
     name~ : String,
     namespace_uri~ : String,
-    scopes~ : ReadOnlyArray[String]
+    scopes~ : ReadOnlyArray[String],
   )
 }
 

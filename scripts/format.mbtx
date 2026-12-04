@@ -1,10 +1,10 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/stdio",
-  "moonbitlang/x@0.5.5/sys",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/stdio",
+  "moonbitlang/core/env",
 }
 ----
 
@@ -23,7 +23,7 @@ async fn main {
     stderr=@stdio.stderr,
   )
   if code != 0 {
-    @sys.exit(if code > 0 { code } else { 1 })
+    @env.exit(if code > 0 { code } else { 1 })
   }
   let scripts = @fs.readdir("scripts", sort=true)
     .filter(file => file.has_suffix(".mbtx"))
@@ -37,7 +37,7 @@ async fn main {
     stderr=@stdio.stderr,
   )
   if script_code != 0 {
-    @sys.exit(if script_code > 0 { script_code } else { 1 })
+    @env.exit(if script_code > 0 { script_code } else { 1 })
   }
   println("✅ Formatting complete")
 }

@@ -166,6 +166,13 @@ pub impl @nodes.XamlWriter for XamlObjectWriter with fn close(self) {
 }
 
 ///|
+pub extend XamlObjectWriter with @nodes.XamlWriter::{
+  write_node,
+  close,
+  set_source_span,
+}
+
+///|
 /// The validator has checked the balance of the stream, so an end node finds its object or member.
 fn XamlObjectWriter::add(
   self : XamlObjectWriter,
@@ -183,7 +190,7 @@ fn XamlObjectWriter::add(
   let site = { node, index: self.validator.count() - 1, span: self.span, }
   match node {
     NamespaceDeclaration(prefix~, namespace_uri~) =>
-      self.declared = Some(self.next_namespaces().add(prefix, namespace_uri))
+      self.declared = Some(self.next_namespaces().insert(prefix, namespace_uri))
     StartObject(name) => {
       self.start_object(name, site)
       self.declared = None

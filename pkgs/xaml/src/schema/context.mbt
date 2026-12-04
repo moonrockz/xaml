@@ -9,7 +9,7 @@ pub(all) enum SchemaConflict {
     scope~ : String,
     clr_namespace~ : String,
     name~ : String,
-    arity~ : Int32
+    arity~ : Int32,
   )
   /// A CLR-style namespace registration with an empty scope or namespace name.
   InvalidClrNamespace(name~ : String, scope~ : String, clr_namespace~ : String)
@@ -31,7 +31,7 @@ pub(all) enum SchemaConflict {
   PreferredNamespaceConflict(
     name~ : String,
     preferred~ : String,
-    mapped~ : String
+    mapped~ : String,
   )
   /// A member or base type of a generic type refers to a type parameter that the type does not
   /// declare.
@@ -49,7 +49,7 @@ pub(all) enum SchemaConflict {
     @nodes.XamlTypeName,
     String,
     opening~ : Char,
-    closing~ : Char
+    closing~ : Char,
   )
   /// A type that registers an item or entry enumerator without an add operation of its own or of a
   /// base type.
@@ -61,7 +61,7 @@ pub(all) enum SchemaConflict {
   MissingBaseView(
     @nodes.XamlTypeName,
     base~ : @nodes.XamlTypeName,
-    operation~ : String
+    operation~ : String,
   )
   /// A type that names more than one owner type.
   DuplicateDependencyOwner(@nodes.XamlTypeName)
@@ -74,7 +74,7 @@ pub(all) enum SchemaConflict {
     @nodes.XamlTypeName,
     String,
     property~ : @dependency.RegistryId,
-    owner~ : @dependency.RegistryId
+    owner~ : @dependency.RegistryId,
   )
   /// A default value that does not convert to the member's value type, with the input and the
   /// converter's message.
@@ -82,7 +82,7 @@ pub(all) enum SchemaConflict {
     @nodes.XamlTypeName,
     String,
     input~ : String,
-    message~ : String
+    message~ : String,
   )
   /// Two directives use the same namespace URI and name.
   DuplicateDirective(namespace_uri~ : String, name~ : String)
@@ -97,7 +97,7 @@ pub(all) enum SchemaConflict {
   UnknownAttachedMember(
     @nodes.XamlTypeName,
     String,
-    owner~ : @nodes.XamlTypeName
+    owner~ : @nodes.XamlTypeName,
   )
   /// A markup extension that is usable during initialization, which System.Xaml rejects as
   /// `UsableDuringInitializationOnME`.
@@ -108,7 +108,7 @@ pub(all) enum SchemaConflict {
   DuplicateConstructor(
     @nodes.XamlTypeName,
     factory_method~ : String?,
-    parameter_types~ : ReadOnlyArray[@nodes.XamlTypeName]
+    parameter_types~ : ReadOnlyArray[@nodes.XamlTypeName],
   )
   /// A markup extension with two constructors of one count, which positional arguments cannot tell
   /// apart (System.Xaml `MarkupExtensionWithDuplicateArity`).

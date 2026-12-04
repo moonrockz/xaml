@@ -229,7 +229,7 @@ pub(all) suberror ConversionError {
   ConversionFailed(
     subject~ : ConversionSubject,
     input~ : String,
-    message~ : String
+    message~ : String,
   )
 }
 

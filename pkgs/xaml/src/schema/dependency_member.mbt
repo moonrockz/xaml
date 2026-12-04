@@ -175,7 +175,7 @@ fn DependencyTypes::add_attached_members(
     let key = definition_key(owner.name)
     for name, found in owner.attached {
       if found.dependency_property is Some(_) {
-        self.attached_names.add((key, name))
+        self.attached_names.insert((key, name))
       }
     }
     for entry in record.definition.members {

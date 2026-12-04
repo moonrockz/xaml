@@ -13,7 +13,7 @@ scaffold packages implement their documented contracts.
 - `moon.work` lists all members. Libraries go under `pkgs/`.
 - Write automation in cross-platform MoonBit `scripts/*.mbtx`, with mise tasks invoking `moonx`.
 - Pin third-party imports. Use `moonbitlang/async` for processes, files and stdio,
-  `moonbitlang/core/env` for arguments/environment and `moonbitlang/x/sys` for nonzero exits.
+  `moonbitlang/core/env` for arguments, environment and nonzero exits.
 - `@env.args()[0]` is the script binary. Arguments begin at index 1.
 - Prefer compiler, formatter, linter and focused tests for mechanical issues.
 - Put runnable doc examples in `mbt check` fences in `README.mbt.md` files.

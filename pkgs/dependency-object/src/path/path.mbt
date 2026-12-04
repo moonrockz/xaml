@@ -58,7 +58,7 @@ pub enum PathArgument {
     written~ : String,
     type_name~ : String,
     text~ : String,
-    value~ : @dependency.AnyValue
+    value~ : @dependency.AnyValue,
   )
 }
 
@@ -93,6 +93,9 @@ pub impl Eq for PropertyPath with fn equal(self, other) {
 pub impl Show for PropertyPath with fn output(self, logger) {
   logger.write_string(self.print())
 }
+
+///|
+pub extend PropertyPath with Show::{to_string}
 
 ///|
 pub impl Debug for PropertyPath with fn to_repr(self) {

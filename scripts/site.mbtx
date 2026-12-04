@@ -1,10 +1,10 @@
 ----
 import {
-  "moonrockz/telescope@0.6.0/host",
-  "moonrockz/telescope@0.6.0/model",
-  "moonbitlang/async@0.22.5",
-  "moonbitlang/async@0.22.5/process",
-  "moonbitlang/async@0.22.5/stdio",
+  "moonrockz/telescope@0.7.0/host",
+  "moonrockz/telescope@0.7.0/model",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/stdio",
   "moonbitlang/core/env",
 }
 ----
@@ -16,7 +16,7 @@ import {
 ///   The pages are `site/pages/index.html`, `docs/`, the READMEs of the packages and the API of the modules from `moon doc`.
 /// - `serve` builds and then serves the site at http://127.0.0.1:4173/xaml/ until Ctrl+C. Start it again after a change.
 ///
-/// Telescope 0.6 is the last one for MoonBit 0.10. Its host needs the native target, so `moonx` cannot run this script.
+/// The host of Telescope needs the native target, so `moonx` cannot run this script.
 ///
 /// Usage: `mise run build:site` or `mise run dev:site`, which install Shiki first, or `moon run --target native scripts/site.mbtx build|serve`.
 
