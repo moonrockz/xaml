@@ -84,7 +84,8 @@ text. The text SHALL be the value of a `String`, the one character of a `Char`, 
 ### Requirement: Lists, maps, content and names
 
 A field of the type `Array` SHALL be a list and one of the type `Map` a map. `#xaml.member(content=true)` SHALL make a member the content
-of its type, and `#xaml.member(is_name=true)` SHALL make a `String` the name of the object. A struct SHALL have at most one of each.
+of its type, and `#xaml.member(is_name=true)` SHALL make a `String` the name of the object. A struct, or a case of an
+enum, SHALL have at most one of each.
 
 #### Scenario: Content and name
 - **WHEN** `Task` has `id : String` with `is_name=true` and `tasks : Array[Task]` with `content=true`
