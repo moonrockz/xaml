@@ -1,10 +1,12 @@
 // The codecs of structs (design F2 to F6 of add-xaml-codecs).
 
 ///|
-/// The members of a XAML type, for the function that `XamlKey::object` takes. Each method adds a member and gives what reads its
-/// value from the `Members` of an object.
+/// The members of a XAML type, for the function that `XamlKey::object` or `XamlChoice::add_object` takes. Each method adds a member
+/// and gives what reads its value from the `Members` of an object.
 pub struct XamlObjectType[T] {
-  priv key : XamlKey[T]
+  priv type_name : @nodes.XamlTypeName
+  /// What the members are read from when an object is written.
+  priv value_of : (@nodes.XamlObject) -> T raise
   priv registry : Registry
   priv mut definition : @schema.XamlTypeDefinition
   /// The members that a document must give.
@@ -42,6 +44,16 @@ pub fn[T] XamlKey::object(
   self : XamlKey[T],
   describe : (XamlObjectType[T]) -> (Members) -> T raise,
 ) -> XamlCodec[T] {
+  self.part(it => Some(it), describe)
+}
+
+///|
+/// Describe the values of `T` for which `unwrap` gives what their members are read from.
+fn[T, P] XamlKey::part(
+  self : XamlKey[T],
+  unwrap : (T) -> P?,
+  describe : (XamlObjectType[P]) -> (Members) -> T raise,
+) -> XamlCodec[T] {
   let { type_name, objects, context, .. } = self
   {
     type_name,
@@ -52,7 +64,9 @@ pub fn[T] XamlKey::object(
     to_label: None,
     problem: None,
     register: registry => {
-      self.register(registry, () => self.object_definition(registry, describe))
+      self.register(registry, () => {
+        self.object_definition(registry, unwrap, describe)
+      })
     },
     to_xaml: value => Object(objects.wrap(type_name, value)),
     from_xaml: value => {
@@ -72,14 +86,22 @@ pub fn[T] XamlKey::object(
 }
 
 ///|
-fn[T] XamlKey::object_definition(
+fn[T, P] XamlKey::object_definition(
   self : XamlKey[T],
   registry : Registry,
-  describe : (XamlObjectType[T]) -> (Members) -> T raise,
+  unwrap : (T) -> P?,
+  describe : (XamlObjectType[P]) -> (Members) -> T raise,
 ) -> @schema.XamlTypeDefinition {
   let { type_name, objects, .. } = self
   let described = {
-    key: self,
+    type_name,
+    value_of: target => {
+      guard objects.unwrap(target) is Some(value) &&
+        unwrap(value) is Some(found) else {
+        raise not_a(Object(target), type_name)
+      }
+      found
+    },
     registry,
     definition: @schema.XamlTypeDefinition::new(
       type_name.namespace_uri,
@@ -93,7 +115,14 @@ fn[T] XamlKey::object_definition(
   }
   let create = describe(described)
   let { required, leaves, containers, name_member, .. } = described
-  self.leaves.val = leaves
+  self.leaves.val = leaves.map(leaf => {
+    value => {
+      match unwrap(value) {
+        Some(found) => leaf(found)
+        None => Null
+      }
+    }
+  })
   described.definition
   .object_key(loading_key)
   .add_constructor([], (_, _) => {
@@ -123,7 +152,7 @@ fn[T] XamlObjectType::add_problem(
   problem : String,
 ) -> Unit {
   self.registry.add_problem(
-    "the member \{name} of \{self.key.type_name}: \{problem}",
+    "the member \{name} of \{self.type_name}: \{problem}",
   )
 }
 
@@ -156,18 +185,6 @@ fn[T] XamlObjectType::set_content(
 }
 
 ///|
-/// The value that is being written as `target`.
-fn[T] XamlKey::value_of(
-  self : XamlKey[T],
-  target : @nodes.XamlObject,
-) -> T raise {
-  guard self.objects.unwrap(target) is Some(value) else {
-    raise not_a(Object(target), self.type_name)
-  }
-  value
-}
-
-///|
 /// Add the member `name`, which `get` reads from a value.
 ///
 /// A document that does not give it has `default`, and a value that equals `default` is not written. Without a default the
@@ -179,8 +196,8 @@ pub fn[T, V : Xaml] XamlObjectType::add_member(
   default? : V,
   content~ : Bool = false,
 ) -> Member[V] {
-  // The functions of the definition hold the key and not `self`, which holds the definition. A circle is not freed on native and wasm.
-  let { key, .. } = self
+  // The functions of the definition do not hold `self`, which holds the definition. A circle is not freed on native and wasm.
+  let { value_of, .. } = self
   let codec : XamlCodec[V] = Xaml::xaml_codec()
   self.use_codec(name, codec)
   let default = match default {
@@ -207,7 +224,7 @@ pub fn[T, V : Xaml] XamlObjectType::add_member(
     name,
     value_type=codec.type_name,
     nullable=codec.nullable,
-    getter=target => (codec.to_xaml)(get(key.value_of(target))),
+    getter=target => (codec.to_xaml)(get(value_of(target))),
     setter=(target, value) => {
       (codec.check)(value)
       LoadingObject::of(target).members[name] = value
@@ -327,13 +344,13 @@ fn[T] XamlObjectType::add_container(
   empty : () -> @nodes.XamlValue,
   write : (T) -> @nodes.XamlValue raise,
 ) -> Unit {
-  let { key, .. } = self
+  let { value_of, .. } = self
   self.containers.push((name, empty))
   self.definition = self.definition.add_member(name, value_type~, getter=target => {
     if loading_key.unwrap(target) is Some(object) {
       object.members.get_or_default(name, Null)
     } else {
-      write(key.value_of(target))
+      write(value_of(target))
     }
   })
   self.set_content(name, content)

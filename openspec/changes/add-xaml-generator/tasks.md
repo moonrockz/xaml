@@ -5,10 +5,10 @@ The epic and one task for each group are created in Beads when the implementatio
 
 ## 1. Cases with members in the codecs
 
-- [ ] 1.1 Add `XamlChoice::add_object` with the members of the values that `unwrap` gives, and describe `XamlKey::object` with the same code (design G11); verify with the scenarios of "Cases with members" and all existing tests of codecs without a change
-- [ ] 1.2 Add `XamlChoice::add_constant`; verify with the scenarios of "Cases without values"
-- [ ] 1.3 Add an enum with cases of each kind to the property test of random graphs; verify that it passes on all four targets and finds a case that loses its identity
-- [ ] 1.4 Document both in `pkgs/xaml/src/README.mbt.md` with an `mbt check` example of an enum with labelled values and an empty case; verify with `mise run test`
+- [x] 1.1 Add `XamlChoice::add_object` with the members of the values that `unwrap` gives, and describe `XamlKey::object` with the same code (design G11); verify with the scenarios of "Cases with members" and all existing tests of codecs without a change
+- [x] 1.2 Add `XamlChoice::add_constant`; verify with the scenarios of "Cases without values"
+- [x] 1.3 Add an enum with cases of each kind to the property test of random graphs; verify that it passes on all four targets and finds a case that loses its identity
+- [x] 1.4 Document both in `pkgs/xaml/src/README.mbt.md` with an `mbt check` example of an enum with labelled values and an empty case; verify with `mise run test`
 
 ## 2. Structs
 

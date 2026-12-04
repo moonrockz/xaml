@@ -104,6 +104,7 @@ fn work_item(
 }
 
 ///|
+#derive(Debug)
 priv struct Circle {
   radius : Double
 }
