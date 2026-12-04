@@ -7,11 +7,11 @@ The Beads issues of the groups are created when the proposal is accepted. Each g
 
 Bead: not created yet
 
-- [ ] 1.1 Add `Xaml`, `XamlFormat`, `XamlKey` and `XamlKey::object` with `add_member`, `Member` and `Members`, the loading object and the end callback, and `from_text` and `to_text` with a context that is built once per key (design F1 to F5, F9); verify with the scenarios of "Values from text", "Values to text", "Members of an object" and "Checks of a value", except "Depth limit" and "Deep value", which need lists
-- [ ] 1.2 Add the formats of the primitives from the existing property conversions, and of optional values with the default none (design F8); verify with the scenarios of "Primitive values" and "Optional members", and a property test that writes and reads structs of random primitives
+- [ ] 1.1 Add `Xaml`, `XamlCodec`, `XamlKey` and `XamlKey::object` with `add_member`, `Member` and `Members`, the loading object and the end callback, and `from_text` and `to_text` with a context that is built once per key (design F1 to F5, F9); verify with the scenarios of "Values from text", "Values to text", "Members of an object" and "Checks of a value", except "Depth limit" and "Deep value", which need lists
+- [ ] 1.2 Add the codecs of the primitives from the existing property conversions, and of optional values with the default none (design F8); verify with the scenarios of "Primitive values" and "Optional members", and a property test that writes and reads structs of random primitives
 - [ ] 1.3 Add required members and defaults; verify with the scenarios of "Required members and defaults", including the places of the errors
-- [ ] 1.4 Collect the problems of a description and raise them, with the conflicts of the schema context, as `FormatError` (design F8); verify with the scenarios "Two members with one name", "Two types with one name" and "Optional of an optional", and a test that a key made by a function gives the error of two types with one name
-- [ ] 1.5 Document keys, members and errors with `mbt check` examples in `pkgs/xaml/src/README.mbt.md`, and add format, key and loading object to `CONTEXT.md`; verify with `mise run test`
+- [ ] 1.4 Collect the problems of a description and raise them, with the conflicts of the schema context, as `CodecError` (design F8); verify with the scenarios "Two members with one name", "Two types with one name" and "Optional of an optional", and a test that a key made by a function gives the error of two types with one name
+- [ ] 1.5 Document keys, members and errors with `mbt check` examples in `pkgs/xaml/src/README.mbt.md`, and add codec, key and loading object to `CONTEXT.md`; verify with `mise run test`
 
 ## 2. Containers, names and references
 
@@ -29,7 +29,7 @@ Bead: not created yet
 
 - [ ] 3.1 Add `XamlKey::enumeration` with the registered enumerations of `schema`; verify with the scenarios of "Enumerations", and tests for `1`, `Low, High` and a number without a name
 - [ ] 3.2 Add `XamlKey::text` with a type converter and a value equality; verify with the scenarios of "Types with a text form"
-- [ ] 3.3 Add `XamlFormat::choice` (design F7); verify with the scenarios of "Choices" and "Cases that cannot be told apart", a test of an optional case, and a test of a type that is in two choices
+- [ ] 3.3 Add `XamlCodec::choice` (design F7); verify with the scenarios of "Choices" and "Cases that cannot be told apart", a test of an optional case, and a test of a type that is in two choices
 - [ ] 3.4 Document them with one example of each; verify with `mise run test`
 
 ## 4. Documentation as a whole

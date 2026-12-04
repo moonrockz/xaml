@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for the reasons. The packages `schema`, `reader` and `writer` can already load and save everything that a format
+See proposal.md for the reasons. The packages `schema`, `reader` and `writer` can already load and save everything that a codec
 needs: constructors, members with defaults, collections, dictionaries, enumerations, type converters, references and places of
 errors. What is missing is a short way to describe a type.
 
@@ -10,7 +10,7 @@ Facts that shape the design. Each was tried with MoonBit 1.0.0-rc1, in a prototy
 
 - MoonBit derives only its own traits. A trait of a library gets no `#derive` (error E4077).
 - A top-level value whose initializer can reach a reference to itself does not link ("cyclic initialization"), also when the
-  reference is in a closure that runs later. `Task` has members of type `Task`, so a `let` cannot hold its whole format. The
+  reference is in a closure that runs later. `Task` has members of type `Task`, so a `let` cannot hold its whole codec. The
   type checker accepts it, and only the linker reports it.
 - An object key (`ObjectKey[T]`) has its identity from the call that made it, so a function that makes one gives another key each
   time. The key has to be in a top-level `let`.
@@ -37,14 +37,18 @@ Facts that shape the design. Each was tried with MoonBit 1.0.0-rc1, in a prototy
 
 ```moonbit
 pub(open) trait Xaml {
-  fn xaml_format() -> XamlFormat[Self]
+  fn xaml_codec() -> XamlCodec[Self]
 }
 ```
 
 `ToJson` and `FromJson` are two traits because each stands alone. Here both directions need the same names and types, and loading
 needs the schema before it sees the first object. With two traits a type could write what it cannot read.
 
-`XamlFormat[T]` is opaque. Users get one from a key (F2), from `XamlFormat::choice`, or from the implementation of another type.
+`XamlCodec[T]` is opaque. Users get one from a key (F2), from `XamlCodec::choice`, or from the implementation of another type.
+
+The name is `XamlCodec` (Owner, 2026-12-03). It encodes and decodes, and "format" in this library means only the way to text, as in
+`XamlEnumeration::format` and `TypeConverter::from_text`. The trait stays `Xaml`: it says that a type has a codec, and the codecs of
+optional values and choices are made from those of other types.
 
 Alternatives:
 
@@ -56,16 +60,16 @@ Alternatives:
 ### F2: The key holds the identity, the method holds the description (Call)
 
 `XamlKey[T]` has the namespace, the name, the object keys and the schema context that was built. It refers to nothing of `T`, so it
-can be a top-level `let`. The method `xaml_format` describes the type with it:
+can be a top-level `let`. The method `xaml_codec` describes the type with it:
 
 | Call | For |
 | --- | --- |
 | `key.object(t => ...)` | A struct |
 | `key.text(parse=..., print=...)` | A type with a text form. It needs `Eq` |
 | `key.enumeration([("Low", Low), ...])` | An enum without payloads. It needs `Eq` |
-| `XamlFormat::choice(c => ...)` | An enum whose cases hold other types. It has no XAML name, so no key |
+| `XamlCodec::choice(c => ...)` | An enum whose cases hold other types. It has no XAML name, so no key |
 
-A description runs when a schema context is built and not at each call of `xaml_format`. Two keys with one name in one context are
+A description runs when a schema context is built and not at each call of `xaml_codec`. Two keys with one name in one context are
 an error, which also catches a key that a function makes again.
 
 ### F3: A description returns the function that creates the value (Call)
@@ -100,7 +104,7 @@ refer to the next one load on all four targets.
 A circle is found in the same loop and is an error. .NET has no counterpart, because its objects exist before their members.
 
 Loading objects of all types share one private object key, so the loop needs no types. A finished one holds its value under the key
-of its type. `from_xaml` of the format takes the value out, for a loaded object as for one that `to_text` wraps.
+of its type. `from_xaml` of the codec takes the value out, for a loaded object as for one that `to_text` wraps.
 
 ### F5: Saving wraps the values themselves (Call)
 
@@ -115,14 +119,14 @@ do not change the values, so the hash is stable while it is used.
 
 Members with a list or map have a getter and no setter, as `Children` of a WPF panel. Their two types, `List` and `Map`, are generic
 registrations in a private namespace. Their names are never in a document, because the items stand in the property element or in
-the content. They can appear in messages, so the implementation shows "the list `Tags`" in those that the formats raise.
+the content. They can appear in messages, so the implementation shows "the list `Tags`" in those that the codecs raise.
 
 A map rejects a second entry with an equal key, as `Dictionary.Add` does.
 
 ### F7: Choices have the member type `x:Object` (Call)
 
 .NET has a base class for elements of different types. MoonBit has an enum whose cases hold them. A member with a choice takes any
-object of the schema, as WPF's `ContentControl.Content` does, and the format picks the case by the XAML type of the object. Attribute
+object of the schema, as WPF's `ContentControl.Content` does, and the codec picks the case by the XAML type of the object. Attribute
 text is an `x:String`, so it needs a case with a text. A type can be in several choices, which a base type in the schema would not
 allow.
 
@@ -132,7 +136,7 @@ The cases of a choice must have different XAML types, and a case cannot be optio
 
 `from_text` and `to_text` raise what `parse` and `save` raise, with the same messages and places. Three errors are new:
 
-- A wrong description raises `FormatError`, which has every problem of the description and those that `build()` of the schema
+- A wrong description raises `CodecError`, which has every problem of the description and those that `build()` of the schema
   context found. `SchemaError` cannot carry the new ones, because its conflicts are a fixed list in `schema`. `add_member` itself
   raises nothing, because it would force `raise` on every description.
 - A root of another type names both types.
@@ -166,7 +170,7 @@ for the usual case. A package of its own, `moonrockz/xaml/data`, would make ever
   writes both.
 - [Names such as `XamlKey` near `ObjectKey` can confuse] → The README for users of the trait never mentions `ObjectKey`.
 - [The first view of the package changes from the schema to the trait] → The example that registers `Task` by hand moves to the README
-  of `schema`, where the members that a format cannot have are described.
+  of `schema`, where the members that a codec cannot have are described.
 
 ## Migration Plan
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines formats: descriptions of MoonBit types, given by the trait `Xaml`, from which `from_text` creates values out of a XAML
+Defines codecs: descriptions of MoonBit types, given by the trait `Xaml`, from which `from_text` creates values out of a XAML
 document and `to_text` writes them as one, without a schema context that is built by hand.
 
 Unless a scenario says otherwise, `Task` is an immutable struct in `urn:tasks` with the name member `Id`, the required text
@@ -16,7 +16,7 @@ content `Shapes`, a list of shapes, or a text. The prefix `x` is the XAML langua
 ### Requirement: Values from text
 
 `from_text` SHALL read a XAML document and return a value of the type that the caller asks for, or raise an error. It SHALL
-take the schema from the format of that type and of the types that it reaches, and SHALL accept the load settings of `parse`.
+take the schema from the codec of that type and of the types that it reaches, and SHALL accept the load settings of `parse`.
 
 #### Scenario: Immutable struct
 - **WHEN** `<Task xmlns="urn:tasks" Title="Release"><Task Title="Publish" Done="True"/></Task>` is read as a `Task`
@@ -54,7 +54,7 @@ nests deeper than the load settings allow.
 
 ### Requirement: Members of an object
 
-A format of a struct SHALL name the members of its XAML type, each with the function that reads it from a value, and SHALL
+A codec of a struct SHALL name the members of its XAML type, each with the function that reads it from a value, and SHALL
 create a value from all members together. Names of members and their types SHALL be given once. A document MAY give a member
 as an attribute or as a property element, as for any XAML type.
 
@@ -137,7 +137,7 @@ type that one text can hold: a primitive, an enumeration or a type with a text f
 ### Requirement: Primitive values
 
 `Bool`, `Byte`, `Int16`, `Int32`, `Int64`, `Float`, `Double`, `Char`, `String`, `XamlDecimal`, `XamlTimeSpan` and `XamlUri` SHALL
-have formats with the XAML language type of the same meaning and its text.
+have codecs with the XAML language type of the same meaning and its text.
 
 #### Scenario: Each primitive
 - **WHEN** a struct has one member of each of these types and is written and read again
@@ -149,7 +149,7 @@ have formats with the XAML language type of the same meaning and its text.
 
 ### Requirement: Enumerations
 
-A format SHALL be able to name the values of an enum without payloads. A document SHALL give a value by its name, with the text
+A codec SHALL be able to name the values of an enum without payloads. A document SHALL give a value by its name, with the text
 rules of enumerations registered by hand, as `Enum.Parse` has them.
 
 #### Scenario: Value by name
@@ -161,12 +161,12 @@ rules of enumerations registered by hand, as `Enum.Parse` has them.
 - **THEN** reading fails with an error that names `Mid` and `Priority` and has the source range of the value
 
 #### Scenario: Value without a name
-- **WHEN** a value that the format does not name is written
+- **WHEN** a value that the codec does not name is written
 - **THEN** writing fails with an error that names the enumeration
 
 ### Requirement: Types with a text form
 
-A format SHALL be able to give one text for a whole value and to create the value from it. Such values SHALL compare by
+A codec SHALL be able to give one text for a whole value and to create the value from it. Such values SHALL compare by
 equality, so equal ones are never written as references.
 
 #### Scenario: Text in an attribute
@@ -178,12 +178,12 @@ equality, so equal ones are never written as references.
 - **THEN** each item is an element such as `<Point>1,2</Point>`, and reading gives an equal list
 
 #### Scenario: Text that the type does not take
-- **WHEN** `At="1"` is read and the function of the format raises an error
+- **WHEN** `At="1"` is read and the function of the codec raises an error
 - **THEN** reading fails with an error that has the message of that error and the source range of the value
 
 ### Requirement: Choices
 
-A format SHALL be able to choose between described types by the XAML type of the object, so a member or list can hold different
+A codec SHALL be able to choose between described types by the XAML type of the object, so a member or list can hold different
 elements. Each case SHALL have its own XAML types.
 
 #### Scenario: List of different elements
@@ -200,7 +200,7 @@ elements. Each case SHALL have its own XAML types.
 
 ### Requirement: Names and references
 
-A format SHALL be able to declare a text member as the name of its objects. `x:Reference` SHALL give the value of the named
+A codec SHALL be able to declare a text member as the name of its objects. `x:Reference` SHALL give the value of the named
 object, also when it comes later in the document. All places SHALL hold the same value, and a value that is in several places
 SHALL be written once and referenced elsewhere, as `save` does.
 
@@ -239,7 +239,7 @@ The function that creates a value SHALL be able to reject the members, and readi
 SHALL have the source range of the object, unless the object refers to one that was not complete when its element ended.
 
 #### Scenario: Range that is the wrong way round
-- **WHEN** the format of `Range` raises the error "the end is before the start" and `<Range Start="2" End="1"/>` is read
+- **WHEN** the codec of `Range` raises the error "the end is before the start" and `<Range Start="2" End="1"/>` is read
 - **THEN** reading fails with an error that has this message and the source range of the element's start tag
 
 ### Requirement: Wrong descriptions
@@ -248,7 +248,7 @@ A description that cannot work SHALL be an error of every `from_text` and `to_te
 object of the type. The error SHALL name the type and the problem.
 
 #### Scenario: Two members with one name
-- **WHEN** the format of a type declares the member `Title` twice
+- **WHEN** the codec of a type declares the member `Title` twice
 - **THEN** `from_text` fails with an error that names the type and `Title`
 
 #### Scenario: Two types with one name
