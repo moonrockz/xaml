@@ -6,8 +6,8 @@ coercion, change notification and value inheritance, as `DependencyObject` in WP
 values, both as in WPF.
 
 **Status:** in development and unpublished. You can register types and properties, set, coerce and observe values, build
-trees of elements, inherit values in them, raise events that go through them and follow property paths. The changes
-`add-dependency-object`, `add-routed-events` and `add-property-paths` in `openspec/changes/` have the specifications.
+trees of elements, inherit values in them, raise events that go through them and follow property paths. The
+specifications are in `openspec/specs/` of the repository.
 
 | Package | Purpose |
 | --- | --- |
