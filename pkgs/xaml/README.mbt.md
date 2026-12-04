@@ -10,9 +10,8 @@ references, constructor arguments, markup extensions, type converters, attached 
 [markup compatibility](src/reader/README.mbt.md#markup-compatibility) (`mc:Ignorable`). Your own
 [markup extensions and type converters](src/writer/README.mbt.md#markup-extensions-and-converters) can wait for objects that
 come later in the document. A document can also fill
-[an object that exists already](src/README.mbt.md#fill-an-object-that-exists). The change `add-xaml-foundation` in
-`openspec/changes/` has the specifications, and `add-xaml-dependency-integration`, `add-routed-events` and `add-property-paths` have
-those for controls.
+[an object that exists already](src/README.mbt.md#fill-an-object-that-exists). The specifications are in
+`openspec/specs/` of the repository.
 
 The module depends on `Milky2018/xml`, which reads the XML, and on `moonrockz/dependency-object`. Documents can create
 [controls that are dependency objects](src/schema/README.mbt.md), set their dependency properties,
@@ -183,5 +182,5 @@ About root objects that the caller gives:
 37. After initialization text has replaced the object, markup extensions and converters get the new one as the root.
     System.Xaml gives the old one when the root was asked for before.
 
-The design of `add-xaml-foundation` gives the reasons for each. What differs from WPF for dependency objects is in the
+The design of `add-xaml-foundation`, in `openspec/changes/archive/` of the repository, gives the reasons for each. What differs from WPF for dependency objects is in the
 [README of the package `schema`](src/schema/README.mbt.md#differences-from-wpf).

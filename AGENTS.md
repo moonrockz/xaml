@@ -87,7 +87,4 @@ Use Beads for all work. Database `xaml` syncs only with `git+https://github.com/
 - `bd prime` prints the workflow; `bd ready` lists unblocked work.
 - Claim before starting with `bd update <id> --claim`; close when complete; sync at session end.
 - Each OpenSpec change has an owning epic. Each numbered task group has a child task.
-- `add-xaml-foundation` is owned by epic `xaml-nm4`.
-- `add-dependency-object` is owned by epic `xaml-agg`, `add-xaml-dependency-integration` by `xaml-ate`,
-  `add-routed-events` by `xaml-a72` and `add-property-paths` by `xaml-bw4`.
 - Sync Beads data with `bd dolt pull` and `bd dolt push`; the data lives in this repository under `refs/dolt/data`.
