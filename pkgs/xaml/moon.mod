@@ -1,6 +1,6 @@
 name = "moonrockz/xaml"
 
-version = "0.0.0"
+version = "0.1.0"
 
 description = "XAML for MoonBit: node streams, schema contexts, readers and writers that load and save object graphs"
 
@@ -16,5 +16,5 @@ source = "src"
 
 import {
   "Milky2018/xml@0.6.1",
-  "moonrockz/dependency-object@0.0.0",
+  "moonrockz/dependency-object@0.1.0",
 }

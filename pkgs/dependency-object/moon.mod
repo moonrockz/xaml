@@ -1,6 +1,6 @@
 name = "moonrockz/dependency-object"
 
-version = "0.0.0"
+version = "0.1.0"
 
 description = "Dependency objects and dependency properties for MoonBit, with the behavior of WPF"
 

@@ -5,7 +5,9 @@ coercion, change notification and value inheritance, as `DependencyObject` in WP
 `AvaloniaObject` in Avalonia. Elements also have routed events, and property paths such as `Child.Width` read, set and observe
 values, both as in WPF.
 
-**Status:** in development and unpublished. You can register types and properties, set, coerce and observe values, build
+Add it with `moon add moonrockz/dependency-object`. While the version is 0.x, a minor release can have breaking changes.
+
+You can register types and properties, set, coerce and observe values, build
 trees of elements, inherit values in them, raise events that go through them and follow property paths. The
 specifications are in `openspec/specs/` of the repository.
 

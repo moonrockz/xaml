@@ -1,7 +1,8 @@
 # XAML for MoonBit
 
-Two libraries, for wasm, wasm-gc, js and native, and a program for the build. All are in development and not published yet. You can already use them from a
-checkout of the [repository](https://github.com/moonrockz/xaml).
+Two libraries, for wasm, wasm-gc, js and native, and a program for the build. Add the first one to your module with
+`moon add moonrockz/xaml`. While the version is 0.x, a minor release can have breaking changes, which the
+[changelog](https://github.com/moonrockz/xaml/blob/main/CHANGELOG.md) lists.
 
 - [`moonrockz/xaml`](../pkgs/xaml/README.mbt.md) creates values and objects from XAML documents and writes them as documents.
 - [`moonrockz/dependency-object`](../pkgs/dependency-object/README.mbt.md) has dependency properties, a logical tree, routed

@@ -1,6 +1,6 @@
 name = "moonrockz/dependency-object-probes"
 
-version = "0.0.0"
+version = "0.1.0"
 
 description = "Tests of moonrockz/dependency-object that need code for one target; not published"
 
@@ -11,5 +11,5 @@ license = "Apache-2.0"
 source = "src"
 
 import {
-  "moonrockz/dependency-object@0.0.0",
+  "moonrockz/dependency-object@0.1.0",
 }
