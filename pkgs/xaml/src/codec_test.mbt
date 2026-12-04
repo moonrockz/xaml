@@ -17,13 +17,15 @@ test "a root of another type" {
   inspect(
     read_failure("<Point xmlns='urn:tasks'>1,2</Point>"),
     content=(
-      #|wrong-root: the root: a value of the type {urn:tasks}Point is not of the type {urn:tasks}Task
+      #|the root: a value of the type {urn:tasks}Point is not of the type {urn:tasks}Task
+      #|  at <Point xmlns='urn:tasks'>
     ),
   )
   inspect(
     read_failure("<x:Null \{namespaces}/>"),
     content=(
-      #|wrong-root: the root: null is not of the type {urn:tasks}Task
+      #|the root: null is not of the type {urn:tasks}Task
+      #|  at <x:Null xmlns="urn:tasks" xmlns:s="urn:shapes" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"/>
     ),
   )
   let text = "<Task xmlns='urn:tasks' Title='a'/>"

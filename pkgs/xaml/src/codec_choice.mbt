@@ -24,36 +24,40 @@ let max_choice_depth : Int32 = 32
 /// Describe an enum whose cases hold values of other described types. A member or list with it takes the XAML types of all cases,
 /// and the type of an object selects the case. `describe` adds the cases.
 pub fn[T] XamlCodec::choice(describe : (XamlChoice[T]) -> Unit) -> XamlCodec[T] {
-  let cases : Array[ChoiceCase[T]] = []
-  let by_type : Map[@nodes.XamlTypeName, ChoiceCase[T]] = Map([])
+  // Those of the last registration. Each one gives the same, and puts the types of the cases in its schema context.
+  let cases : Ref[Array[ChoiceCase[T]]] = Ref([])
+  let by_type : Ref[Map[@nodes.XamlTypeName, ChoiceCase[T]]] = Ref(Map([]))
   let case_of = value => {
     guard @schema.value_type_name(value) is Some(name) &&
-      by_type.get(name) is Some(found) else {
+      by_type.val.get(name) is Some(found) else {
       raise @schema.ValueError("no case takes \{describe_value(value)}")
     }
     found
   }
   {
     type_name: @schema.object_type,
-    value_types: () => by_type.keys().collect(),
+    value_types: () => by_type.val.keys().collect(),
     nullable: false,
     missing: None,
     is_leaf: false,
     to_label: None,
     problem: None,
     register: registry => {
-      guard cases.is_empty() && !registry.has_endless_choice else { return }
+      guard !registry.has_endless_choice else { return }
       if registry.choice_depth == max_choice_depth {
         registry.has_endless_choice = true
         registry.add_problem("a choice has itself as a case")
         return
       }
       registry.choice_depth += 1
-      describe({ registry, cases, by_type, })
+      let choice = { registry, cases: [], by_type: Map([]), }
+      describe(choice)
       registry.choice_depth -= 1
+      cases.val = choice.cases
+      by_type.val = choice.by_type
     },
     to_xaml: value => {
-      for case_ in cases {
+      for case_ in cases.val {
         if (case_.to_xaml)(value) is Some(found) {
           return found
         }

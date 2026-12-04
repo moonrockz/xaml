@@ -294,3 +294,68 @@ test "a choice as a case of another one" {
   )
   assert_true(again is Number(3))
 }
+
+///|
+/// A choice whose codec is made once.
+priv enum Mark {
+  Circle(Circle)
+  Text(String)
+}
+
+///|
+let mark_codec : @xaml.XamlCodec[Mark] = @xaml.XamlCodec::choice(c => {
+  c.add_case(it => Mark::Circle(it), it => {
+    if it is Circle(x) {
+      Some(x)
+    } else {
+      None
+    }
+  })
+  c.add_case(it => Mark::Text(it), it => {
+    if it is Text(x) {
+      Some(x)
+    } else {
+      None
+    }
+  })
+})
+
+///|
+impl @xaml.Xaml for Mark with fn xaml_codec() {
+  mark_codec
+}
+
+///|
+priv struct MarkHolder {
+  marks : Array[Mark]
+}
+
+///|
+/// The codec of a holder with the XAML name that a test gives, so each name is a root with a context of its own.
+let holder_key : Ref[@xaml.XamlKey[MarkHolder]] = Ref(
+  @xaml.XamlKey::new("urn:shapes", "Unused"),
+)
+
+///|
+impl @xaml.Xaml for MarkHolder with fn xaml_codec() {
+  holder_key.val.object(t => {
+    let marks = t.add_list("Marks", it => it.marks, content=true)
+    m => { marks: m.get(marks), }
+  })
+}
+
+///|
+test "one choice in the contexts of several roots" {
+  for name in ["First", "Second"] {
+    holder_key.val = @xaml.XamlKey::new("urn:shapes", name)
+    let text = @xaml.to_text({
+      marks: [Circle({ radius: 1, }), Mark::Text("a")],
+    })
+    let again : MarkHolder = @xaml.from_text(text)
+    assert_true(again.marks is [Circle({ radius: 1, }), Text("a")])
+  }
+  let again : Mark = @xaml.from_text(
+    @xaml.to_text(Mark::Circle({ radius: 2, })),
+  )
+  assert_true(again is Circle({ radius: 2, }))
+}

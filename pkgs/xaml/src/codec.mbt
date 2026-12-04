@@ -113,8 +113,7 @@ fn[T] XamlCodec::schema_context(
 /// Read the XAML document `text` as a value of type `T`.
 ///
 /// It raises what `parse` raises: `ReaderFailed` when the document is not valid XAML, and `InvalidNode` with the place in `text`
-/// when a value cannot be created. `ReaderFailed` is also the error for a root of another type, and `CodecError` that for a
-/// description that cannot work.
+/// when a value cannot be created or the root is of another type. `CodecError` is for a description that cannot work.
 pub fn[T : Xaml] from_text(
   text : String,
   settings~ : LoadSettings = LoadSettings::new(),
@@ -124,12 +123,10 @@ pub fn[T : Xaml] from_text(
   let { root, .. } = parse(text, context, settings~)
   (codec.check)(root) catch {
     error =>
-      raise @nodes.XamlWriteError::ReaderFailed(diagnostics=[
-        @nodes.Diagnostic::error(
-          "wrong-root",
-          "the root: \{@schema.error_message(error)}",
-        ),
-      ])
+      raise root_error(
+        text_reader(text, context, settings),
+        @schema.error_message(error),
+      )
   }
   (codec.from_xaml)(root)
 }
@@ -146,6 +143,25 @@ pub fn[T : Xaml] to_text(
   let codec : XamlCodec[T] = Xaml::xaml_codec()
   let context = codec.schema_context()
   save((codec.to_xaml)(value), context, settings~)
+}
+
+///|
+/// An error about the root, which is the first object of `reader`.
+fn root_error(
+  reader : @reader.XamlTextReader,
+  message : String,
+) -> @nodes.XamlWriteError {
+  for index = 0; reader.read(); index = index + 1 {
+    if reader.node() is Some(StartObject(_) as node) {
+      return InvalidNode(
+        node~,
+        index~,
+        message="the root: \{message}",
+        span=reader.source_span(),
+      )
+    }
+  }
+  missing_root
 }
 
 ///|

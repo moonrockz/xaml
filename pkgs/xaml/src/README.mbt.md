@@ -257,8 +257,8 @@ test "different elements" {
 
 | Error | Meaning |
 | --- | --- |
-| `XamlWriteError::ReaderFailed` | Diagnostics: the document is not valid XAML, its root is of another type, or a value cannot be written |
-| `XamlWriteError::InvalidNode` | A value or member does not fit, with its place in the document |
+| `XamlWriteError::ReaderFailed` | Diagnostics: the document is not valid XAML, or a value cannot be written |
+| `XamlWriteError::InvalidNode` | A value, a member or the root does not fit, with its place in the document |
 | `CodecError::WrongDescription` | What is wrong in the descriptions, such as two members with one name. Every call raises it, whatever is in the document |
 
 The function that creates a value can raise an error too, to reject members that do not go together:

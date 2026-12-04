@@ -24,7 +24,7 @@ take the schema from the codec of that type and of the types that it reaches, an
 
 #### Scenario: Root of another type
 - **WHEN** `<Point xmlns="urn:tasks">1,2</Point>` is read as a `Task`
-- **THEN** reading fails with an error that names `Point` and `Task`
+- **THEN** reading fails with an error that names `Point` and `Task` and has the source range of the root
 
 #### Scenario: Malformed XML
 - **WHEN** `<Task xmlns="urn:tasks" Title="a"><Task Title="b"></Task>` is read

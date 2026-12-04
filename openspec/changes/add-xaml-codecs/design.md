@@ -69,7 +69,8 @@ can be a top-level `let`. The method `xaml_codec` describes the type with it:
 | `key.enumeration([("Low", Low), ...])` | An enum without payloads. It needs `Eq` |
 | `XamlCodec::choice(c => ...)` | An enum whose cases hold other types. It has no XAML name, so no key |
 
-A description runs when a schema context is built and not at each call of `xaml_codec`. Two keys with one name in one context are
+A description runs when a schema context is built and not at each call of `xaml_codec`. One codec can be in the contexts of several
+roots, so a choice runs its description for each of them. Two keys with one name in one context are
 an error, which also catches a key that a function makes again.
 
 ### F3: A description returns the function that creates the value (Call)
@@ -146,7 +147,8 @@ The cases of a choice must have different XAML types, and a case cannot be optio
 - A wrong description raises `CodecError`, which has every problem of the description and those that `build()` of the schema
   context found. `SchemaError` cannot carry the new ones, because its conflicts are a fixed list in `schema`. `add_member` itself
   raises nothing, because it would force `raise` on every description.
-- A root of another type is a `ReaderFailed` with one diagnostic, which names both types.
+- A root of another type is an `InvalidNode` that names both types and has the place of the root. `parse` gives no places with its
+  result, so `from_text` reads the start of the document again for it.
 
 A missing member, a circle and a check that fails are errors of the end callback, so they are an `InvalidNode` with the place of the
 object's start tag.
