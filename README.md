@@ -18,17 +18,17 @@ This repository brings XAML to the MoonBit ecosystem:
 - **Routed events**: events that go up or down the logical tree, with handlers for elements and for types (in the style of WPF
   `EventManager`).
 
-MoonBit has no runtime reflection, so object construction uses an explicit XAML schema context of
-registered types, members, constructors and type converters. See [CONTEXT.md](CONTEXT.md) for the terms.
+MoonBit has no runtime reflection, so you describe your types in code. See [CONTEXT.md](CONTEXT.md) for the terms.
 
 ## Status
 
-In development. You can use XAML as a serialization format: `parse` creates objects of your registered types from
-a XAML document, and `save` writes objects as one. [The example](pkgs/xaml/src/README.mbt.md) shows both. The XAML
+In development. You can use XAML as a serialization format: `from_text` creates a value of your type from a XAML document, and
+`to_text` writes one. [The example](pkgs/xaml/src/README.mbt.md) describes a struct for both in a few lines. The XAML
 readers and writers below them are usable alone. [Markup compatibility](pkgs/xaml/src/reader/README.mbt.md#markup-compatibility)
 (`mc:Ignorable`) leaves out the design-time attributes of Visual Studio and Blend.
 
-A document can also [fill an object that exists](pkgs/xaml/src/README.mbt.md#fill-an-object-that-exists). [`openspec/specs`](openspec/specs) has the specifications.
+[Types registered by hand](pkgs/xaml/src/schema/README.mbt.md#types-registered-by-hand) can do what a description cannot, such as
+circles of references and objects that exist before the document is read. [`openspec/specs`](openspec/specs) has the specifications.
 
 [Dependency objects](pkgs/dependency-object/src/README.mbt.md) have values with coercion and change
 notification, a logical tree in which values are inherited,

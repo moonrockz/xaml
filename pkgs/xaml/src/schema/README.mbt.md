@@ -3,12 +3,207 @@
 The package `moonrockz/xaml/schema`.
 
 The registered types, members, directives and namespaces that give a XAML document its meaning. The
-[README of the module](../../README.mbt.md#the-model) describes them, and [that of the root package](../README.mbt.md) has an
-example. This one is about [dependency objects](../../../dependency-object/src/README.mbt.md): controls that a document creates and
-that can be saved as one.
+[README of the module](../../README.mbt.md#the-model) describes them. To read and write your own structs you usually need none of
+it: [a codec](../README.mbt.md) registers them. This page is about what a codec cannot do:
+[types registered by hand](#types-registered-by-hand), and
+[dependency objects](../../../dependency-object/src/README.mbt.md), which are the [controls](#controls) that a document creates.
 
 In the examples `@dependency` is `moonrockz/dependency-object`, `@events` and `@path` are its packages `events` and `path`, `@xaml` is
 `moonrockz/xaml`, and `@schema` and `@nodes` are its packages `schema` and `nodes`.
+
+## Types registered by hand
+
+A `XamlTypeDefinition` has the name of a type in XAML, and the constructors, setters and getters to call. `SchemaContextBuilder` puts
+the definitions in a schema context, which `parse`, `load` and `save` take. You need them for:
+
+- Objects that refer to each other in a circle, such as a parent that its children have.
+- Filling an object that exists, and other objects that you change while a document is read.
+- Constructors with arguments and factory methods.
+- [Dependency objects](#controls) and [events](#events).
+- Attached members, such as `Grid.Row`.
+- Your own [markup extensions](../writer/README.mbt.md#markup-extensions-and-converters), such as `{Binding Path}`.
+- Types with base types, generic types and name scopes of their own.
+
+The types in one document are all registered by hand or all described by codecs.
+
+The example does it for a `Task`, which has an id, a title, a task that comes before it, and smaller tasks:
+
+```mbt check
+///|
+priv struct Task {
+  mut id : String
+  mut title : String
+  mut done : Bool
+  mut after : @nodes.XamlValue
+  tasks : Array[@nodes.XamlValue]
+}
+
+///|
+let task_type : @nodes.XamlTypeName = @nodes.XamlTypeName::new(
+  "urn:tasks", "Task",
+)
+
+///|
+/// Puts a `Task` in a XAML value and takes it out again.
+let task_key : @nodes.ObjectKey[Task] = @nodes.ObjectKey::new()
+
+///|
+fn task_of(target : @nodes.XamlObject) -> Task raise {
+  guard task_key.unwrap(target) is Some(task) else {
+    raise @schema.ValueError("not a Task")
+  }
+  task
+}
+
+///|
+fn task_context() -> @schema.SchemaContext raise {
+  let task = @schema.XamlTypeDefinition::new("urn:tasks", "Task")
+    .object_key(task_key)
+    .add_constructor([], (_, _) => {
+      let task = { id: "", title: "", done: false, after: Null, tasks: [], }
+      Object(task_key.wrap(task_type, task))
+    })
+    .add_member(
+      "Id",
+      value_type=@schema.string_type,
+      getter=target => String(task_of(target).id),
+      setter=(target, value) => {
+        if value is String(id) {
+          task_of(target).id = id
+        }
+      },
+      default_value=String(""),
+    )
+    // `{x:Reference docs}` finds the task with the id `docs`.
+    .aliased_member(Name, "Id")
+    .add_member(
+      "Title",
+      value_type=@schema.string_type,
+      getter=target => String(task_of(target).title),
+      setter=(target, value) => {
+        if value is String(title) {
+          task_of(target).title = title
+        }
+      },
+    )
+    .add_member(
+      "Done",
+      value_type=@schema.boolean_type,
+      getter=target => Bool(task_of(target).done),
+      setter=(target, value) => {
+        if value is Bool(done) {
+          task_of(target).done = done
+        }
+      },
+      default_value=Bool(false),
+    )
+    .add_member(
+      "After",
+      value_type=task_type,
+      getter=target => task_of(target).after,
+      setter=(target, value) => task_of(target).after = value,
+      default_value=Null,
+    )
+    // The elements in a `Task` element are its smaller tasks.
+    .collection(
+      (target, item) => task_of(target).tasks.push(item),
+      item_type=task_type,
+    )
+    .item_enumerator(target => ReadOnlyArray::from_array(task_of(target).tasks))
+  @schema.SchemaContextBuilder::new().add_type(task).build()
+}
+
+///|
+test "parse, change and save" {
+  let context = task_context()
+  let text =
+    #|<Task xmlns="urn:tasks" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Release">
+    #|  <Task Id="docs" Title="Write the docs" />
+    #|  <Task Title="Publish" After="{x:Reference docs}" />
+    #|</Task>
+  let { root, .. } = @xaml.parse(text, context)
+  guard root is Object(release) &&
+    task_of(release).tasks is [docs, Object(publish)] else {
+    fail("no tasks")
+  }
+  assert_eq(task_of(publish).title, "Publish")
+  // `After` has the same object as the list.
+  assert_true(task_of(publish).after == docs)
+  task_of(publish).done = true
+  inspect(
+    @xaml.save(root, context),
+    content=(
+      #|<Task xmlns="urn:tasks" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Release">
+      #|  <Task Id="docs" Title="Write the docs"/>
+      #|  <Task After="{x:Reference docs}" Done="True" Title="Publish"/>
+      #|</Task>
+    ),
+  )
+}
+```
+
+`Done` and `After` have default values, so `save` writes them only when they differ. `After` has the object of another
+element, so `save` writes a reference to it. An object that is in several places and has no name gets one, such as
+`__ReferenceID0`.
+
+To copy objects without a text, load from an object reader:
+
+```mbt check
+///|
+test "copy objects" {
+  let context = task_context()
+  let { root, .. } = @xaml.parse(
+    "<Task xmlns='urn:tasks' Title='Release' />", context,
+  )
+  let settings = @reader.ObjectReaderSettings::new(construction_first=true)
+  let reader = @reader.XamlObjectReader::new(root, context, settings~)
+  let copy = @xaml.load(reader, context).root
+  guard copy is Object(task) else { fail("no task") }
+  assert_eq(task_of(task).title, "Release")
+  assert_true(copy != root)
+}
+```
+
+### Fill an object that exists
+
+`parse` usually creates the root. With `root_object` in the settings it sets the members of your object, so a function that
+makes an object can fill it from a document:
+
+```mbt check
+///|
+/// A `Task` with the title and the smaller tasks of a release.
+fn new_release(text : String) -> Task raise {
+  let release = {
+    id: "release",
+    title: "",
+    done: false,
+    after: Null,
+    tasks: [],
+  }
+  let root_object = task_key.wrap(task_type, release)
+  let settings = @xaml.LoadSettings::new(root_object~)
+  ignore(@xaml.parse(text, task_context(), settings~))
+  release
+}
+
+///|
+test "fill an object" {
+  let release = new_release(
+    (
+      #|<Task xmlns="urn:tasks" Title="Release">
+      #|  <Task Title="Write the docs" />
+      #|</Task>
+    ),
+  )
+  assert_eq(release.id, "release")
+  assert_eq(release.title, "Release")
+  assert_eq(release.tasks.length(), 1)
+}
+```
+
+When the document has an error, `parse` raises it and the object keeps what was set before. So `new_release` gives no
+object then. [The object writer](../writer/README.mbt.md#a-root-object) says which types fit, what `x:Class` does, and why text
+alone, as in `<Point>1,2</Point>`, gives another object.
 
 ## Controls
 

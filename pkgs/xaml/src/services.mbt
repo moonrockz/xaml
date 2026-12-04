@@ -26,7 +26,16 @@ pub fn parse(
   schema_context : @schema.SchemaContext,
   settings~ : LoadSettings = LoadSettings::new(),
 ) -> LoadResult raise @nodes.XamlWriteError {
-  let reader = @reader.XamlTextReader::new(
+  load(text_reader(text, schema_context, settings), schema_context, settings~)
+}
+
+///|
+fn text_reader(
+  text : String,
+  schema_context : @schema.SchemaContext,
+  settings : LoadSettings,
+) -> @reader.XamlTextReader {
+  @reader.XamlTextReader::new(
     text,
     schema_context,
     local_scope?=settings.local_scope,
@@ -34,7 +43,6 @@ pub fn parse(
     max_extension_depth=settings.max_extension_depth,
     understood_namespaces=settings.understood_namespaces,
   )
-  load(reader, schema_context, settings~)
 }
 
 ///|

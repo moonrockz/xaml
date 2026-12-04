@@ -21,7 +21,7 @@
 
   <section class="xaml-section" aria-labelledby="example-title">
     <h2 id="example-title">One document, three objects</h2>
-    <p class="xaml-section-lead">Register a <code>Task</code> type once. <code>parse</code> then calls your constructors and setters, and <code>save</code> calls your getters. A reference in the document is the same object in memory.</p>
+    <p class="xaml-section-lead">Describe your <code>Task</code> struct once. <code>from_text</code> then creates it from a document, and <code>to_text</code> writes it as one. A reference in the document is the same object in memory.</p>
     <div class="xaml-example">
       <div>
         <pre><code class="language-xml">&lt;Task xmlns="urn:tasks"
@@ -30,8 +30,8 @@
   &lt;Task Id="docs" Title="Write the docs" /&gt;
   &lt;Task Title="Publish" After="{x:Reference docs}" /&gt;
 &lt;/Task&gt;</code></pre>
-        <pre><code class="language-mbt">let { root, .. } = @xaml.parse(text, context)
-let saved = @xaml.save(root, context)</code></pre>
+        <pre><code class="language-mbt">let release : Task = @xaml.from_text(text)
+let saved = @xaml.to_text(release)</code></pre>
       </div>
       <svg viewBox="0 0 460 290" role="img" aria-labelledby="tree-title">
         <title id="tree-title">The task Release contains the tasks Write the docs and Publish. The After member of Publish is the task Write the docs.</title>
@@ -58,6 +58,18 @@ let saved = @xaml.save(root, context)</code></pre>
         </g>
       </svg>
     </div>
+    <p class="xaml-section-lead">This is the description. A struct needs no mutable fields, and the compiler checks every member.</p>
+    <pre><code class="language-mbt">let task_key : @xaml.XamlKey[Task] = @xaml.XamlKey::new("urn:tasks", "Task")
+
+impl @xaml.Xaml for Task with fn xaml_codec() {
+  task_key.object(t =&gt; {
+    let id = t.add_name("Id", it =&gt; it.id)
+    let title = t.add_member("Title", it =&gt; it.title)
+    let after = t.add_member("After", it =&gt; it.after)
+    let tasks = t.add_list("Tasks", it =&gt; it.tasks, content=true)
+    m =&gt; { id: m.get(id), title: m.get(title), after: m.get(after), tasks: m.get(tasks) }
+  })
+}</code></pre>
   </section>
 
   <section class="xaml-section" aria-labelledby="parts-title">
@@ -65,8 +77,8 @@ let saved = @xaml.save(root, context)</code></pre>
     <p class="xaml-section-lead">The readers and writers work alone on a stream of XAML nodes. Dependency objects need no XAML.</p>
     <div class="xaml-cards">
       <a class="xaml-card" href="/docs/packages/xaml/src/">
-        <h3>Parse and save objects</h3>
-        <p>XAML as a serialization format, with shared objects, circles, names and references.</p>
+        <h3>Read and write values</h3>
+        <p>XAML as a serialization format for structs and enums, with shared objects, names and references.</p>
         <code>moonrockz/xaml</code>
       </a>
       <a class="xaml-card" href="/docs/packages/xaml/src/reader/">

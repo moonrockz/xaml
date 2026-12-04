@@ -9,7 +9,9 @@ import {
 import {
   "moonrockz/xaml/internal/fixtures",
   "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
   "moonbitlang/core/double",
   "moonbitlang/core/float",
   "moonbitlang/core/int64",
+  "moonbitlang/core/string",
 } for "test"
