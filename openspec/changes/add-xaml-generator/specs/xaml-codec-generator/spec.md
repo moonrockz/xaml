@@ -13,7 +13,7 @@ the problem and its place as `file:line:column`, and leaves the output file as i
 
 ### Requirement: Implementations from attributes
 
-The program SHALL write an implementation of `Xaml` for every type with `#xaml.type` or `#xaml.choice` in its inputs, and for no other
+The program SHALL write an implementation of `Xaml` for every struct and enum with `#xaml.type` in its inputs, and for no other
 type. Every field of such a struct SHALL be a member, in the order of the fields. The implementation SHALL read and write the same
 documents as one by hand with the same members.
 
@@ -37,7 +37,7 @@ documents as one by hand with the same members.
 
 A type SHALL have its own name and the namespace of `#xaml.type`, which is a text or the name of a constant. A member SHALL have the
 name of its field without underscores, with the first letter and each letter after an underscore in upper case. The argument `name`
-SHALL replace either name.
+SHALL replace either name. Two types or cases SHALL NOT have the same name in one namespace.
 
 #### Scenario: Name of a field
 - **WHEN** fields are named `title`, `story_points` and `dueDate`
@@ -54,6 +54,10 @@ SHALL replace either name.
 #### Scenario: Two members with one name
 - **WHEN** a struct has the fields `due_date` and `dueDate`
 - **THEN** generating fails with the place of the second field and the name `DueDate`
+
+#### Scenario: Two elements with one name
+- **WHEN** the enums `Shape` and `Frame` are in one namespace, both have cases with values, and both have the case `Empty`
+- **THEN** generating fails with the place of the second `Empty`, and the message names `#xaml.case(name=...)`
 
 ### Requirement: Defaults
 
@@ -99,34 +103,85 @@ of its type, and `#xaml.member(is_name=true)` SHALL make a `String` the name of 
 - **WHEN** a field of the type `Array[String]` has a default
 - **THEN** generating fails with the place of the field, because a list that is not given is empty
 
-### Requirement: Enums
+### Requirement: Enums without values
 
-An enum without values in its cases and with `#xaml.type` SHALL be an enumeration of the names of all its cases.
-`#xaml.member(name=...)` on a case SHALL replace its name.
+An enum with `#xaml.type` in which no case has a value SHALL be an enumeration of the names of all its cases. `#xaml.case(name=...)` on a
+case SHALL replace its name.
 
 #### Scenario: Enumeration
-- **WHEN** the enum `Priority` has `#xaml.type(namespace="urn:tasks")`, the case `Low`, and the case `Highest` with `#xaml.member(name="VeryHigh")`
+- **WHEN** the enum `Priority` has `#xaml.type(namespace="urn:tasks")`, the case `Low`, and the case `Highest` with `#xaml.case(name="VeryHigh")`
 - **THEN** `Priority="VeryHigh"` gives `Highest`, and writing it gives the same text
 
-#### Scenario: Case with a value
-- **WHEN** an enum with `#xaml.type` has the case `Other(String)`
-- **THEN** generating fails with the place of the case, and the message names `#xaml.choice`
+#### Scenario: Two values with one name
+- **WHEN** the case `High` has `#xaml.case(name="Low")`, and the enum has the case `Low`
+- **THEN** generating fails with the place of the second one
 
-### Requirement: Choices
+### Requirement: Enums with values
 
-An enum with `#xaml.choice` SHALL be a choice between the types of its cases, each of which holds one value without a label.
+In an enum with `#xaml.type` in which a case has a value, each case SHALL be an element with the name of the case in the namespace of the
+enum, and the values of the case SHALL be its members. A value with a label SHALL have the name that a field with this label has. A case
+with one value without a label SHALL have the member `Item` as its content, and one with several the members `Item1`, `Item2` and so on.
 
-#### Scenario: Choice
-- **WHEN** the enum `Shape` has `#xaml.choice` and the cases `Circle(Circle)`, `Group(Group)` and `Label(String)`
-- **THEN** a list of shapes takes the elements `Circle` and `Group` and texts, and writing it gives the same elements
+#### Scenario: Values with labels
+- **WHEN** the enum `Shape` has the case `Rectangle(width~ : Double, height~ : Double)`
+- **THEN** `<Rectangle xmlns="urn:shapes" Width="2" Height="3"/>` gives `Rectangle(width=2, height=3)`, and writing it gives the same document
 
-#### Scenario: Case that holds nothing
-- **WHEN** an enum with `#xaml.choice` has the case `Empty`
+#### Scenario: One value without a label
+- **WHEN** `Shape` has the cases `Label(String)` and `Group(Array[Shape])`
+- **THEN** `<Group xmlns="urn:shapes"><Label>hi</Label></Group>` gives `Group([Label("hi")])`
+
+#### Scenario: Several values without labels
+- **WHEN** `Shape` has the case `Line(Double, Double)`
+- **THEN** `<Line xmlns="urn:shapes" Item1="1" Item2="2"/>` gives `Line(1, 2)`
+
+#### Scenario: Case without values
+- **WHEN** `Shape` has the case `Empty`, and a list has it twice
+- **THEN** the document has `<Empty/>` twice, without a name or a reference, and reading gives both
+
+#### Scenario: Enum in a member
+- **WHEN** a struct has the fields `shape : Shape` and `frame : Shape?`, and `shape` has the default `Empty`
+- **THEN** `<Board.Frame><Circle Radius="1"/></Board.Frame>` gives the case in `frame`, and `shape` is `Empty` when the document does not give it
+
+#### Scenario: Value that is left out
+- **WHEN** `<Rectangle xmlns="urn:shapes" Width="2"/>` is read as a `Shape`
+- **THEN** reading fails with an error that names `Height` and has the source range of the element
+
+### Requirement: Attributes of cases
+
+`#xaml.case(name=...)` SHALL replace the name of the element of a case. `#xaml.member(of=label, ...)` on a case SHALL give the value with this
+label the arguments that `#xaml.member` gives a field.
+
+#### Scenario: Content, name and default of a case
+- **WHEN** the case `Panel(id~ : String, gap~ : Int, children~ : Array[Shape])` has `#xaml.member(of=id, is_name=true)`, `#xaml.member(of=gap, default="4")` and `#xaml.member(of=children, content=true)`
+- **THEN** `<Panel xmlns="urn:shapes" Id="root"><Empty/></Panel>` gives `Panel(id="root", gap=4, children=[Empty])`
+
+#### Scenario: Name of an element
+- **WHEN** the case `Label(String)` has `#xaml.case(name="Text")`
+- **THEN** documents have the element `Text`
+
+#### Scenario: Label that is not there
+- **WHEN** a case has `#xaml.member(of=width, default="1")` and no value with the label `width`
+- **THEN** generating fails with the place of the attribute and the word `width`
+
+### Requirement: Inline cases
+
+A case with `#xaml.case(inline=true)` SHALL hold one value without a label, and SHALL be written as the element or text of this value.
+
+#### Scenario: Struct with an element of its own
+- **WHEN** `Shape` has the case `Picture(Image)` with `inline=true`, and `Image` is a described struct
+- **THEN** `<Image xmlns="urn:shapes" Source="logo.png"/>` gives `Picture` with the image, and writing it gives the same document
+
+#### Scenario: Text
+- **WHEN** the enum `Part` has the cases `Text(String)` with `inline=true` and `Bold(Array[Part])`
+- **THEN** a list of parts takes texts and elements `Bold`
+
+#### Scenario: Only inline cases
+- **WHEN** every case of an enum has `inline=true`, and `#xaml.type` has no namespace
+- **THEN** the code is generated, because no element needs a name
+
+#### Scenario: Several values
+- **WHEN** a case with two values has `inline=true`
 - **THEN** generating fails with the place of the case
-
-#### Scenario: Namespace of a choice
-- **WHEN** an enum has `#xaml.choice(namespace="urn:shapes")`
-- **THEN** generating fails with the place of the attribute, because a choice has no name in XAML
 
 ### Requirement: Code that compiles
 
@@ -136,6 +191,10 @@ imports `moonrockz/xaml` as `@xaml`. Other packages SHALL be able to use the imp
 #### Scenario: Names that the generated code could use itself
 - **WHEN** the fields of a struct are named `t`, `m`, `it`, `key`, `object` and `members`
 - **THEN** the generated code compiles, and the members have the values of their own fields
+
+#### Scenario: Cases with the names of other constructors
+- **WHEN** an enum has the cases `Some(Int)` and `None`
+- **THEN** the generated code compiles, and both cases are read and written
 
 #### Scenario: Type of another package
 - **WHEN** a package has a `pub(all)` struct with generated code, and another package calls `from_text` for it
@@ -168,8 +227,12 @@ places.
 - **THEN** the program names all three places
 
 #### Scenario: Missing namespace
-- **WHEN** a struct has `#xaml.type` without arguments
+- **WHEN** a struct, an enum without values, or an enum with a case that is not inline has `#xaml.type` without arguments
 - **THEN** generating fails with the place of the attribute and the word `namespace`
+
+#### Scenario: Attribute of a field on a case
+- **WHEN** a case has `#xaml.member(name="X")` without `of`, or a field has `#xaml.case(name="X")`
+- **THEN** generating fails with the place of the attribute
 
 ### Requirement: Types that have no description
 

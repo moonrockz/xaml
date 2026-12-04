@@ -6,7 +6,7 @@ See proposal.md for the reasons. The codecs (decisions F1 to F9 in the archived 
 can write them: one key and one implementation for each type, and no names of the types of the fields.
 
 Facts that shape the design. Each was tried with MoonBit 1.0.0-rc1 and the merged codecs, except where it names its source. The prototype
-has about 340 lines, and its code passed tests on all four targets:
+has about 450 lines, and its code passed tests on all four targets:
 
 - The compiler accepts attributes with a prefix, such as `#xaml.type(...)`, and does not look at them. Misspelled ones have no effect.
 - Arguments of attributes are texts, `true`, `false`, names, calls and lists. There are no numbers. The parser keeps an attribute outside
@@ -19,6 +19,9 @@ has about 340 lines, and its code passed tests on all four targets:
   `moonx`).
 - The file access of `moonbitlang/async` did not build for js and wasm-gc. The parser works on all four targets.
 - The program takes 0.2 s for a file with the types of the specification of codecs.
+- The values of an enum case have no attributes in the syntax of MoonBit. The case itself can have several.
+- The compiler warns about a `guard` that does not cover all cases, so getters of one case cannot be partial functions.
+- A constructor of the package hides one of the core library: with a case `Some` in the package, `Some(x)` can mean that one.
 
 ## Goals / Non-Goals
 
@@ -61,15 +64,15 @@ Alternatives:
 
 | Attribute | On | Arguments |
 | --- | --- | --- |
-| `#xaml.type` | A struct, or an enum without values | `namespace` (required), `name` |
-| `#xaml.choice` | An enum whose cases hold other types | None |
-| `#xaml.member` | A field, or a case of an enum with `#xaml.type` | Field: `name`, `default`, `content`, `is_name`. Case: `name` |
+| `#xaml.type` | A struct or an enum | `namespace`, and `name` if the type has a name in XAML |
+| `#xaml.case` | A case of an enum | `name`, `inline` |
+| `#xaml.member` | A field, or a case for one of its values | `name`, `default`, `content`, `is_name`, and on a case `of` with the label of the value |
 
 The arguments have the names that the functions of `XamlObjectType` use. `is_name` stands for `add_name`, because `name` is the name of
-the member. A struct needs one attribute, and a field only what is unusual.
+the member. A type needs one attribute, and a field or case only what is unusual. The namespace is required, except for an enum in which
+every case is inline.
 
-A choice has an attribute of its own because it has no name and no namespace in XAML. With `#xaml.type` for both, the namespace would be
-required or forbidden by what the cases hold.
+There is one attribute for structs and enums, because the declaration says which of them it is.
 
 Content is on the field, as `[Content]` of Avalonia, and not on the type with the name of the property, as `[ContentProperty]` of WPF and
 MAUI. On the field it needs no name that can be wrong.
@@ -126,6 +129,7 @@ pub impl @xaml.Xaml for Task with fn xaml_codec() {
 - The key has the name of the type as it is, so two types never share one.
 - The variables have the prefix `m_`, so no field hides `object` or `members`, or a constant that a default names. In the first
   prototype a field `t` did.
+- Constructors have the names of their types, such as `Option::Some` and `Shape::Circle`, so cases of the user hide none.
 - `pub impl` is for every type that is not `priv`. Without `pub`, other packages cannot call `from_text` for the type.
 - The struct is created with a record literal. A constructor function of the struct does not run, so a type with checks in it has to be
   described by hand. The README says so.
@@ -139,7 +143,7 @@ refuses what it does not know. It collects the problems of all inputs, sorts the
 `models.mbt:8:3: ...`, which terminals and editors make a link. An attribute has one place for all its arguments.
 
 It refuses what it can see in the declaration and what would be an error in generated code or at run time: generic types, tuple structs,
-lists in lists, two members with one name, two contents. It cannot see whether a type has an implementation of `Xaml`. The compiler
+lists in lists, two members with one name, two contents, two elements with one name in one namespace. It cannot see whether a type has an implementation of `Xaml`. The compiler
 reports that at the generated line with the member.
 
 It writes nothing after a problem, so the last good code stays for editors.
@@ -161,6 +165,57 @@ tries the first build, a changed struct and a mistake.
 The README of the module shows an annotated type and its code. Both are in files of the probes too, and `mise run generate -- --check`
 fails when the README has other text.
 
+### G10: A case of an enum is an element (Call)
+
+XAML has objects of different classes in one list. The cases of an enum are what MoonBit has for this, so a case is an element with the name
+of the case, and its values are its members. An enum in which no case has a value is an enumeration, because that is the XAML for it.
+
+| Case | Document |
+| --- | --- |
+| `Rectangle(width~ : Double, height~ : Double)` | `<Rectangle Width="2" Height="3"/>` |
+| `Label(String)` | `<Label>hi</Label>` |
+| `Group(Array[Shape])` | `<Group><Empty/></Group>` |
+| `Line(Double, Double)` | `<Line Item1="1" Item2="2"/>` |
+| `Empty` | `<Empty/>` |
+| `Picture(Image)` with `inline=true` | `<Image Source="logo.png"/>` |
+
+Values without labels need names. F# has the same question for its union cases. It calls the only one `Item` and several ones `Item1`,
+`Item2` and so on, so .NET programs know these names.
+
+Alternatives:
+
+- *Every case with one value is inline*, as `XamlChoice::add_case` has it. Then `Radius(Double)` and `Width(Double)` are both a
+  number and cannot be told apart, and the generator does not know whether the value has an element.
+- *An error for values without labels.* Enums such as `Line(Double, Double)` are usual in MoonBit, and the user may not own their labels.
+- *Text for a case without values in an attribute*, as in `Shape="Empty"`. The member takes any object, so its text is an `x:String`.
+
+### G11: Cases with members in the codecs (Call)
+
+`XamlCodec::choice` can only have cases that hold a value of another described type. A hidden struct for each case would do for the
+generator, but it would be a new object each time. One shape in two places would be written twice, and come back as two. So the enum value
+itself is the XAML object:
+
+```moonbit
+@xaml.XamlCodec::choice(cases => {
+  cases.add_object(circle_key, it => if it is Circle(radius~) { Some(radius) } else { None }, object => {
+    let radius = object.add_member("Radius", it => it)
+    members => Shape::Circle(radius=members.get(radius))
+  })
+  cases.add_constant(empty_key, Shape::Empty, it => it is Empty)
+})
+```
+
+- `add_object(key, unwrap, describe)` describes the values that `unwrap` gives for its case, or `None` for another case. Several values
+  are a tuple. The members read from them, and the key and the identity are those of the enum value. `describe` is the same function as for
+  `XamlKey::object`, which is the case in which `unwrap` gives the value itself.
+- `add_constant(key, value, is_case)` is for a case without values. Such values have no identity in MoonBit, so they are equal and
+  never references, as values of a type with a text.
+- Each case has a key of its own, in a top-level `let` as for other types.
+
+In the prototype both needed about 90 lines. The tests of the codecs passed without a change, and 5 000 nested cases were written and read on
+all four targets. The alternative is a function that says whether a value is of the case, and getters that take the whole enum. These are
+partial functions, and the compiler warns about them.
+
 ### Deliberate differences from System.Xaml
 
 | .NET | Here | Reason |
@@ -170,6 +225,7 @@ fails when the README has other text.
 | `[DefaultValue]` only says what is not written | `default` is also what a document without the member gives | The codecs have it so, because the value is created at once |
 | `[RuntimeNameProperty("Id")]` and `[ContentProperty("Tasks")]` are on the type | `is_name` and `content` are on the field | The documents are the same |
 | An enumeration has the numbers of its declaration | It has the positions of the cases | The codecs have it so |
+| Elements of one member have a common base class | They are the cases of one enum | MoonBit has no classes. The documents are the same |
 
 ## Risks / Trade-offs
 
@@ -183,9 +239,13 @@ fails when the README has other text.
   constant, and the second one an error of the compiler in the generated code.
 - [The parser is recursive, so a type that nests thousands of levels deep overflows the stack] → The input is the code of the user, which
   the compiler reads too. The rule of this repository about nesting is for documents.
+- [An enum without values gets a case with a value, and `Shape="Empty"` is an element from then on] → The README says that this changes the
+  documents, as a new required field of a struct does.
+- [Several enums in one namespace have a case `Empty` or `Other`] → This is an error with both names. `#xaml.case(name=...)` gives one of them
+  another name, and enums in different namespaces do not meet.
 - [There are two ways to describe a type] → The README of `moonrockz/xaml` keeps the trait first, because the generated code is made of it,
   and links to the generator.
 
 ## Migration Plan
 
-Only additions. `moonrockz/xaml-gen` joins the modules that a release publishes. It depends on no other one, so the order is free.
+Only additions, also in `moonrockz/xaml`. `moonrockz/xaml-gen` joins the modules that a release publishes. It depends on no other one, so the order is free.

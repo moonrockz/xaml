@@ -6,6 +6,9 @@ A struct with a codec is described twice: once by its declaration, and once by a
 three times. A field that is added to the struct has to be added there too. MoonBit has no derives for traits of a library. Its way is
 attributes that the compiler ignores, and a tool that reads them and writes code before the build.
 
+Enums are where descriptions by hand are longest, and where the codecs have a gap. A case can only hold one value of another described
+type. Cases such as `Rectangle(width~ : Double, height~ : Double)` and `Empty` need a struct each, only for XAML.
+
 ## What Changes
 
 - Add the module `moonrockz/xaml-gen`, a command-line program that reads MoonBit files and writes the `Xaml` implementations of the
@@ -27,7 +30,35 @@ attributes that the compiler ignores, and a tool that reads them and writes code
 
   From this it writes the key and the implementation that the README of `moonrockz/xaml` shows today. A field without attributes is a
   member too, and `story_points` is the member `StoryPoints`.
-- `#xaml.type` is for structs and for enums without values, and `#xaml.choice` for enums whose cases hold other types.
+- `#xaml.type` is for enums too. An enum without values is an enumeration, such as `Priority="High"`. In any other enum, each case is an
+  element with the values of the case as its members:
+
+  ```moonbit
+  #xaml.type(namespace="urn:shapes")
+  pub(all) enum Shape {
+    Circle(radius~ : Double)
+    Rectangle(width~ : Double, height~ : Double)
+    Label(String)
+    Group(Array[Shape])
+    #xaml.case(inline=true)
+    Picture(Image)
+    Empty
+  }
+  ```
+
+  ```xml
+  <Group xmlns="urn:shapes">
+    <Circle Radius="1.5"/>
+    <Rectangle Width="2" Height="3"/>
+    <Label>hi</Label>
+    <Image Source="logo.png"/>
+    <Empty/>
+  </Group>
+  ```
+
+  A case with `inline=true` is the element of the value that it holds, such as a struct with a codec of its own.
+- Add to `moonrockz/xaml` what these cases need: `XamlChoice::add_object` for a case that is an element with members, and
+  `XamlChoice::add_constant` for a case without values. They work in descriptions by hand too. Nothing that exists changes.
 - A build rule runs it, so `moon check`, `moon build` and `moon test` write the code again after a change. `moonx` runs the program, so
   nobody has to install it:
 
@@ -45,7 +76,8 @@ attributes that the compiler ignores, and a tool that reads them and writes code
   Implementations written by hand work as members of generated ones, and the other way round.
 - Checks of a whole value, fields that are not in the document, and anything else that the attributes do not cover. Such a type is
   described by hand.
-- Generic types, tuple structs, lists of lists, and enum cases with several values. The codecs cannot describe most of them either.
+- Generic types, tuple structs and lists of lists. The codecs cannot describe most of them either.
+- Enums that other packages can extend (`extenum`), and error types.
 - Registrations with `XamlTypeDefinition`, and dependency objects with their properties and events.
 - Reading `moon.pkg` or writing the build rule into it. The README shows the two lines.
 - Code from XAML files, such as `InitializeComponent` of WPF.
@@ -58,7 +90,7 @@ attributes that the compiler ignores, and a tool that reads them and writes code
 
 ### Modified Capabilities
 
-None.
+- `xaml-codecs`: cases of a choice that are elements of their own, with members or without values.
 
 ## Impact
 
@@ -66,7 +98,8 @@ None.
   no API for other modules.
 - New module `moonrockz/xaml-gen-probes`, which is never published. It has annotated types with their generated code, and tests that
   read and write them.
-- `moonrockz/xaml` and `moonrockz/dependency-object` do not change. A program that uses generated code depends on `moonrockz/xaml` only.
+- Published module `moonrockz/xaml`, package `moonrockz/xaml`: two new functions of `XamlChoice`. `moonrockz/dependency-object` does not
+  change. A program that uses generated code depends on `moonrockz/xaml` only.
 - New dependencies of `moonrockz/xaml-gen`: `moonbitlang/parser` and `moonbitlang/lexer` for MoonBit source, and `moonbitlang/async`
   for files. All three are from the MoonBit team.
 - The lists of modules in `moon.work`, `scripts/publish.mbtx`, `scripts/release.mbtx`, `site/site.json` and the READMEs, and a new task
