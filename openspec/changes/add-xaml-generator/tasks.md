@@ -12,7 +12,7 @@ The epic and one task for each group are created in Beads when the implementatio
 
 ## 2. Structs
 
-- [ ] 2.1 Add the module `moonrockz/xaml-gen` to `moon.work`, with the package `internal/generator`, which reads sources with `moonbitlang/parser` and collects problems with their places (design G1, G2, G7); verify with the scenarios "Syntax error" and "Type without attributes" on all four targets
+- [ ] 2.1 Add the module `moonrockz/xaml-codegen` to `moon.work`, with the package `internal/generator`, which reads sources with `moonbitlang/parser` and collects problems with their places (design G1, G2, G7); verify with the scenarios "Syntax error" and "Type without attributes" on all four targets
 - [ ] 2.2 Generate the key and the implementation of a struct with `#xaml.type` and `#xaml.member(name=...)` (design G3, G4, G6); verify with snapshots of the code and the scenario "Two members with one name"
 - [ ] 2.3 Add lists, maps, `content` and `is_name`; verify with snapshots and the failing scenarios of "Lists, maps, content and names"
 - [ ] 2.4 Add defaults (design G5); verify with the failing scenarios of "Defaults", a test of each number type with its smallest, its largest and a too large value, and a test of texts with quotes, escapes and braces
@@ -23,7 +23,7 @@ The epic and one task for each group are created in Beads when the implementatio
 
 - [ ] 3.1 Add the root package with the command line, `--check`, `--help` and `--version`, for wasm and native, and its version to `version_files` in `scripts/versions.mbtx`; verify with the scenarios of "The command", "Checking without writing" and "File that is not there" in a feature file that `mise run test:scripts` runs
 - [ ] 3.2 Add `mise run generate` with `scripts/generate.mbtx`, which builds the program and runs it for the probes, and run it with `--check` in `mise run lint` (design G9); verify that `mise run lint` fails after a field is added to a probe
-- [ ] 3.3 Add the module `moonrockz/xaml-gen-probes` with the structs of the specification of codecs and their generated code; verify with the scenarios of "Implementations from attributes", "Names in XAML" and "Code that compiles", the other scenarios of "Defaults" and "Lists, maps, content and names", and a package that uses types of another one
+- [ ] 3.3 Add the module `moonrockz/xaml-codegen-probes` with the structs of the specification of codecs and their generated code; verify with the scenarios of "Implementations from attributes", "Names in XAML" and "Code that compiles", the other scenarios of "Defaults" and "Lists, maps, content and names", and a package that uses types of another one
 - [ ] 3.4 Test the program as the command of a `dev_build` rule in a temporary workspace; verify with the scenarios of "Build rules" in `mise run test:scripts`
 
 ## 4. Enums
@@ -35,7 +35,7 @@ The epic and one task for each group are created in Beads when the implementatio
 
 ## 5. Documentation and release
 
-- [ ] 5.1 Write the README of `moonrockz/xaml-gen` with the rule, the attributes, an annotated type with its code, what is described by hand, and how to use the program from a checkout until the first release; verify with `mise run generate -- --check`, which compares the example with the probes
+- [ ] 5.1 Write the README of `moonrockz/xaml-codegen` with the rule, the attributes, an annotated type with its code, what is described by hand, and how to use the program from a checkout until the first release; verify with `mise run generate -- --check`, which compares the example with the probes
 - [ ] 5.2 Link to it from the READMEs of `moonrockz/xaml` and its root package, the root `README.md`, `docs/README.md` and the home page, and add the module to `site/site.json` and the terms to `CONTEXT.md`; verify with `mise run build:site` and screenshots of the changed pages in both themes
 - [ ] 5.3 Add the module to `scripts/publish.mbtx`, `public_modules` in `scripts/release.mbtx`, `AGENTS.md` and the release skill; verify with `moon package --list` in the module and `mise run validate`
 - [ ] 5.4 Run `mise run check`, `mise run test:scripts` and `mise run build:site` on the last commit

@@ -11,7 +11,7 @@ type. Cases such as `Rectangle(width~ : Double, height~ : Double)` and `Empty` n
 
 ## What Changes
 
-- Add the module `moonrockz/xaml-gen`, a command-line program that reads MoonBit files and writes the `Xaml` implementations of the
+- Add the module `moonrockz/xaml-codegen`, a command-line program that reads MoonBit files and writes the `Xaml` implementations of the
   types with `#xaml` attributes.
 
   ```moonbit
@@ -63,7 +63,7 @@ type. Cases such as `Rectangle(width~ : Double, height~ : Double)` and `Empty` n
   nobody has to install it:
 
   ```moonbit
-  rule(name: "xaml", command: "moonx moonrockz/xaml-gen@<version> $input -o $output")
+  rule(name: "xaml", command: "moonx moonrockz/xaml-codegen@<version> $input -o $output")
   dev_build(rule: "xaml", input: "models.mbt", output: "models.g.mbt")
   ```
 
@@ -94,13 +94,13 @@ type. Cases such as `Rectangle(width~ : Double, height~ : Double)` and `Empty` n
 
 ## Impact
 
-- New published module `moonrockz/xaml-gen`. Its root package is the program, and the package `internal/generator` has the rest. It has
+- New published module `moonrockz/xaml-codegen`. Its root package is the program, and the package `internal/generator` has the rest. It has
   no API for other modules.
-- New module `moonrockz/xaml-gen-probes`, which is never published. It has annotated types with their generated code, and tests that
+- New module `moonrockz/xaml-codegen-probes`, which is never published. It has annotated types with their generated code, and tests that
   read and write them.
 - Published module `moonrockz/xaml`, package `moonrockz/xaml`: two new functions of `XamlChoice`. `moonrockz/dependency-object` does not
   change. A program that uses generated code depends on `moonrockz/xaml` only.
-- New dependencies of `moonrockz/xaml-gen`: `moonbitlang/parser` and `moonbitlang/lexer` for MoonBit source, and `moonbitlang/async`
+- New dependencies of `moonrockz/xaml-codegen`: `moonbitlang/parser` and `moonbitlang/lexer` for MoonBit source, and `moonbitlang/async`
   for files. All three are from the MoonBit team.
 - The lists of modules in `moon.work`, `scripts/publish.mbtx`, `scripts/release.mbtx`, `site/site.json` and the READMEs, and a new task
   `mise run generate`.
