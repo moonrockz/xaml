@@ -1,4 +1,6 @@
-# moonrockz/dependency-object
+# Dependency objects
+
+The package `moonrockz/dependency-object`.
 
 Dependency objects and dependency properties with the behavior of WPF. `@dependency` in the examples is this package:
 write `"moonrockz/dependency-object" @dependency` in your `moon.pkg`, because the name has a hyphen.

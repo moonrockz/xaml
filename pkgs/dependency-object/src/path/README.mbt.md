@@ -1,4 +1,6 @@
-# moonrockz/dependency-object/path
+# Property paths
+
+The package `moonrockz/dependency-object/path`.
 
 Property paths with the syntax and the behavior of WPF's `PropertyPath`, such as `Customer.Orders[0].Total`. A path names a value that
 you reach from an object through its properties. You can read and set it, and hear of its changes.

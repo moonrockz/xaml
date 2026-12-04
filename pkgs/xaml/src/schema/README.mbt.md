@@ -1,4 +1,6 @@
-# moonrockz/xaml/schema
+# XAML schema
+
+The package `moonrockz/xaml/schema`.
 
 The registered types, members, directives and namespaces that give a XAML document its meaning. The
 [README of the module](../../README.mbt.md#the-model) describes them, and [that of the root package](../README.mbt.md) has an

@@ -1,4 +1,6 @@
-# moonrockz/xaml/reader
+# XAML readers
+
+The package `moonrockz/xaml/reader`.
 
 Two readers of XAML node streams, which implement the `XamlReader` trait of `moonrockz/xaml/nodes` and resolve
 names with a `SchemaContext` from `moonrockz/xaml/schema`:

@@ -1,4 +1,6 @@
-# moonrockz/xaml
+# Parse and save objects
+
+The package `moonrockz/xaml`.
 
 XAML as a serialization format: `parse` creates your objects from a XAML document, and `save` writes them as one.
 
@@ -133,7 +135,7 @@ element, so `save` writes a reference to it. An object that is in several places
 | `load(reader, context, settings?)` | Does the same for the nodes of any reader |
 | `save(value, context, settings?)` | Writes an object and everything that it reaches as an indented document with LF line breaks |
 
-`parse` and `load` take [`LoadSettings`](writer/README.mbt.md#settings-1). `save` takes `SaveSettings`:
+`parse` and `load` take [`LoadSettings`](writer/README.mbt.md#load-settings). `save` takes `SaveSettings`:
 
 | Argument of `SaveSettings::new` | Meaning |
 | --- | --- |
