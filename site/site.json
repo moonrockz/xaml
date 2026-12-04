@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "title": "XAML for MoonBit",
+  "description": "Load and save objects as XAML in MoonBit, with dependency properties, routed events and property paths.",
+  "base_path": "/xaml/",
+  "site_url": "https://moonrockz.github.io/xaml/",
+  "repo_url": "https://github.com/moonrockz/xaml",
+  "repo_ref": "main",
+  "packages": ["xaml", "dependency-object"],
+  "chapters": {
+    "xaml": ["src", "src/schema", "src/writer", "src/reader"],
+    "dependency-object": ["src", "src/events", "src/path"]
+  },
+  "nav": [{ "group": "Packages", "items": ["packages/"] }],
+  "api": ["pkgs/xaml", "pkgs/dependency-object"],
+  "api_generate": true,
+  "source_roots": ["docs", "site/pages", "site/articles", "pkgs"],
+  "exclude": ["docs/assets", "_build", "_site", ".mooncakes", "node_modules", ".dev", "dist"],
+  "header_logo": "assets/brand/logo-64.png",
+  "favicon": "assets/brand/favicon.ico",
+  "static": [{ "from": "site/assets", "to": "assets" }]
+}

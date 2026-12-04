@@ -55,6 +55,7 @@ windows-arm64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b9
 _.path = ["./node_modules/.bin"]
 
 # Every task is a MoonBit script: `moonx scripts/<name>.mbtx`. Pass arguments after `--`.
+# scripts/site.mbtx runs with `moon run`, because it needs the native target.
 
 [tasks.build]
 description = "Build all workspace members (args: targets, --release; default: wasm wasm-gc js native)"
@@ -115,6 +116,14 @@ run = "moonx scripts/test-scripts.mbtx"
 [tasks.check]
 description = "Run lint, validation, tests and builds"
 run = "moonx scripts/check.mbtx"
+
+[tasks."build:site"]
+description = "Build the website in _site/ and check its links (see site/site.json)"
+run = ["npm ci --prefix site --no-audit --no-fund", "moon run --target native scripts/site.mbtx build"]
+
+[tasks."dev:site"]
+description = "Build the website and serve it at http://127.0.0.1:4173/xaml/"
+run = ["npm ci --prefix site --no-audit --no-fund", "moon run --target native scripts/site.mbtx serve"]
 
 [tasks.clean]
 description = "Remove build artifacts"

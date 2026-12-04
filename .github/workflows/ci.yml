@@ -87,12 +87,24 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - run: mise run test:scripts
 
+  site:
+    name: Build site
+    runs-on: ubuntu-latest
+    needs: [lint]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: mise run build:site
+
   ci-ok:
     name: ci-ok
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
-    needs: [lint, build, test, windows, test-scripts]
+    needs: [lint, build, test, windows, test-scripts, site]
     steps:
       - name: Require every job to succeed
         env:

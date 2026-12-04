@@ -58,6 +58,15 @@ Implement capabilities with acceptance examples. Never add a successful stub rea
   Document value precedence and change notification order, and test them.
 - Use property tests and deep-input stress cases on wasm, wasm-gc, js and native.
 
+## Website
+
+`mise run build:site` builds <https://moonrockz.github.io/xaml/> with Telescope from `docs/`, the READMEs of the packages, the
+API documentation and `site/pages/index.html`. `.github/workflows/site.yml` deploys it from main.
+
+- `site/site.json` lists the packages and their order. Add a new package with a README there.
+- Link from one page to another with relative paths between the Markdown files. The build fails on a broken link or anchor.
+- The logo and its sizes are described in `docs/assets/brand/README.md`.
+
 ## Working documents
 
 `.dev/` is ignored local space for working specs, plans, scripts and output. Never stage it.

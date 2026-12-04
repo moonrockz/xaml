@@ -1,0 +1,82 @@
+----
+import {
+  "moonrockz/telescope@0.6.0/host",
+  "moonrockz/telescope@0.6.0/model",
+  "moonbitlang/async@0.22.5",
+  "moonbitlang/async@0.22.5/process",
+  "moonbitlang/async@0.22.5/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Build the website with Telescope, and serve it.
+///
+/// - `build` writes the site of `site/site.json` to `_site/`, colours its code with `site/finish.mjs` and checks its links.
+///   The pages are `site/pages/index.html`, `docs/`, the READMEs of the packages and the API of the modules from `moon doc`.
+/// - `serve` builds and then serves the site at http://127.0.0.1:4173/xaml/ until Ctrl+C. Start it again after a change.
+///
+/// Telescope 0.6 is the last one for MoonBit 0.10. Its host needs the native target, so `moonx` cannot run this script.
+///
+/// Usage: `mise run build:site` or `mise run dev:site`, which install Shiki first, or `moon run --target native scripts/site.mbtx build|serve`.
+
+///|
+let config_path : String = "site/site.json"
+
+///|
+let site_dir : String = "_site"
+
+///|
+let port : Int32 = 4173
+
+///|
+async fn build() -> @model.SiteConfig {
+  let config = @host.configuration(config_path)
+  // An API item without documentation is no problem of the site.
+  let warnings = @host.build(".", config_path, site_dir).filter(warning => {
+    !warning.message.contains("has no doc prose")
+  })
+  guard warnings.is_empty() else { raise @model.Invalid(warnings) }
+  let code = @process.run(
+    "node",
+    ["site/finish.mjs", site_dir],
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+  guard code == 0 else { fail("site/finish.mjs failed with exit code \{code}") }
+  let problems = @host.check(site_dir, config.base_path)
+  guard problems.is_empty() else { raise @model.Invalid(problems) }
+  println("✅ Built \{site_dir}")
+  config
+}
+
+///|
+async fn main {
+  try {
+    match @env.args()[1:] {
+      ["build"] => ignore(build())
+      ["serve"] => {
+        let config = build()
+        println("🔭 http://127.0.0.1:\{port}\{config.base_path}")
+        @host.serve(site_dir, config.base_path, port)
+      }
+      _ => {
+        eprintln(
+          "Usage: moon run --target native scripts/site.mbtx build|serve",
+        )
+        @env.exit(2)
+      }
+    }
+  } catch {
+    @model.Invalid(problems) => {
+      eprintln(
+        "❌ The site has problems.\n\{@host.diagnostics(problems, "text")}",
+      )
+      @env.exit(1)
+    }
+    error => {
+      eprintln("❌ \{error}")
+      @env.exit(1)
+    }
+  }
+}

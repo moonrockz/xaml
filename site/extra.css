@@ -1,0 +1,10 @@
+
+/* From site/extra.css of moonrockz/xaml. Telescope 0.6 indents only two levels of the sidebar. */
+.docs-sidebar .depth-3 {
+  padding-left: 36px;
+}
+
+/* There are no articles yet. Remove this rule with the first one in site/articles. */
+.site-links a[href="/xaml/articles/"] {
+  display: none;
+}

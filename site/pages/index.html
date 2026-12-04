@@ -1,0 +1,99 @@
+<link rel="stylesheet" href="/assets/landing.css">
+<div class="xaml-home">
+  <section class="xaml-hero" aria-labelledby="landing-title">
+    <div>
+      <p class="xaml-eyebrow">Moonrockz · MoonBit</p>
+      <h1 id="landing-title">XAML for MoonBit.<br><em>Documents become objects.</em></h1>
+      <p class="xaml-lead">Create your own objects from XAML documents and save them again, with the behaviour of System.Xaml and WPF.</p>
+      <div class="xaml-actions">
+        <a class="xaml-button xaml-primary" href="/docs/">Read the docs</a>
+        <a class="xaml-button" href="/docs/packages/xaml/src/">See the example</a>
+      </div>
+      <ul class="xaml-facts" aria-label="Project facts">
+        <li>wasm · wasm-gc · js · native</li>
+        <li>Apache-2.0</li>
+        <li>In development, not published yet</li>
+      </ul>
+    </div>
+    <img src="/assets/brand/mascot.png" width="512" height="512" fetchpriority="high" decoding="async"
+      alt="The pink Moonrockz bunny building a tree of boxes between two teal angle brackets">
+  </section>
+
+  <section class="xaml-section" aria-labelledby="example-title">
+    <h2 id="example-title">One document, three objects</h2>
+    <p class="xaml-section-lead">Register a <code>Task</code> type once. <code>parse</code> then calls your constructors and setters, and <code>save</code> calls your getters. A reference in the document is the same object in memory.</p>
+    <div class="xaml-example">
+      <div>
+        <pre><code class="language-xml">&lt;Task xmlns="urn:tasks"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Title="Release"&gt;
+  &lt;Task Id="docs" Title="Write the docs" /&gt;
+  &lt;Task Title="Publish" After="{x:Reference docs}" /&gt;
+&lt;/Task&gt;</code></pre>
+        <pre><code class="language-mbt">let { root, .. } = @xaml.parse(text, context)
+let saved = @xaml.save(root, context)</code></pre>
+      </div>
+      <svg viewBox="0 0 460 290" role="img" aria-labelledby="tree-title">
+        <title id="tree-title">The task Release contains the tasks Write the docs and Publish. The After member of Publish is the task Write the docs.</title>
+        <g class="xaml-edge">
+          <path d="M230 82 V122 M105 160 V122 H355 V160" />
+          <path class="xaml-reference" d="M355 232 V264 H105 V240" />
+          <path class="xaml-reference xaml-arrow" d="M98 246 L105 234 L112 246" />
+        </g>
+        <g class="xaml-object">
+          <rect x="135" y="10" width="190" height="72" rx="10" />
+          <rect x="10" y="160" width="190" height="72" rx="10" />
+          <rect x="260" y="160" width="190" height="72" rx="10" />
+        </g>
+        <g class="xaml-type">
+          <text x="153" y="38">Task</text>
+          <text x="28" y="188">Task docs</text>
+          <text x="278" y="188">Task</text>
+          <text class="xaml-reference-label" x="230" y="284" text-anchor="middle">After</text>
+        </g>
+        <g class="xaml-value">
+          <text x="153" y="64">Release</text>
+          <text x="28" y="214">Write the docs</text>
+          <text x="278" y="214">Publish</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <section class="xaml-section" aria-labelledby="parts-title">
+    <h2 id="parts-title">Use the whole, or one part</h2>
+    <p class="xaml-section-lead">The readers and writers work alone on a stream of XAML nodes. Dependency objects need no XAML.</p>
+    <div class="xaml-cards">
+      <a class="xaml-card" href="/docs/packages/xaml/src/">
+        <h3>Parse and save objects</h3>
+        <p>XAML as a serialization format, with shared objects, circles, names and references.</p>
+        <code>moonrockz/xaml</code>
+      </a>
+      <a class="xaml-card" href="/docs/packages/xaml/src/reader/">
+        <h3>XAML readers</h3>
+        <p>Read text or objects as nodes. Malformed text gives errors with a line and column. Includes markup compatibility.</p>
+        <code>moonrockz/xaml/reader</code>
+      </a>
+      <a class="xaml-card" href="/docs/packages/xaml/src/writer/">
+        <h3>XAML writers</h3>
+        <p>Write nodes as text or create objects from them, with your own markup extensions and type converters.</p>
+        <code>moonrockz/xaml/writer</code>
+      </a>
+      <a class="xaml-card" href="/docs/packages/dependency-object/src/">
+        <h3>Dependency objects</h3>
+        <p>Properties with default values, coercion, change handlers and values inherited through a logical tree.</p>
+        <code>moonrockz/dependency-object</code>
+      </a>
+      <a class="xaml-card" href="/docs/packages/dependency-object/src/events/">
+        <h3>Routed events</h3>
+        <p>Events that tunnel down or bubble up the tree, with handlers for single elements and for whole types.</p>
+        <code>moonrockz/dependency-object/events</code>
+      </a>
+      <a class="xaml-card" href="/docs/packages/dependency-object/src/path/">
+        <h3>Property paths</h3>
+        <p>Read, set and observe a value such as <code>Child.Width</code>, also when an object on the way changes.</p>
+        <code>moonrockz/dependency-object/path</code>
+      </a>
+    </div>
+  </section>
+</div>
