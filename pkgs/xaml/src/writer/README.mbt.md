@@ -1,4 +1,6 @@
-# moonrockz/xaml/writer
+# XAML writers
+
+The package `moonrockz/xaml/writer`.
 
 Two writers of XAML node streams, which implement the `XamlWriter` trait of `moonrockz/xaml/nodes` and resolve
 names with a `SchemaContext` from `moonrockz/xaml/schema`:
@@ -516,7 +518,7 @@ test "an extension that waits for names" {
 - The places where a token works are those of a reference that waits. At the root it waits for the end of the document.
 - A context can be kept and used after the load, but the names are gone then.
 
-### Settings
+### Load settings
 
 `XamlObjectWriter::new` takes the schema context and `LoadSettings`:
 

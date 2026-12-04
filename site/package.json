@@ -1,0 +1,8 @@
+{
+  "name": "@moonrockz/xaml-site",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "shiki": "4.5.0"
+  }
+}

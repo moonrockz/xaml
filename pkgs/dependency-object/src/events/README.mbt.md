@@ -1,4 +1,6 @@
-# moonrockz/dependency-object/events
+# Routed events
+
+The package `moonrockz/dependency-object/events`.
 
 Routed events with the behavior of WPF, for the [elements](../README.mbt.md#the-logical-tree) of `moonrockz/dependency-object`.
 `@events` in the examples is this package, and `@dependency` is `moonrockz/dependency-object`.
