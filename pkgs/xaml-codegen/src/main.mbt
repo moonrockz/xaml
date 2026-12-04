@@ -13,6 +13,19 @@ async fn read_text(path : String) -> Result[String, String] noraise {
 }
 
 ///|
+/// The input that is the same file as `output`, which can have another path.
+async fn input_at(inputs : Array[String], output : String) -> String? noraise {
+  let real_path = path => Some(@fs.realpath(path)) catch { _ => None }
+  guard real_path(output) is Some(file) else { return None }
+  for input in inputs {
+    if real_path(input) == Some(file) {
+      return Some(input)
+    }
+  }
+  None
+}
+
+///|
 /// Write the code for `inputs` to `output`, or compare them with `check`. The result is what is wrong, one line for each problem.
 async fn generate(
   inputs : Array[String],
@@ -36,6 +49,8 @@ async fn generate(
         Ok(_) => ["\{output}: the code is not up to date with its inputs"]
         Err(problem) => [problem]
       }
+    Ok(_) if input_at(inputs, output) is Some(input) =>
+      ["\{output}: the output is the input \{input}"]
     Ok(code) =>
       try {
         @fs.write_file(output, code, create_mode=CreateOrTruncate)

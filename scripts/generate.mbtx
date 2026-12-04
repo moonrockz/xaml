@@ -312,6 +312,28 @@ async test "checking without writing" {
 }
 
 ///|
+async test "an output that is an input" {
+  with_place(place => {
+    place.write("models.mbt", task)
+    let name = place.directory.split("/").last().unwrap()
+    let outputs = [
+      "./models.mbt",
+      "../\{name}/models.mbt",
+      "\{place.directory}/models.mbt",
+    ]
+    // Windows has one file for both names.
+    if place.exists("MODELS.mbt") {
+      outputs.push("MODELS.mbt")
+    }
+    for output in outputs {
+      let result = place.generate(["models.mbt", "-o", output])
+      assert_eq(place.read("models.mbt"), task)
+      assert_eq(result, (1, "\{output}: the output is the input models.mbt\n"))
+    }
+  })
+}
+
+///|
 async test "problems" {
   with_place(place => {
     // Several mistakes, and a file that is not there
