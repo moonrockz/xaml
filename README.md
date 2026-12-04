@@ -1,6 +1,10 @@
+<p align="center">
+  <img src="docs/assets/xaml-badge.png" width="240" alt="The Moonrockz bunny with a tree of objects between two angle brackets">
+</p>
+
 # moonrockz/xaml
 
-XAML for MoonBit.
+XAML for MoonBit. The [website](https://moonrockz.github.io/xaml/) has the documentation and the API.
 
 This repository brings XAML to the MoonBit ecosystem:
 
@@ -58,6 +62,8 @@ mise run hooks:install
 | `mise run build` | Build all targets (args: targets, `--release`) |
 | `mise run check` | Run lint, validate, test and build, as CI does |
 | `mise run test:scripts` | Test the task scripts in `scripts/` |
+| `mise run build:site` | Build the website in `_site/` and check its links |
+| `mise run dev:site` | Build the website and serve it at <http://127.0.0.1:4173/xaml/> |
 | `mise run openspec:validate` | Validate OpenSpec specs and changes in strict mode |
 | `mise run openspec:sync` | Regenerate the OpenSpec agent skills after a CLI upgrade |
 
