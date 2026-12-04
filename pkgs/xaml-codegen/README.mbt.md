@@ -3,8 +3,6 @@
 A command-line program that writes the XAML codecs of your MoonBit types. You describe a type with attributes in its declaration, and a
 build rule runs the program when the file changes.
 
-**Status:** in development and unpublished. The specification is `xaml-codec-generator` in `openspec/` of the repository.
-
 [`moonrockz/xaml`](../xaml/README.mbt.md) reads and writes a value when its type has an implementation of the trait `Xaml`. You can
 [write it by hand](../xaml/src/README.mbt.md), but then each field stands there three times, beside its declaration. With this program
 the declaration is enough:
@@ -57,25 +55,6 @@ it, so there is nothing to install. From then on `moon check`, `moon build` and 
 - **Commit the generated file.** Moon does not run the rules of packages that others depend on.
 - Several inputs give one output. Constants that the attributes name can be in any of them, or in another file.
 - Import `moonrockz/xaml` without an alias, because the code uses the name `@xaml`.
-
-### Until the first release
-
-There is no version for `moonx` yet. In a checkout of the [repository](https://github.com/moonrockz/xaml), build the program:
-
-```sh
-moon build --target wasm --release pkgs/xaml-codegen/src
-```
-
-Then let the rule run the file with `moonrun`, which is in the toolchain too. The path starts at the directory of the package:
-
-```moonbit
-rule(
-  name: "xaml",
-  command: "moonrun <checkout>/_build/wasm/release/build/moonrockz/xaml-codegen/xaml-codegen.wasm $input -o $output",
-)
-```
-
-Your own `moon.work` has `<checkout>/pkgs/xaml` and `<checkout>/pkgs/dependency-object` as members, beside your module.
 
 ## The code
 

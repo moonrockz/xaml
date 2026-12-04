@@ -1,7 +1,7 @@
 ///|
 /// The version of this module.
 pub fn version() -> String {
-  "0.0.0"
+  "0.1.0"
 }
 
 ///|

@@ -4,7 +4,9 @@ XAML for MoonBit. You can use it as a serialization format: `from_text` creates 
 `to_text` writes one. [The example](src/README.mbt.md) describes a struct, reads a document, changes a value and writes it
 again. [`moonrockz/xaml-codegen`](../xaml-codegen/README.mbt.md) writes such descriptions from attributes. Below these functions are readers and writers of XAML node streams, which you can also use alone.
 
-**Status:** in development and unpublished. The trait `Xaml` describes structs and enums for `from_text` and `to_text`. With
+Add it with `moon add moonrockz/xaml`. While the version is 0.x, a minor release can have breaking changes.
+
+The trait `Xaml` describes structs and enums for `from_text` and `to_text`. With
 [types registered by hand](src/schema/README.mbt.md#types-registered-by-hand), `parse`, `load` and `save` work, with shared objects and circles, names and
 references, constructor arguments, markup extensions, type converters, attached members and
 [markup compatibility](src/reader/README.mbt.md#markup-compatibility) (`mc:Ignorable`). Your own

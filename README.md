@@ -22,7 +22,7 @@ MoonBit has no runtime reflection, so you describe your types in code. See [CONT
 
 ## Status
 
-In development. You can use XAML as a serialization format: `from_text` creates a value of your type from a XAML document, and
+Version 0.x: a minor release can have breaking changes, which the [changelog](CHANGELOG.md) lists. You can use XAML as a serialization format: `from_text` creates a value of your type from a XAML document, and
 `to_text` writes one. [The example](pkgs/xaml/src/README.mbt.md) describes a struct for both in a few lines, and
 [`xaml-codegen`](pkgs/xaml-codegen/README.mbt.md) writes these lines from attributes in the declaration. The XAML
 readers and writers below them are usable alone. [Markup compatibility](pkgs/xaml/src/reader/README.mbt.md#markup-compatibility)
@@ -37,11 +37,11 @@ notification, a logical tree in which values are inherited,
 [property paths](pkgs/dependency-object/src/path/README.mbt.md), which read, set and observe them. XAML
 documents can [create them, set their properties and add handlers](pkgs/xaml/src/schema/README.mbt.md).
 
-| Module | Path | Status |
+| Module | Path | Use it with |
 | --- | --- | --- |
-| `moonrockz/dependency-object` | [`pkgs/dependency-object`](pkgs/dependency-object/README.mbt.md) | In development, unpublished (0.0.0) |
-| `moonrockz/xaml` | [`pkgs/xaml`](pkgs/xaml/README.mbt.md) | In development, unpublished (0.0.0) |
-| `moonrockz/xaml-codegen` | [`pkgs/xaml-codegen`](pkgs/xaml-codegen/README.mbt.md) | In development, unpublished (0.0.0) |
+| [`moonrockz/xaml`](https://mooncakes.io/docs/moonrockz/xaml) | [`pkgs/xaml`](pkgs/xaml/README.mbt.md) | `moon add moonrockz/xaml` |
+| [`moonrockz/xaml-codegen`](https://mooncakes.io/docs/moonrockz/xaml-codegen) | [`pkgs/xaml-codegen`](pkgs/xaml-codegen/README.mbt.md) | [A build rule](pkgs/xaml-codegen/README.mbt.md#set-it-up) |
+| [`moonrockz/dependency-object`](https://mooncakes.io/docs/moonrockz/dependency-object) | [`pkgs/dependency-object`](pkgs/dependency-object/README.mbt.md) | `moon add moonrockz/dependency-object` |
 
 The libraries target wasm, wasm-gc, js and native. `xaml-codegen` is a program for the build.
 
