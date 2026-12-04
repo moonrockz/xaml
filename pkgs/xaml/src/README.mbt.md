@@ -72,6 +72,9 @@ A description has three parts:
 2. `add_member` and the functions like it name the members, each with the function that reads it from a value.
 3. The last function creates a value from all members. It runs when the document has given them, so a struct needs no `mut` fields.
 
+The program [`moonrockz/xaml-codegen`](../../xaml-codegen/README.mbt.md) can write the key and the implementation from attributes in the
+declaration of the type. This page shows what it writes, and what you need for a type that the attributes cannot describe.
+
 ## Members
 
 | Function | Member |

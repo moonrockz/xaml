@@ -70,6 +70,16 @@ impl @xaml.Xaml for Task with fn xaml_codec() {
     m =&gt; { id: m.get(id), title: m.get(title), after: m.get(after), tasks: m.get(tasks) }
   })
 }</code></pre>
+    <p class="xaml-section-lead">Or let a build rule write it. <a href="/docs/packages/xaml-codegen/">The generator</a> reads attributes in the declaration of a struct or an enum.</p>
+    <pre><code class="language-mbt">#xaml.type(namespace="urn:tasks")
+pub(all) struct Task {
+  #xaml.member(is_name=true)
+  id : String
+  title : String
+  after : Task?
+  #xaml.member(content=true)
+  tasks : Array[Task]
+}</code></pre>
   </section>
 
   <section class="xaml-section" aria-labelledby="parts-title">
@@ -80,6 +90,11 @@ impl @xaml.Xaml for Task with fn xaml_codec() {
         <h3>Read and write values</h3>
         <p>XAML as a serialization format for structs and enums, with shared objects, names and references.</p>
         <code>moonrockz/xaml</code>
+      </a>
+      <a class="xaml-card" href="/docs/packages/xaml-codegen/">
+        <h3>Codec generator</h3>
+        <p>Attributes on your structs and enums become their descriptions, in a build rule with nothing to install.</p>
+        <code>moonrockz/xaml-codegen</code>
       </a>
       <a class="xaml-card" href="/docs/packages/xaml/src/reader/">
         <h3>XAML readers</h3>

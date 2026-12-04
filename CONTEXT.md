@@ -74,6 +74,16 @@ _Avoid_: Format, serializer
 **Codec key**:
 The XAML name and the identity of a described type (`XamlKey`), which a program makes once.
 
+**Codec generator**:
+The program `moonrockz/xaml-codegen`, which reads the attributes of MoonBit types and writes their codecs.
+_Avoid_: Derive, macro
+
+**Case element**:
+The XAML element that stands for one case of an enum, with the values of the case as its members.
+
+**Inline case**:
+A case of an enum that is written as the element or text of the one value that it holds.
+
 **Loading object**:
 What stands for a described value while its document is read. It collects the members, from which the value is created at the end of
 the object.

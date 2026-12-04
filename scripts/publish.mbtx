@@ -23,6 +23,7 @@ import {
 let publish_list : Array[(String, String)] = [
   ("pkgs/dependency-object", "moonrockz/dependency-object"),
   ("pkgs/xaml", "moonrockz/xaml"),
+  ("pkgs/xaml-codegen", "moonrockz/xaml-codegen"),
 ]
 
 ///|

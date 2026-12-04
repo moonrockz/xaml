@@ -35,9 +35,9 @@ The epic and one task for each group are created in Beads when the implementatio
 
 ## 5. Documentation and release
 
-- [ ] 5.1 Write the README of `moonrockz/xaml-codegen` with the rule, the attributes, an annotated type with its code, what is described by hand, and how to use the program from a checkout until the first release; verify with `mise run generate -- --check`, which compares the example with the probes
-- [ ] 5.2 Link to it from the READMEs of `moonrockz/xaml` and its root package, the root `README.md`, `docs/README.md` and the home page, and add the module to `site/site.json` and the terms to `CONTEXT.md`; verify with `mise run build:site` and screenshots of the changed pages in both themes
-- [ ] 5.3 Add the module to `scripts/publish.mbtx`, `public_modules` in `scripts/release.mbtx`, `AGENTS.md` and the release skill; verify with `moon package --list` in the module and `mise run validate`
+- [x] 5.1 Write the README of `moonrockz/xaml-codegen` with the rule, the attributes, an annotated type with its code, what is described by hand, and how to use the program from a checkout until the first release; verify with `mise run generate -- --check`, which compares the example with the probes
+- [x] 5.2 Link to it from the READMEs of `moonrockz/xaml` and its root package, the root `README.md`, `docs/README.md` and the home page, and add the module to `site/site.json` and the terms to `CONTEXT.md`; verify with `mise run build:site` and screenshots of the changed pages in both themes
+- [x] 5.3 Add the module to `scripts/publish.mbtx`, `public_modules` in `scripts/release.mbtx`, `AGENTS.md` and the release skill; verify with `moon package --list` in the module and `mise run validate`
 - [ ] 5.4 Run `mise run check`, `mise run test:scripts` and `mise run build:site` on the last commit
 
 ## Workflow follow-up

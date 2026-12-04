@@ -1,11 +1,12 @@
 # XAML for MoonBit
 
-Two libraries, for wasm, wasm-gc, js and native. Both are in development and not published yet. You can already use them from a
+Two libraries, for wasm, wasm-gc, js and native, and a program for the build. All are in development and not published yet. You can already use them from a
 checkout of the [repository](https://github.com/moonrockz/xaml).
 
 - [`moonrockz/xaml`](../pkgs/xaml/README.mbt.md) creates values and objects from XAML documents and writes them as documents.
 - [`moonrockz/dependency-object`](../pkgs/dependency-object/README.mbt.md) has dependency properties, a logical tree, routed
   events and property paths. It does not need XAML.
+- [`moonrockz/xaml-codegen`](../pkgs/xaml-codegen/README.mbt.md) writes the code that `moonrockz/xaml` needs for your types.
 
 The behaviour is that of System.Xaml and WPF. MoonBit has no reflection, so you describe your types in code.
 
@@ -14,6 +15,7 @@ The behaviour is that of System.Xaml and WPF. MoonBit has no reflection, so you 
 | You want to | Read |
 | --- | --- |
 | Read and write your structs and enums as XAML | [Read and write values](../pkgs/xaml/src/README.mbt.md) |
+| Describe your types with attributes instead of code | [The generator](../pkgs/xaml-codegen/README.mbt.md) |
 | Load objects that refer to each other, or fill an object that exists | [Types registered by hand](../pkgs/xaml/src/schema/README.mbt.md#types-registered-by-hand) |
 | Write your own markup extension or type converter | [XAML writers](../pkgs/xaml/src/writer/README.mbt.md#markup-extensions-and-converters) |
 | Work with XAML nodes or text without objects | [XAML readers](../pkgs/xaml/src/reader/README.mbt.md) and [XAML writers](../pkgs/xaml/src/writer/README.mbt.md) |

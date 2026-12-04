@@ -10,6 +10,8 @@ license = "Apache-2.0"
 
 keywords = [ "xaml", "xml", "serialization", "codegen" ]
 
+readme = "README.mbt.md"
+
 source = "src"
 
 import {

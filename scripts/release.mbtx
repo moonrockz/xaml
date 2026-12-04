@@ -21,7 +21,7 @@ fn fail_with(message : String) -> Unit {
 ///|
 /// The modules that a release publishes. Keep this list in sync with scripts/publish.mbtx.
 let public_modules : Array[String] = [
-  "moonrockz/dependency-object", "moonrockz/xaml",
+  "moonrockz/dependency-object", "moonrockz/xaml", "moonrockz/xaml-codegen",
 ]
 
 ///|

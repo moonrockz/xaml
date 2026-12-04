@@ -9,7 +9,7 @@ import {
 ----
 
 ///|
-/// Write the code of `moonrockz/xaml-codegen` in this repository, or compare it with `--check`.
+/// Write the code of `moonrockz/xaml-codegen` in this repository and the examples in its README, or compare them with `--check`.
 ///
 /// The rule of users names a version on mooncakes.io. Here the program is built from its source, and it runs with `moonrun`, as `moonx`
 /// does it.
@@ -29,7 +29,64 @@ let files : Array[(Array[String], String)] = [
   (["\{probes}/names.mbt"], "\{probes}/names.g.mbt"),
   (["\{probes}/shapes.mbt"], "\{probes}/shapes.g.mbt"),
   (["\{probes}/client/boards.mbt"], "\{probes}/client/boards.g.mbt"),
+  (["\{probes}/readme/models.mbt"], "\{probes}/readme/models.g.mbt"),
+  (["\{probes}/readme/shapes.mbt"], "\{probes}/readme/shapes.g.mbt"),
 ]
+
+///|
+let readme : String = "pkgs/xaml-codegen/README.mbt.md"
+
+///|
+/// The files that are examples in the README. Each one is a block of code there, which starts with the first line of the file.
+let examples : Array[String] = [
+  "\{probes}/readme/models.mbt",
+  "\{probes}/readme/models.g.mbt",
+  "\{probes}/readme/shapes.mbt",
+]
+
+///|
+/// `text` with `code` in the block that starts with its first line, or `None` when there is no such block.
+fn with_example(text : String, code : String) -> String? {
+  guard code.split("\n").head() is Some(first) else { return None }
+  let start = "```moonbit\n\{first}\n"
+  guard text.find(start) is Some(at) else { return None }
+  let rest = text[at + start.length():]
+  let end = "```\n"
+  guard (if rest.has_prefix(end) {
+      Some(0)
+    } else {
+      rest.find("\n" + end).map(i => i + 1)
+    })
+    is Some(length) else {
+    return None
+  }
+  Some("\{text[:at]}```moonbit\n\{code}\{rest[length:]}")
+}
+
+///|
+/// Copy the examples into the README, or compare them with `check`. The result is whether the README is up to date.
+async fn update_readme(check : Bool) -> Bool {
+  let read = path => {
+    @fs.read_file(path).text().replace_all(old="\r\n", new="\n")
+  }
+  let before = read(readme)
+  let mut text = before
+  for path in examples {
+    guard with_example(text, read(path)) is Some(changed) else {
+      eprintln("\{readme}: there is no block for \{path}")
+      return false
+    }
+    text = changed
+  }
+  if text != before {
+    if check {
+      eprintln("\{readme}: the examples are not up to date")
+      return false
+    }
+    @fs.write_file(readme, text, create_mode=CreateOrTruncate)
+  }
+  true
+}
 
 ///|
 /// Build the program in the repository at `root`. The result is what `moon` writes when that fails.
@@ -78,6 +135,7 @@ async fn main {
     )
     failed = code != 0 || failed
   }
+  failed = !update_readme(check) || failed
   if failed {
     if check {
       eprintln("❌ Run mise run generate.")
@@ -164,6 +222,22 @@ let other_task : String =
   #|  done : Bool
   #|}
   #|
+
+///|
+test "an example in the README" {
+  let text = "a\n```moonbit\n// x.mbt\nold\n```\nb\n```moonbit\n// y.mbt\n```\nc\n"
+  assert_eq(
+    with_example(text, "// x.mbt\nnew\n"),
+    Some("a\n```moonbit\n// x.mbt\nnew\n```\nb\n```moonbit\n// y.mbt\n```\nc\n"),
+  )
+  assert_eq(
+    with_example(text, "// y.mbt\nnew\n"),
+    Some(
+      "a\n```moonbit\n// x.mbt\nold\n```\nb\n```moonbit\n// y.mbt\nnew\n```\nc\n",
+    ),
+  )
+  assert_eq(with_example(text, "// z.mbt\n"), None)
+}
 
 ///|
 async test "the command" {

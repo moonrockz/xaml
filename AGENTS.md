@@ -44,6 +44,9 @@ scaffold packages implement their documented contracts.
 `pkgs/dependency-object` is the `moonrockz/dependency-object` module. It imports nothing from `moonrockz/xaml`, whose package
 `schema` is the only one there that imports it.
 `pkgs/dependency-object-probes` has its tests that need code for one target, and is never published.
+`pkgs/xaml-codegen` is the `moonrockz/xaml-codegen` module, a program that writes codecs from attributes. No module imports it.
+`pkgs/xaml-codegen-probes` has types with its code and their tests, and is never published. After a change to the program, to these
+types or to the examples in its README, run `mise run generate`. `mise run lint` fails when the code is not up to date.
 Implement capabilities with acceptance examples. Never add a successful stub reader or a no-op writer.
 
 - Follow [MS-XAML-2017] for language behavior. Compare with System.Xaml and WPF where they apply,
