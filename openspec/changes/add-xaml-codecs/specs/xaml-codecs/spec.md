@@ -27,7 +27,7 @@ take the schema from the codec of that type and of the types that it reaches, an
 - **THEN** reading fails with an error that names `Point` and `Task`
 
 #### Scenario: Malformed XML
-- **WHEN** `<Task xmlns="urn:tasks" Title="a"><Task></Task>` is read
+- **WHEN** `<Task xmlns="urn:tasks" Title="a"><Task Title="b"></Task>` is read
 - **THEN** reading fails with the diagnostics that `parse` gives for it
 
 #### Scenario: Depth limit
@@ -37,8 +37,8 @@ take the schema from the codec of that type and of the types that it reaches, an
 ### Requirement: Values to text
 
 `to_text` SHALL write a value as the XAML document that `save` writes for the same objects, and SHALL accept the save settings
-of `save`. Reading the document as the same type SHALL give an equal value, unless the value is in a circle or the document
-nests deeper than the load settings allow.
+of `save`. Reading the document as the same type SHALL give an equal value, unless the value is in a circle, the document nests
+deeper than the load settings allow, or a name that `save` generated becomes the name of an object that had none.
 
 #### Scenario: Round trip
 - **WHEN** a `Task` that uses every member is written and read again
@@ -112,6 +112,10 @@ document order. A list without items SHALL be empty when the document does not g
 #### Scenario: List of texts
 - **WHEN** `<Task.Tags><x:String>a</x:String><x:String>b</x:String></Task.Tags>` is in a `Task`
 - **THEN** its tags are `"a"` and `"b"`, and writing it gives the same property element
+
+#### Scenario: List of optional values
+- **WHEN** a list of optional `Int` values with 1 and none is written and read again
+- **THEN** the document has `<x:Int32>1</x:Int32>` and `<x:Null/>`, and the result has an equal list
 
 #### Scenario: Item of another type
 - **WHEN** `<Task.Tags><Task Title="a"/></Task.Tags>` is in a `Task`
@@ -215,6 +219,7 @@ SHALL be written once and referenced elsewhere, as `save` does.
 #### Scenario: Shared value without a name
 - **WHEN** one `Task` without an id is in two places of a written value
 - **THEN** the document has it once with the `x:Name` `__ReferenceID0` and a reference in the other place
+- **AND** reading it gives one `Task` in both places, whose id is `"__ReferenceID0"`
 
 #### Scenario: Unknown name
 - **WHEN** `After="{x:Reference nobody}"` is read and no object has that name
@@ -222,8 +227,8 @@ SHALL be written once and referenced elsewhere, as `save` does.
 
 ### Requirement: Circles of references
 
-Reading a document in which a value needs itself SHALL be an error that names the type of an object in the circle. Reading SHALL
-NOT loop or return a value with a part missing.
+Reading a document in which a value needs itself SHALL be an error that names the type of an object in the circle and has the source
+range of its start tag. Reading SHALL NOT loop or return a value with a part missing.
 
 #### Scenario: Object that refers to itself
 - **WHEN** a task with the `Id` `"a"` has `After="{x:Reference a}"`
@@ -236,7 +241,7 @@ NOT loop or return a value with a part missing.
 ### Requirement: Checks of a value
 
 The function that creates a value SHALL be able to reject the members, and reading SHALL then fail with its error. The error
-SHALL have the source range of the object, unless the object refers to one that was not complete when its element ended.
+SHALL have the source range of the object's start tag, also when the object refers to a later one.
 
 #### Scenario: Range that is the wrong way round
 - **WHEN** the codec of `Range` raises the error "the end is before the start" and `<Range Start="2" End="1"/>` is read

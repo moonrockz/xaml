@@ -99,15 +99,16 @@ The constructor of the XAML type gives a loading object with no members. Setters
 (`ISupportInitialize.EndInit` in .NET) creates the value. The object writer calls it after the references of the object are assigned,
 and its errors get the place of the object, so a missing member or a check that fails has a place.
 
-When the callback runs, the objects that a member refers to are usually complete. They are not when a reference goes to a later
-object that itself waits. Such a value is created after the document ends, by a loop with its own stack. 100 000 siblings that each
-refer to the next one load on all four targets.
+The object writer ends an object after those that it needs, also when a reference goes to a later object, and does so with its own
+stack. 100 000 siblings that each refer to the next one load on all four targets. Only in a circle it cannot, and it begins with one
+of the objects in it (`finish_in_order` in `writer`). So a callback that finds a member without a value has found a circle, which is
+an error with the place of the object (Owner, 2026-12-03). .NET has no counterpart, because its objects exist before their members.
 
-A circle is found in the same loop and is an error (Owner, 2026-12-03). .NET has no counterpart, because its objects exist before
-their members.
+The first plan was a loop after the document that creates the values which still wait. It had nothing to do except for circles, and
+its errors had no place. A property test compares random documents with a search for circles of its own.
 
-Loading objects of all types share one private object key, so the loop needs no types. A finished one holds its value under the key
-of its type. `from_xaml` of the codec takes the value out, for a loaded object as for one that `to_text` wraps.
+Loading objects of all types share one private object key, so the search for an object without a value needs no types. A finished one
+holds its value under the key of its type, where `from_xaml` of the codec takes it out.
 
 ### F5: Saving wraps the values themselves (Call)
 
@@ -126,6 +127,9 @@ the content. They can appear in messages, so the implementation shows "the list 
 
 A map rejects a second entry with an equal key, as `Dictionary.Add` does.
 
+No type of the schema has both numbers and null, as `Nullable<int>` does. So a list or map of optional values has items of the type
+`x:Object`, and the codec checks each item when it is added. It does so for all items, so that an error has the place of the item.
+
 ### F7: Choices have the member type `x:Object` (Call)
 
 .NET has a base class for elements of different types. MoonBit has an enum whose cases hold them. A member with a choice takes any
@@ -137,14 +141,15 @@ The cases of a choice must have different XAML types, and a case cannot be optio
 
 ### F8: Errors (Call)
 
-`from_text` and `to_text` raise what `parse` and `save` raise, with the same messages and places. Three errors are new:
+`from_text` and `to_text` raise what `parse` and `save` raise, with the same messages and places. Two errors are new:
 
 - A wrong description raises `CodecError`, which has every problem of the description and those that `build()` of the schema
   context found. `SchemaError` cannot carry the new ones, because its conflicts are a fixed list in `schema`. `add_member` itself
   raises nothing, because it would force `raise` on every description.
-- A root of another type names both types.
-- A circle, and a check that fails for a value that was created after the document, have no place. They are a `ReaderFailed` with one
-  diagnostic that names the type, and the name of the object if it has one.
+- A root of another type is a `ReaderFailed` with one diagnostic, which names both types.
+
+A missing member, a circle and a check that fails are errors of the end callback, so they are an `InvalidNode` with the place of the
+object's start tag.
 
 ### F9: In the root package (Owner, 2026-12-03)
 
@@ -165,6 +170,9 @@ for the usual case. A package of its own, `moonrockz/xaml/data`, would make ever
 
 - [A document that `to_text` wrote may not load: values in a circle, or a chain of references that is written as nested elements
   deeper than `max_depth`] → This is so for `save` today. The README says it, and `max_depth` can be raised.
+- [A value in several places gets a generated name such as `__ReferenceID0`, and a type with a name member has it as its name after
+  reading] → `x:Name` sets the alias in System.Xaml too, so this is the rule of `parse`. The README says it. A type without a name
+  member comes back equal.
 - [Many objects whose primitive members are all equal take quadratic time to write] → About 10 000 took 1.5 s on js and 4 s on native
   in a debug build. The README says that a name or any different member avoids it.
 - [A choice as the root has no key, so each call builds a schema context] → About 1 ms in a debug build. A document with a fixed root

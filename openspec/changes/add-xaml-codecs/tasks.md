@@ -18,7 +18,7 @@ Bead: `xaml-xmf.1`
 Bead: `xaml-xmf.2`
 
 - [ ] 2.1 Add `add_list` and `add_map` with their hidden types and `content` (design F3, F6); verify with the scenarios of "Lists", "Maps", "Map keys without a text", "Depth limit" and "Deep value"
-- [ ] 2.2 Add `add_name` and the loop that creates the values that wait for later objects (design F4); verify with the scenarios of "Names and references" and "Circles of references", and a test with the chain of 100 000 tasks in both directions on all four targets
+- [ ] 2.2 Add `add_name` and the error of circles in the end callback (design F4); verify with the scenarios of "Names and references" and "Circles of references", and a test with the chain of 100 000 tasks in both directions on all four targets
 - [ ] 2.3 Add the hash of the primitive and enumeration members (design F5); verify with the scenarios of "Objects found again by their values", and record the times for 10 000 and 100 000 objects per target in the README of the package
 - [ ] 2.4 Add a property test that writes and reads random graphs of tasks with shared values and without circles, and compares members and physical equality; verify that it passes on all four targets and finds a broken hash
 - [ ] 2.5 Document lists, maps, names, references and what does not come back; verify with `mise run test`

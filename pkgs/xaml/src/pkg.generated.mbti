@@ -2,21 +2,31 @@
 package "moonrockz/xaml"
 
 import {
+  "moonbitlang/core/debug",
   "moonrockz/xaml/nodes",
   "moonrockz/xaml/schema",
   "moonrockz/xaml/writer",
 }
 
 // Values
+pub fn[T : Xaml] from_text(String, settings? : @writer.LoadSettings) -> T raise
+
 pub fn[R : @nodes.XamlReader] load(R, @schema.SchemaContext, settings? : @writer.LoadSettings) -> LoadResult raise @nodes.XamlWriteError
 
 pub fn parse(String, @schema.SchemaContext, settings? : @writer.LoadSettings) -> LoadResult raise @nodes.XamlWriteError
 
 pub fn save(@nodes.XamlValue, @schema.SchemaContext, settings? : SaveSettings) -> String raise @nodes.XamlWriteError
 
+pub fn[T : Xaml] to_text(T, settings? : SaveSettings) -> String raise
+
 pub fn version() -> String
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror CodecError {
+  WrongDescription(problems~ : ReadOnlyArray[String])
+}
+pub fn CodecError::message(Self) -> String
 
 // Types and methods
 pub struct LoadResult {
@@ -24,11 +34,46 @@ pub struct LoadResult {
   root_name_scope : @writer.LoadedNameScope
 }
 
+pub struct Member[V] {
+  // private fields
+}
+
+pub struct Members {
+  // private fields
+}
+pub fn[V] Members::get(Self, Member[V]) -> V raise
+
 pub struct SaveSettings {
   require_explicit_content_visibility : Bool
   writer_mode : @writer.WriterMode
 }
 pub fn SaveSettings::new(require_explicit_content_visibility? : Bool, writer_mode? : @writer.WriterMode) -> Self
+
+pub struct XamlChoice[T] {
+  // private fields
+}
+pub fn[T, V : Xaml] XamlChoice::add_case(Self[T], (V) -> T, (T) -> V?) -> Unit
+
+pub struct XamlCodec[T] {
+  // private fields
+}
+pub fn[T] XamlCodec::choice((XamlChoice[T]) -> Unit) -> Self[T]
+
+pub struct XamlKey[T] {
+  // private fields
+}
+pub fn[T : Eq] XamlKey::enumeration(Self[T], ArrayView[(String, T)]) -> XamlCodec[T]
+pub fn[T] XamlKey::new(String, String) -> Self[T]
+pub fn[T] XamlKey::object(Self[T], (XamlObjectType[T]) -> (Members) -> T raise) -> XamlCodec[T]
+pub fn[T : Eq] XamlKey::text(Self[T], parse~ : (String) -> T raise, print~ : (T) -> String raise) -> XamlCodec[T]
+
+pub struct XamlObjectType[T] {
+  // private fields
+}
+pub fn[T, V : Xaml] XamlObjectType::add_list(Self[T], String, (T) -> Array[V], content? : Bool) -> Member[Array[V]]
+pub fn[T, K : Xaml + Eq + Hash, V : Xaml] XamlObjectType::add_map(Self[T], String, (T) -> Map[K, V], content? : Bool) -> Member[Map[K, V]]
+pub fn[T, V : Xaml] XamlObjectType::add_member(Self[T], String, (T) -> V, default? : V, content? : Bool) -> Member[V]
+pub fn[T] XamlObjectType::add_name(Self[T], String, (T) -> String) -> Member[String]
 
 // Type aliases
 pub using @writer {type LoadSettings}
@@ -36,3 +81,19 @@ pub using @writer {type LoadSettings}
 pub using @writer {type WriterMode}
 
 // Traits
+pub(open) trait Xaml {
+  fn xaml_codec() -> XamlCodec[Self]
+}
+pub impl Xaml for Bool
+pub impl Xaml for Byte
+pub impl Xaml for Char
+pub impl Xaml for Int32
+pub impl Xaml for Int16
+pub impl Xaml for Int64
+pub impl Xaml for Float
+pub impl Xaml for Double
+pub impl Xaml for String
+pub impl[T : Xaml] Xaml for T?
+pub impl Xaml for @schema.XamlDecimal
+pub impl Xaml for @schema.XamlTimeSpan
+pub impl Xaml for @schema.XamlUri
