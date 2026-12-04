@@ -128,7 +128,13 @@ test "map keys without a text" {
 test "a default that XAML cannot hold" {
   inspect(
     description_failure(t => {
-      ignore(t.add_member("Priority", (_ : Described) => High, default=Unnamed))
+      ignore(
+        t.add_member(
+          "Priority",
+          (_ : Described) => TaskPriority::High,
+          default=Unnamed,
+        ),
+      )
     }),
     content=(
       #|CodecError: wrong descriptions of types: the member Priority of {urn:tasks}Described: the default: the value has no name in {urn:tasks}Priority

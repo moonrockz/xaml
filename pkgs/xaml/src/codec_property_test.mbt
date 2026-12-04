@@ -373,7 +373,10 @@ test "random references" {
   let mut forward = 0
   for seed in 1U..<1500 {
     let state = Ref(seed)
-    let (text, needs) = random_task_document(state, 2 + @fixtures.random(state, 7))
+    let (text, needs) = random_task_document(
+      state,
+      2 + @fixtures.random(state, 7),
+    )
     if has_circle(needs) {
       circles += 1
       assert_true(

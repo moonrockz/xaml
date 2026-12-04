@@ -66,6 +66,18 @@ _Avoid_: Value converter
 A registered conversion of values of a XAML type or member to and from text, used to decide whether
 and how a value is saved as text.
 
+**Codec**:
+A description of a MoonBit type from which its values are read from XAML documents and written as them. The trait `Xaml` gives the
+codec of a type. A type with one is a described type, in contrast to a type that is registered by hand.
+_Avoid_: Format, serializer
+
+**Codec key**:
+The XAML name and the identity of a described type (`XamlKey`), which a program makes once.
+
+**Loading object**:
+What stands for a described value while its document is read. It collects the members, from which the value is created at the end of
+the object.
+
 **Name scope**:
 The set of names of the objects in one part of an object tree, in which `x:Name` registers an object
 and `x:Reference` finds it. The root has one; a type can give its objects their own.

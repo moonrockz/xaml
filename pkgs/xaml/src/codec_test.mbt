@@ -567,7 +567,6 @@ test "circles" {
     content=(
       #|cannot end the initialization of {urn:tasks}Task: {urn:tasks}Task "a" needs itself: a described value cannot be in a circle of references
       #|  at <Task xmlns="urn:tasks" xmlns:s="urn:shapes" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Id='a' Title='t' After='{x:Reference a}'/>
-
     ),
   )
   inspect(
@@ -577,7 +576,6 @@ test "circles" {
     content=(
       #|cannot end the initialization of {urn:tasks}Task: {urn:tasks}Task "b" needs {urn:tasks}Task "a", which needs it too: a described value cannot be in a circle of references
       #|  at <Task Id='b' Title='t' After='{x:Reference a}'/>
-
     ),
   )
   // The task is in the one that it comes after.
@@ -588,7 +586,6 @@ test "circles" {
     content=(
       #|cannot end the initialization of {urn:tasks}Task: {urn:tasks}Task "a" needs {urn:tasks}Task, which needs it too: a described value cannot be in a circle of references
       #|  at <Task xmlns="urn:tasks" xmlns:s="urn:shapes" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Id='a' Title='t'>
-
     ),
   )
 }
@@ -726,6 +723,19 @@ test "a reference to an earlier object that waits" {
     content=(
       #|cannot end the initialization of {urn:shapes}Linked: the link is larger
       #|  at <Linked Size='2' Link='{x:Reference a}'/>
+    ),
+  )
+}
+
+///|
+test "explicit content visibility" {
+  let settings = @xaml.SaveSettings::new(
+    require_explicit_content_visibility=true,
+  )
+  inspect(
+    @xaml.to_text(work_item("a", tags=["b"], tasks=[work_item("c")]), settings~),
+    content=(
+      #|<Task xmlns="urn:tasks" Title="a"/>
     ),
   )
 }

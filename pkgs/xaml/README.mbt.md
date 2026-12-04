@@ -1,16 +1,16 @@
 # moonrockz/xaml
 
-XAML for MoonBit. You can use it as a serialization format: `parse` creates objects of your types from a XAML
-document, and `save` writes objects as one. [The example](src/README.mbt.md) registers a type, parses a document, changes
-an object and saves it again. Below these functions are readers and writers of XAML node streams, which you can also use
-alone.
+XAML for MoonBit. You can use it as a serialization format: `from_text` creates a value of your type from a XAML document, and
+`to_text` writes one. [The example](src/README.mbt.md) describes a struct, reads a document, changes a value and writes it
+again. Below these functions are readers and writers of XAML node streams, which you can also use alone.
 
-**Status:** in development and unpublished. `parse`, `load` and `save` work, with shared objects and circles, names and
+**Status:** in development and unpublished. The trait `Xaml` describes structs and enums for `from_text` and `to_text`. With
+[types registered by hand](src/schema/README.mbt.md#types-registered-by-hand), `parse`, `load` and `save` work, with shared objects and circles, names and
 references, constructor arguments, markup extensions, type converters, attached members and
 [markup compatibility](src/reader/README.mbt.md#markup-compatibility) (`mc:Ignorable`). Your own
 [markup extensions and type converters](src/writer/README.mbt.md#markup-extensions-and-converters) can wait for objects that
 come later in the document. A document can also fill
-[an object that exists already](src/README.mbt.md#fill-an-object-that-exists). The specifications are in
+[an object that exists already](src/schema/README.mbt.md#fill-an-object-that-exists). The specifications are in
 `openspec/specs/` of the repository.
 
 The module depends on `Milky2018/xml`, which reads the XML, and on `moonrockz/dependency-object`. Documents can create
@@ -21,7 +21,7 @@ uses dependency objects, and you can use all packages without them.
 
 | Package | Purpose |
 | --- | --- |
-| `moonrockz/xaml` | [`parse`, `load` and `save`](src/README.mbt.md), and `version()` |
+| `moonrockz/xaml` | [The trait `Xaml`, `from_text` and `to_text`](src/README.mbt.md), `parse`, `load` and `save`, and `version()` |
 | `moonrockz/xaml/nodes` | XAML node stream values, the reader and writer contracts, `transfer` and the balance rules |
 | `moonrockz/xaml/schema` | XAML schema context: registered types, members, directives, namespaces, type converters, value serializers and [dependency objects](src/schema/README.mbt.md) |
 | `moonrockz/xaml/reader` | XAML readers: a [XAML text reader](src/reader/README.mbt.md#the-text-reader) with diagnostics and an [object reader](src/reader/README.mbt.md#the-object-reader) that saves objects |
@@ -30,7 +30,7 @@ uses dependency objects, and you can use all packages without them.
 ## The model
 
 MoonBit has no runtime reflection, so everything that System.Xaml finds by reflection and .NET
-attributes is registered explicitly with a `SchemaContextBuilder`, whose `build()` reports every
+attributes is registered explicitly, by a description of the type or by hand, with a `SchemaContextBuilder`, whose `build()` reports every
 conflicting registration at once and returns an immutable `SchemaContext`.
 
 **Node stream.** A XAML node is a namespace declaration, start object, get object, end object, start
@@ -181,6 +181,13 @@ About root objects that the caller gives:
 
 37. After initialization text has replaced the object, markup extensions and converters get the new one as the root.
     System.Xaml gives the old one when the root was asked for before.
+
+About types with a description (the trait `Xaml`):
+
+38. A value is created once from all its members, so a circle of references is an error. System.Xaml sets the members of an object
+    that exists. Types registered by hand can be in a circle here too.
+39. A member without a default is required, as `required` in C#. System.Xaml leaves what the constructor set.
+40. An enumeration has the positions of its names as numbers, and a number without a name is an error.
 
 The design of `add-xaml-foundation`, in `openspec/changes/archive/` of the repository, gives the reasons for each. What differs from WPF for dependency objects is in the
 [README of the package `schema`](src/schema/README.mbt.md#differences-from-wpf).
