@@ -72,6 +72,9 @@ A description has three parts:
 2. `add_member` and the functions like it name the members, each with the function that reads it from a value.
 3. The last function creates a value from all members. It runs when the document has given them, so a struct needs no `mut` fields.
 
+The program [`moonrockz/xaml-codegen`](../../xaml-codegen/README.mbt.md) can write the key and the implementation from attributes in the
+declaration of the type. This page shows what it writes, and what you need for a type that the attributes cannot describe.
+
 ## Members
 
 | Function | Member |
@@ -177,8 +180,82 @@ means the second value too.
 
 ## Different elements in one list
 
-`XamlCodec::choice` describes an enum whose cases hold values of other types. The element selects the case, so each case needs a XAML
-type of its own.
+`XamlCodec::choice` describes an enum whose cases hold values. The element selects the case, so each case needs a XAML type of its own.
+There are three kinds of cases:
+
+| Function | Case |
+| --- | --- |
+| `add_object(key, unwrap, describe)` | An element with the name of the key. The values of the case are its members |
+| `add_constant(key, value, is_case)` | An empty element with the name of the key, for a case without values |
+| `add_case(wrap, unwrap)` | The element or text of the one value that the case holds, whose type has a codec |
+
+```mbt check
+///|
+priv enum Block {
+  Image(width~ : Double, height~ : Double)
+  Section(Array[Block])
+  Rule
+}
+
+///|
+let image_key : @xaml.XamlKey[Block] = @xaml.XamlKey::new("urn:pages", "Image")
+
+///|
+let section_key : @xaml.XamlKey[Block] = @xaml.XamlKey::new(
+  "urn:pages", "Section",
+)
+
+///|
+let rule_key : @xaml.XamlKey[Block] = @xaml.XamlKey::new("urn:pages", "Rule")
+
+///|
+impl @xaml.Xaml for Block with fn xaml_codec() {
+  @xaml.XamlCodec::choice(c => {
+    c.add_object(
+      image_key,
+      it => {
+        if it is Image(width~, height~) {
+          Some((width, height))
+        } else {
+          None
+        }
+      },
+      t => {
+        let width = t.add_member("Width", it => it.0)
+        let height = t.add_member("Height", it => it.1)
+        m => Image(width=m.get(width), height=m.get(height))
+      },
+    )
+    c.add_object(
+      section_key,
+      it => if it is Section(blocks) { Some(blocks) } else { None },
+      t => {
+        let blocks = t.add_list("Blocks", it => it, content=true)
+        m => Section(m.get(blocks))
+      },
+    )
+    c.add_constant(rule_key, Block::Rule, it => it is Rule)
+  })
+}
+
+///|
+test "cases with members" {
+  let block : Block = @xaml.from_text(
+    (
+      #|<Section xmlns="urn:pages">
+      #|  <Image Width="2" Height="3" />
+      #|  <Rule />
+      #|</Section>
+    ),
+  )
+  assert_true(block is Section([Image(width=2, height=3), Rule]))
+}
+```
+
+`unwrap` gives the values of the case, which are a tuple when there are several, and the members read from them. The rest is as for
+`XamlKey::object`. One value in several places is one value again after reading, except for a case without values, which has no identity.
+
+`add_case` is for types that have an element of their own, or a text:
 
 ```mbt check
 ///|

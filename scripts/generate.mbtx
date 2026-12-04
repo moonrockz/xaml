@@ -1,0 +1,429 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Write the code of `moonrockz/xaml-codegen` in this repository and the examples in its README, or compare them with `--check`.
+///
+/// The rule of users names a version on mooncakes.io. Here the program is built from its source, and it runs with `moonrun`, as `moonx`
+/// does it.
+///
+/// Usage: `mise run generate`, or `mise run generate -- --check`.
+
+///|
+let program : String = "_build/wasm/release/build/moonrockz/xaml-codegen/xaml-codegen.wasm"
+
+///|
+let probes : String = "pkgs/xaml-codegen-probes/src"
+
+///|
+/// The inputs and the output of each run.
+let files : Array[(Array[String], String)] = [
+  (["\{probes}/tasks.mbt"], "\{probes}/tasks.g.mbt"),
+  (["\{probes}/names.mbt"], "\{probes}/names.g.mbt"),
+  (["\{probes}/shapes.mbt"], "\{probes}/shapes.g.mbt"),
+  (["\{probes}/client/boards.mbt"], "\{probes}/client/boards.g.mbt"),
+  (["\{probes}/readme/models.mbt"], "\{probes}/readme/models.g.mbt"),
+  (["\{probes}/readme/shapes.mbt"], "\{probes}/readme/shapes.g.mbt"),
+]
+
+///|
+let readme : String = "pkgs/xaml-codegen/README.mbt.md"
+
+///|
+/// The files that are examples in the README. Each one is a block of code there, which starts with the first line of the file.
+let examples : Array[String] = [
+  "\{probes}/readme/models.mbt",
+  "\{probes}/readme/models.g.mbt",
+  "\{probes}/readme/shapes.mbt",
+]
+
+///|
+/// `text` with `code` in the block that starts with its first line, or `None` when there is no such block.
+fn with_example(text : String, code : String) -> String? {
+  guard code.split("\n").head() is Some(first) else { return None }
+  let start = "```moonbit\n\{first}\n"
+  guard text.find(start) is Some(at) else { return None }
+  let rest = text[at + start.length():]
+  let end = "```\n"
+  guard (if rest.has_prefix(end) {
+      Some(0)
+    } else {
+      rest.find("\n" + end).map(i => i + 1)
+    })
+    is Some(length) else {
+    return None
+  }
+  Some("\{text[:at]}```moonbit\n\{code}\{rest[length:]}")
+}
+
+///|
+/// Copy the examples into the README, or compare them with `check`. The result is whether the README is up to date.
+async fn update_readme(check : Bool) -> Bool {
+  let read = path => {
+    @fs.read_file(path).text().replace_all(old="\r\n", new="\n")
+  }
+  let before = read(readme)
+  let mut text = before
+  for path in examples {
+    guard with_example(text, read(path)) is Some(changed) else {
+      eprintln("\{readme}: there is no block for \{path}")
+      return false
+    }
+    text = changed
+  }
+  if text != before {
+    if check {
+      eprintln("\{readme}: the examples are not up to date")
+      return false
+    }
+    @fs.write_file(readme, text, create_mode=CreateOrTruncate)
+  }
+  true
+}
+
+///|
+/// Build the program in the repository at `root`. The result is what `moon` writes when that fails.
+async fn build(root : String) -> Result[Unit, String] {
+  let (code, output) = @process.collect_output_merged(
+    "moon",
+    ["build", "--target", "wasm", "--release", "pkgs/xaml-codegen/src"],
+    cwd=root,
+  )
+  if code == 0 {
+    Ok(())
+  } else {
+    Err(output.text())
+  }
+}
+
+///|
+async fn main {
+  let check = match @env.args()[1:] {
+    [] => false
+    ["--check"] => true
+    _ => {
+      eprintln("❌ Usage: generate.mbtx [--check]")
+      @env.exit(1)
+      false
+    }
+  }
+  if build(".") is Err(output) {
+    eprintln("\{output}\n❌ The generator does not build.")
+    @env.exit(1)
+  }
+  let mut failed = false
+  for entry in files {
+    let (inputs, output) = entry
+    let args = [program]
+    if check {
+      args.push("--check")
+    }
+    args.append(inputs)
+    args.append(["-o", output])
+    let code = @process.run(
+      "moonrun",
+      args,
+      stdout=@stdio.stdout,
+      stderr=@stdio.stderr,
+    )
+    failed = code != 0 || failed
+  }
+  failed = !update_readme(check) || failed
+  if failed {
+    if check {
+      eprintln("❌ Run mise run generate.")
+    }
+    @env.exit(1)
+  }
+  println("✅ The generated code is up to date")
+}
+
+///|
+/// A directory with files for one test, and the program, which the tests build from its source.
+struct Place {
+  directory : String
+  repository : String
+}
+
+///|
+async fn with_place(run : async (Place) -> Unit) -> Unit {
+  // The tests run in `scripts`.
+  let repository = @fs.realpath("..").replace_all(old="\\", new="/")
+  if build(repository) is Err(output) {
+    fail(output)
+  }
+  let directory = @fs.realpath(@fs.tmpdir(prefix="xaml-codegen-")).replace_all(
+    old="\\",
+    new="/",
+  )
+  defer @fs.rmdir(directory, recursive=true)
+  run({ directory, repository, })
+}
+
+///|
+async fn Place::write(self : Place, path : String, text : String) -> Unit {
+  let file = "\{self.directory}/\{path}"
+  if file.rev_find("/") is Some(end) {
+    @fs.mkdir(file[:end], recursive=true, allow_exist=true)
+  }
+  @fs.write_file(file, text, create_mode=CreateOrTruncate)
+}
+
+///|
+async fn Place::read(self : Place, path : String) -> String {
+  @fs.read_file("\{self.directory}/\{path}").text()
+}
+
+///|
+async fn Place::exists(self : Place, path : String) -> Bool {
+  @fs.exists("\{self.directory}/\{path}")
+}
+
+///|
+/// Run a command in the directory. The result is its exit code, and what it writes to both outputs with LF line breaks.
+async fn Place::run(
+  self : Place,
+  command : String,
+  args : Array[String],
+) -> (Int32, String) {
+  let (code, output) = @process.collect_output_merged(
+    command,
+    args,
+    cwd=self.directory,
+  )
+  (code, output.text().replace_all(old="\r\n", new="\n"))
+}
+
+///|
+async fn Place::generate(self : Place, args : Array[String]) -> (Int32, String) {
+  self.run("moonrun", ["\{self.repository}/\{program}", "--", ..args])
+}
+
+///|
+let task : String =
+  #|#xaml.type(namespace="urn:tasks")
+  #|pub(all) struct Task {
+  #|  title : String
+  #|}
+  #|
+
+///|
+let other_task : String =
+  #|#xaml.type(namespace="urn:tasks")
+  #|pub(all) struct Task {
+  #|  title : String
+  #|  done : Bool
+  #|}
+  #|
+
+///|
+test "an example in the README" {
+  let text = "a\n```moonbit\n// x.mbt\nold\n```\nb\n```moonbit\n// y.mbt\n```\nc\n"
+  assert_eq(
+    with_example(text, "// x.mbt\nnew\n"),
+    Some("a\n```moonbit\n// x.mbt\nnew\n```\nb\n```moonbit\n// y.mbt\n```\nc\n"),
+  )
+  assert_eq(
+    with_example(text, "// y.mbt\nnew\n"),
+    Some(
+      "a\n```moonbit\n// x.mbt\nold\n```\nb\n```moonbit\n// y.mbt\nnew\n```\nc\n",
+    ),
+  )
+  assert_eq(with_example(text, "// z.mbt\n"), None)
+}
+
+///|
+async test "the command" {
+  with_place(place => {
+    // Two inputs
+    place.write("models.mbt", task)
+    place.write(
+      "shapes.mbt", "#xaml.type(namespace=\"urn:shapes\")\nstruct Circle {\n  radius : Double\n}\n",
+    )
+    let inputs = ["models.mbt", "shapes.mbt"]
+    assert_eq(place.generate([..inputs, "-o", "all.g.mbt"]), (0, ""))
+    let code = place.read("all.g.mbt")
+    assert_true(code.contains("@xaml.Xaml for Task"))
+    assert_true(code.contains("@xaml.Xaml for Circle"))
+    guard code.split("\n").head() is Some(first) else { fail("no line") }
+    assert_true(first.contains("models.mbt") && first.contains("shapes.mbt"))
+    // Windows line breaks
+    place.write("models.mbt", task.replace_all(old="\n", new="\r\n"))
+    assert_eq(place.generate([..inputs, "-o", "all.g.mbt"]), (0, ""))
+    assert_eq(place.read("all.g.mbt"), code)
+    // Input without attributes
+    place.write("plain.mbt", "struct Plain {}\n")
+    assert_eq(place.generate(["plain.mbt", "-o", "plain.g.mbt"]), (0, ""))
+    assert_eq(place.read("plain.g.mbt").split("\n").count(), 2)
+    // Wrong command line
+    let wrong = [
+      ["models.mbt"],
+      ["-o", "x.g.mbt"],
+      ["models.mbt", "-o"],
+      ["models.mbt", "--chekc", "-o", "x.g.mbt"],
+      [],
+    ]
+    for args in wrong {
+      let (code, output) = place.generate(args)
+      assert_eq(code, 2)
+      assert_true(output.contains("Usage: xaml-codegen"))
+    }
+    assert_false(place.exists("x.g.mbt"))
+    let (code, output) = place.generate(["--help"])
+    assert_eq(code, 0)
+    assert_true(output.contains("Usage: xaml-codegen"))
+    let (code, output) = place.generate(["--version"])
+    assert_eq(code, 0)
+    let source = @fs.read_file("../pkgs/xaml-codegen/src/main.mbt").text()
+    assert_true(source.contains("\"\{output.trim()}\""))
+  })
+}
+
+///|
+async test "checking without writing" {
+  with_place(place => {
+    place.write("models.mbt", task)
+    let check = ["--check", "models.mbt", "-o", "models.g.mbt"]
+    // The output is missing
+    let (code, output) = place.generate(check)
+    assert_eq(code, 1)
+    assert_true(output.contains("models.g.mbt"))
+    assert_false(place.exists("models.g.mbt"))
+    // Up to date
+    assert_eq(place.generate(["models.mbt", "-o", "models.g.mbt"]), (0, ""))
+    let code = place.read("models.g.mbt").replace_all(old="\n", new="\r\n")
+    place.write("models.g.mbt", code)
+    assert_eq(place.generate(check), (0, ""))
+    // Field that was added
+    place.write("models.mbt", other_task)
+    assert_eq(
+      place.generate(check),
+      (1, "models.g.mbt: the code is not up to date with its inputs\n"),
+    )
+    assert_eq(place.read("models.g.mbt"), code)
+  })
+}
+
+///|
+async test "an output that is an input" {
+  with_place(place => {
+    place.write("models.mbt", task)
+    let name = place.directory.split("/").last().unwrap()
+    let outputs = [
+      "./models.mbt",
+      "../\{name}/models.mbt",
+      "\{place.directory}/models.mbt",
+    ]
+    // Windows has one file for both names.
+    if place.exists("MODELS.mbt") {
+      outputs.push("MODELS.mbt")
+    }
+    for output in outputs {
+      let result = place.generate(["models.mbt", "-o", output])
+      assert_eq(place.read("models.mbt"), task)
+      assert_eq(result, (1, "\{output}: the output is the input models.mbt\n"))
+    }
+  })
+}
+
+///|
+async test "problems" {
+  with_place(place => {
+    // Several mistakes, and a file that is not there
+    place.write("models.mbt", task.replace(old="namespace", new="namepsace"))
+    place.write("other.mbt", "#xaml.type()\nfn f() -> Unit {}\n")
+    place.write("models.g.mbt", "before")
+    let (code, output) = place.generate([
+      "models.mbt", "missing.mbt", "other.mbt", "-o", "models.g.mbt",
+    ])
+    assert_eq(code, 1)
+    assert_true(output.contains("missing.mbt: cannot read the file"))
+    assert_true(output.contains("models.mbt:1:1"))
+    assert_true(output.contains("namepsace"))
+    assert_true(output.contains("other.mbt:1:1"))
+    assert_eq(place.read("models.g.mbt"), "before")
+  })
+}
+
+///|
+/// A workspace with the package `app`, whose types have a `dev_build` rule with the program, and the modules of this repository that it
+/// needs.
+async fn Place::write_workspace(self : Place) -> Unit {
+  self.write(
+    "moon.work",
+    (
+      $|members = [
+      $|  "./app",
+      $|  "\{self.repository}/pkgs/dependency-object",
+      $|  "\{self.repository}/pkgs/xaml",
+      $|]
+      $|
+    ),
+  )
+  self.write(
+    "app/moon.mod",
+    (
+      #|name = "tests/app"
+      #|
+      #|version = "0.1.0"
+      #|
+      #|import {
+      #|  "moonrockz/xaml@0.0.0",
+      #|}
+      #|
+    ),
+  )
+  self.write(
+    "app/moon.pkg",
+    (
+      $|import {
+      $|  "moonrockz/xaml",
+      $|}
+      $|
+      $|rule(
+      $|  name: "xaml",
+      $|  command: "moonrun \{self.repository}/\{program} $input -o $output",
+      $|)
+      $|
+      $|dev_build(rule: "xaml", input: ["models.mbt"], output: "models.g.mbt")
+      $|
+    ),
+  )
+}
+
+///|
+async test "build rules" {
+  with_place(place => {
+    place.write_workspace()
+    // First build
+    place.write("app/models.mbt", task)
+    let check = ["check", "--deny-warn", "app"]
+    let (code, output) = place.run("moon", check)
+    assert_eq(code, 0, msg=output)
+    assert_false(place.read("app/models.g.mbt").contains("\"Done\""))
+    // Changed struct
+    place.write("app/models.mbt", other_task)
+    let (code, output) = place.run("moon", check)
+    assert_eq(code, 0, msg=output)
+    assert_true(place.read("app/models.g.mbt").contains("\"Done\""))
+    // Mistake
+    place.write(
+      "app/models.mbt",
+      other_task.replace(
+        old="  done",
+        new="  #xaml.member(defualt=false)\n  done",
+      ),
+    )
+    let (code, output) = place.run("moon", check)
+    assert_not_eq(code, 0)
+    assert_true(output.contains("models.mbt:4:3"), msg=output)
+    assert_true(output.contains("defualt"), msg=output)
+  })
+}

@@ -5,7 +5,8 @@ description: Prepare, validate, publish and troubleshoot moonrockz/xaml library 
 
 # Release manager
 
-Read AGENTS.md and README.md. This repository publishes the `moonrockz/xaml` library to mooncakes.io.
+Read AGENTS.md and README.md. This repository publishes the libraries `moonrockz/xaml` and
+`moonrockz/dependency-object` and the program `moonrockz/xaml-codegen` to mooncakes.io.
 Version 0.0.0 is an unpublished scaffold and must never be released.
 
 1. Check clean main, current CI and `mise run release:status`. Check which capabilities are ready.
@@ -21,6 +22,7 @@ Version 0.0.0 is an unpublished scaffold and must never be released.
 7. When publishing is authorized, dispatch again with `dry_run=false`. The workflow validates main,
    publishes the modules of scripts/publish.mbtx to mooncakes.io and creates the GitHub release.
 8. Run `mise run release:status`, verify each registry entry and the GitHub tag and release,
+   try the rule in the README of `moonrockz/xaml-codegen` with the new version in a new project,
    close the task and run `bd sync`.
 
 Publishing needs MOONCAKES_USER_TOKEN and is permanent. Do not publish scaffold modules,

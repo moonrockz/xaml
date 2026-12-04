@@ -23,7 +23,8 @@ MoonBit has no runtime reflection, so you describe your types in code. See [CONT
 ## Status
 
 In development. You can use XAML as a serialization format: `from_text` creates a value of your type from a XAML document, and
-`to_text` writes one. [The example](pkgs/xaml/src/README.mbt.md) describes a struct for both in a few lines. The XAML
+`to_text` writes one. [The example](pkgs/xaml/src/README.mbt.md) describes a struct for both in a few lines, and
+[`xaml-codegen`](pkgs/xaml-codegen/README.mbt.md) writes these lines from attributes in the declaration. The XAML
 readers and writers below them are usable alone. [Markup compatibility](pkgs/xaml/src/reader/README.mbt.md#markup-compatibility)
 (`mc:Ignorable`) leaves out the design-time attributes of Visual Studio and Blend.
 
@@ -40,8 +41,9 @@ documents can [create them, set their properties and add handlers](pkgs/xaml/src
 | --- | --- | --- |
 | `moonrockz/dependency-object` | [`pkgs/dependency-object`](pkgs/dependency-object/README.mbt.md) | In development, unpublished (0.0.0) |
 | `moonrockz/xaml` | [`pkgs/xaml`](pkgs/xaml/README.mbt.md) | In development, unpublished (0.0.0) |
+| `moonrockz/xaml-codegen` | [`pkgs/xaml-codegen`](pkgs/xaml-codegen/README.mbt.md) | In development, unpublished (0.0.0) |
 
-The library targets wasm, wasm-gc, js and native.
+The libraries target wasm, wasm-gc, js and native. `xaml-codegen` is a program for the build.
 
 ## Development
 
@@ -56,7 +58,8 @@ mise run hooks:install
 | Task | What it does |
 | --- | --- |
 | `mise run format` | Format MoonBit code |
-| `mise run lint` | Check YAML, MoonBit formatting and `moon check` |
+| `mise run generate` | Write the code that `xaml-codegen` gives for types in this repository |
+| `mise run lint` | Check YAML, MoonBit formatting, `moon check` and generated code |
 | `mise run validate` | Check the workspace structure, versions and OpenSpec specs and changes |
 | `mise run test` | Run the tests on wasm, wasm-gc, js and native (args: targets) |
 | `mise run build` | Build all targets (args: targets, `--release`) |

@@ -296,6 +296,122 @@ test "random tasks" {
 }
 
 ///|
+/// Figures of all cases, with the same value at several places as in `random_tasks`.
+fn random_figures(state : Ref[UInt32]) -> Drawing {
+  let made = []
+  let count = 1 + @fixtures.random(state, 12)
+  for i in 0..<count {
+    let circle = Circle::{ radius: pick(state, [1.0, 2.0]), }
+    // The first figures have no others in them.
+    let kinds = if i < 3 { 5 } else { 8 }
+    made.push(
+      match @fixtures.random(state, kinds) {
+        0 => Drawing::Empty
+        1 => Circle(radius=circle.radius)
+        2 => Line(circle.radius, pick(state, [0.0, 1.0]))
+        3 => Text(random_text(state))
+        4 => Round(circle)
+        5 =>
+          Named(
+            id=if @fixtures.random(state, 2) == 0 { "n\{i}" } else { "" },
+            next=if @fixtures.random(state, 4) == 0 {
+              None
+            } else {
+              Some(pick(state, made))
+            },
+          )
+        _ =>
+          Group(
+            Array::makei(@fixtures.random(state, 5), _ => pick(state, made)),
+          )
+      },
+    )
+  }
+  Group(made)
+}
+
+///|
+/// Raise an error unless the two graphs have equal figures, and one figure wherever the other has one.
+fn expect_same_figures(
+  actual : Drawing,
+  expected : Drawing,
+  message : String,
+) -> Unit raise {
+  let pairs = [(actual, expected)]
+  let seen : Array[(Drawing, Drawing)] = []
+  let circles : Array[(Circle, Circle)] = []
+  while pairs.pop() is Some((a, b)) {
+    match (a, b) {
+      (Empty, Empty) => continue
+      (Text(a), Text(b)) => {
+        assert_eq(a, b, msg=message)
+        continue
+      }
+      (Round(a), Round(b)) => {
+        assert_eq(a.radius, b.radius, msg=message)
+        for pair in circles {
+          assert_eq(
+            physical_equal(pair.0, a),
+            physical_equal(pair.1, b),
+            msg=message,
+          )
+        }
+        circles.push((a, b))
+        continue
+      }
+      _ => ()
+    }
+    let mut known = false
+    for pair in seen {
+      let same = physical_equal(pair.0, a)
+      assert_eq(same, physical_equal(pair.1, b), msg=message)
+      known = known || same
+    }
+    if known {
+      continue
+    }
+    seen.push((a, b))
+    match (a, b) {
+      (Circle(radius=a), Circle(radius=b)) => assert_eq(a, b, msg=message)
+      (Line(a, c), Line(b, d)) => assert_eq((a, c), (b, d), msg=message)
+      (Named(id=a, next=c), Named(id=b, next=d)) => {
+        assert_true(
+          a == b || (b == "" && a.has_prefix("__ReferenceID")),
+          msg=message,
+        )
+        match (c, d) {
+          (Some(c), Some(d)) => pairs.push((c, d))
+          (None, None) => ()
+          _ => fail(message)
+        }
+      }
+      (Group(a), Group(b)) => {
+        assert_eq(a.length(), b.length(), msg=message)
+        for i, figure in a {
+          pairs.push((figure, b[i]))
+        }
+      }
+      _ => fail(message)
+    }
+  }
+}
+
+///|
+test "random figures" {
+  let mut with_references = 0
+  for seed in 1U..<800 {
+    let value = random_figures(Ref(seed))
+    let text = @xaml.to_text(value)
+    if text.contains("x:Reference") {
+      with_references += 1
+    }
+    let again : Drawing = @xaml.from_text(text)
+    expect_same_figures(again, value, "seed \{seed}: \{text}")
+  }
+  assert_true(with_references > 100)
+}
+
+///|
 /// A document with the tasks `0` to `count - 1`, in which the task 0 is the root and each one is in an earlier one. The result has
 /// the tasks that each one needs: those in it, in document order, and the one in `After`.
 fn random_task_document(

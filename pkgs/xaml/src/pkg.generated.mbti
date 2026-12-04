@@ -53,6 +53,8 @@ pub struct XamlChoice[T] {
   // private fields
 }
 pub fn[T, V : Xaml] XamlChoice::add_case(Self[T], (V) -> T, (T) -> V?) -> Unit
+pub fn[T] XamlChoice::add_constant(Self[T], XamlKey[T], T, (T) -> Bool) -> Unit
+pub fn[T, P] XamlChoice::add_object(Self[T], XamlKey[T], (T) -> P?, (XamlObjectType[P]) -> (Members) -> T raise) -> Unit
 
 pub struct XamlCodec[T] {
   // private fields

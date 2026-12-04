@@ -6,7 +6,7 @@
   "site_url": "https://moonrockz.github.io/xaml/",
   "repo_url": "https://github.com/moonrockz/xaml",
   "repo_ref": "main",
-  "packages": ["xaml", "dependency-object"],
+  "packages": ["xaml", "xaml-codegen", "dependency-object"],
   "chapters": {
     "xaml": ["src", "src/schema", "src/writer", "src/reader"],
     "dependency-object": ["src", "src/events", "src/path"]

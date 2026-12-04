@@ -33,6 +33,7 @@ let usage : String = "Usage: versions.mbtx check [X.Y.Z] | set X.Y.Z"
 let version_files : Array[(String, String)] = [
   ("pkgs/dependency-object/src/lib.mbt", version_head),
   ("pkgs/xaml/src/lib.mbt", version_head),
+  ("pkgs/xaml-codegen/src/main.mbt", version_head),
 ]
 
 ///|

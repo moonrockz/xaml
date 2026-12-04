@@ -6,7 +6,7 @@ import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:f
 import { join } from 'node:path';
 import { createHighlighter } from 'shiki';
 
-const languages = { mbt: 'moonbit', moonbit: 'moonbit', xml: 'xml', sh: 'shellscript', json: 'json' };
+const languages = { mbt: 'moonbit', moonbit: 'moonbit', xml: 'xml', sh: 'shellscript', json: 'json', text: 'text' };
 const themes = { light: 'github-light', dark: 'github-dark' };
 const shiki = await createHighlighter({ themes: Object.values(themes), langs: Object.values(languages) });
 

@@ -1,0 +1,6 @@
+// The examples of the README of moonrockz/xaml-codegen. `mise run generate` copies the files into it.
+import {
+  "moonrockz/xaml",
+}
+
+formatter(ignore: [ "models.g.mbt", "shapes.g.mbt" ])

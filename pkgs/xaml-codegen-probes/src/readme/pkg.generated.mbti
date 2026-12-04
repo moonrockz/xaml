@@ -1,0 +1,40 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/xaml-codegen-probes/readme"
+
+import {
+  "moonrockz/xaml",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) struct Image {
+  source : String
+}
+pub impl @xaml.Xaml for Image
+
+pub(all) enum Shape {
+  Circle(radius~ : Double)
+  Rectangle(width~ : Double, height~ : Double)
+  Line(Double, Double)
+  Label(String)
+  Group(Array[Shape])
+  Picture(Image)
+  Empty
+}
+pub impl @xaml.Xaml for Shape
+
+pub(all) struct Task {
+  id : String
+  title : String
+  done : Bool
+  after : Task?
+  tasks : Array[Task]
+}
+pub impl @xaml.Xaml for Task
+
+// Type aliases
+
+// Traits

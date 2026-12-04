@@ -1,0 +1,13 @@
+// Types with `#xaml` attributes. `mise run generate` writes the files `*.g.mbt`, and `mise run lint` checks that they are up to date.
+import {
+  "moonrockz/xaml",
+  "moonrockz/xaml/schema",
+  "moonbitlang/core/string",
+}
+
+import {
+  "moonrockz/xaml/nodes",
+  "moonbitlang/core/debug",
+} for "wbtest"
+
+formatter(ignore: [ "tasks.g.mbt", "names.g.mbt", "shapes.g.mbt" ])

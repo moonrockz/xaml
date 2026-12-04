@@ -8,13 +8,13 @@ import {
 ----
 
 ///|
-/// Run every lint task: YAML, then MoonBit formatting and type checking.
+/// Run every lint task: YAML, then MoonBit formatting and type checking, then the generated code.
 ///
 /// Usage: `mise run lint`, or `moonx scripts/lint.mbtx`.
 
 ///|
 async fn main {
-  for task in ["lint:yaml", "lint:moonbit"] {
+  for task in ["lint:yaml", "lint:moonbit", "lint:generated"] {
     let code = @process.run(
       "mise",
       ["run", task],
